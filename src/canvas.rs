@@ -193,6 +193,16 @@ pub enum CanvasTextWidgetOutcome<O = (), M = ()> {
     Focus(FocusIntent<O, M>),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CanvasMutation {
+    FormEditor {
+        id: usize,
+        field_index: usize,
+        content_changed: bool,
+        field_changed: bool,
+    },
+}
+
 impl<O, M> CanvasDispatchOutcome<O, M> {
     pub fn into_focus_intent(self) -> Option<FocusIntent<O, M>> {
         match self {
@@ -231,6 +241,8 @@ pub trait CanvasFormEditorHost {
     fn is_sequence_pending(&self) -> bool {
         false
     }
+    fn current_field(&self) -> usize;
+    fn capture_content(&self) -> Vec<String>;
     fn input_key(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome;
     /// Insert pasted (bracketed-paste) text. Returns whether anything was
     /// inserted.
@@ -260,6 +272,14 @@ where
 
     fn is_sequence_pending(&self) -> bool {
         FormEditor::is_sequence_pending(self)
+    }
+
+    fn current_field(&self) -> usize {
+        self.core().current_field()
+    }
+
+    fn capture_content(&self) -> Vec<String> {
+        self.data_provider().capture_content()
     }
 
     fn input_key(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome {
@@ -1081,11 +1101,13 @@ fn hook_outcome<V, A, O, M>(
     status: TuiPagesStatus<A>,
     outcome: ActionOutcome<V, O, M>,
     routing: KeyHookRouting,
+    canvas_mutation: Option<CanvasMutation>,
 ) -> Option<KeyHookOutcome<V, A, O, M>> {
     Some(KeyHookOutcome {
         status,
         outcome,
         routing,
+        canvas_mutation,
     })
 }
 
@@ -1094,19 +1116,32 @@ fn hook_focus_outcome<V, A, O, M>(intent: FocusIntent<O, M>) -> Option<KeyHookOu
         TuiPagesStatus::ActionHandled,
         ActionOutcome::effect(TuiEffect::Focus(intent)),
         KeyHookRouting::Handled,
+        None,
     )
 }
 
 fn hook_status_outcome<V, A, O, M>(
     status: TuiPagesStatus<A>,
 ) -> Option<KeyHookOutcome<V, A, O, M>> {
-    hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Handled)
+    hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Handled, None)
 }
 
 fn hook_pending_outcome<V, A, O, M>(
     status: TuiPagesStatus<A>,
 ) -> Option<KeyHookOutcome<V, A, O, M>> {
-    hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Pending)
+    hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Pending, None)
+}
+
+fn hook_status_outcome_with_mutation<V, A, O, M>(
+    status: TuiPagesStatus<A>,
+    canvas_mutation: Option<CanvasMutation>,
+) -> Option<KeyHookOutcome<V, A, O, M>> {
+    hook_outcome(
+        status,
+        ActionOutcome::none(),
+        KeyHookRouting::Handled,
+        canvas_mutation,
+    )
 }
 
 fn refresh_textinput_suggestion_suffix<S>(state: &mut S, focus_index: usize)
@@ -1291,7 +1326,19 @@ where
             let editor = state.canvas_form_editor(*id)?;
             install_form_editor_profile(editor, profile, installed_generation);
 
+            let before_field = editor.current_field();
+            let before_content = editor.capture_content();
             let outcome = editor.input_key(normalize_shift(key));
+            let canvas_mutation = state.canvas_form_editor(*id).and_then(|editor| {
+                let content_changed = editor.capture_content() != before_content;
+                let field_changed = editor.current_field() != before_field;
+                (content_changed || field_changed).then_some(CanvasMutation::FormEditor {
+                    id: *id,
+                    field_index: before_field,
+                    content_changed,
+                    field_changed,
+                })
+            });
             // A consumed key that left the editor mid-sequence (operator/count
             // awaiting more input) is reported as Waiting so the orchestrator
             // keeps this hook as the sticky owner of the keys that follow.
@@ -1301,7 +1348,10 @@ where
                     hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
                 }
                 CanvasKeyDispatchOutcome::Consumed(_) => {
-                    hook_status_outcome(TuiPagesStatus::ActionHandled)
+                    hook_status_outcome_with_mutation(
+                        TuiPagesStatus::ActionHandled,
+                        canvas_mutation,
+                    )
                 }
                 CanvasKeyDispatchOutcome::PendingSequence => {
                     hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
@@ -1538,7 +1588,27 @@ where
             if !ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {
                 return None;
             }
-            state.canvas_form_editor(*id)?.paste(text)
+            let editor = state.canvas_form_editor(*id)?;
+            let before_field = editor.current_field();
+            let before_content = editor.capture_content();
+            let handled = editor.paste(text);
+            let changed = state
+                .canvas_form_editor(*id)
+                .is_some_and(|editor| editor.capture_content() != before_content);
+            if handled && changed {
+                return hook_status_outcome_with_mutation(
+                    TuiPagesStatus::TextHandled,
+                    Some(CanvasMutation::FormEditor {
+                        id: *id,
+                        field_index: before_field,
+                        content_changed: true,
+                        field_changed: state
+                            .canvas_form_editor(*id)
+                            .is_some_and(|editor| editor.current_field() != before_field),
+                    }),
+                );
+            }
+            handled
         }
         KeyHookKind::CanvasTextArea { focus_index, .. } => {
             if !focused_canvas_field(&ctx, *focus_index)

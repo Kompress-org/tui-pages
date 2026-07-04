@@ -6,6 +6,8 @@ use crate::keybindings::{
     NavigationAction,
 };
 use crate::navigation::{BufferState, PaneSplit};
+#[cfg(feature = "canvas")]
+use crate::canvas::CanvasMutation;
 use crossterm::event::{Event, KeyEvent};
 #[cfg(feature = "command-line")]
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -363,6 +365,8 @@ pub enum TuiPagesStatus<A> {
 pub struct TuiPagesOutput<A> {
     pub status: TuiPagesStatus<A>,
     pub quit_requested: bool,
+    #[cfg(feature = "canvas")]
+    pub canvas_mutation: Option<CanvasMutation>,
 }
 
 impl<A> TuiPagesOutput<A> {
@@ -370,6 +374,21 @@ impl<A> TuiPagesOutput<A> {
         Self {
             status,
             quit_requested,
+            #[cfg(feature = "canvas")]
+            canvas_mutation: None,
+        }
+    }
+
+    #[cfg(feature = "canvas")]
+    fn new_with_canvas_mutation(
+        status: TuiPagesStatus<A>,
+        quit_requested: bool,
+        canvas_mutation: Option<CanvasMutation>,
+    ) -> Self {
+        Self {
+            status,
+            quit_requested,
+            canvas_mutation,
         }
     }
 }
@@ -378,6 +397,8 @@ pub(crate) struct KeyHookOutcome<V, A, O, M> {
     pub status: TuiPagesStatus<A>,
     pub outcome: ActionOutcome<V, O, M>,
     pub routing: KeyHookRouting,
+    #[cfg(feature = "canvas")]
+    pub canvas_mutation: Option<CanvasMutation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1128,19 +1149,33 @@ where
                     Hooks::dispatch_hook(&mut self.key_hooks[index], key, ctx.clone(), state);
                 match response {
                     None => Ok(LayerResult::Ignored(None)),
-                    Some(KeyHookOutcome {
-                        status,
-                        outcome,
-                        routing,
-                    }) => {
+                    Some(response) => {
+                        let status = response.status;
+                        let outcome = response.outcome;
+                        let routing = response.routing;
+                        #[cfg(feature = "canvas")]
+                        let canvas_mutation = response.canvas_mutation;
                         let quit_requested = self.apply_outcome(outcome, state);
                         if matches!(routing, KeyHookRouting::Pending) {
                             Ok(LayerResult::Pending(status))
                         } else {
-                            Ok(LayerResult::Handled(TuiPagesOutput::new(
-                                status,
-                                quit_requested,
-                            )))
+                            #[cfg(feature = "canvas")]
+                            {
+                                Ok(LayerResult::Handled(
+                                    TuiPagesOutput::new_with_canvas_mutation(
+                                        status,
+                                        quit_requested,
+                                        canvas_mutation,
+                                    ),
+                                ))
+                            }
+                            #[cfg(not(feature = "canvas"))]
+                            {
+                                Ok(LayerResult::Handled(TuiPagesOutput::new(
+                                    status,
+                                    quit_requested,
+                                )))
+                            }
                         }
                     }
                 }
@@ -1213,8 +1248,21 @@ where
         }
 
         if let Some(response) = paste_response {
+            #[cfg(feature = "canvas")]
+            let canvas_mutation = response.canvas_mutation;
             let quit_requested = self.apply_outcome(response.outcome, state);
-            return Ok(TuiPagesOutput::new(response.status, quit_requested));
+            #[cfg(feature = "canvas")]
+            {
+                return Ok(TuiPagesOutput::new_with_canvas_mutation(
+                    response.status,
+                    quit_requested,
+                    canvas_mutation,
+                ));
+            }
+            #[cfg(not(feature = "canvas"))]
+            {
+                return Ok(TuiPagesOutput::new(response.status, quit_requested));
+            }
         }
 
         Ok(TuiPagesOutput::new(TuiPagesStatus::Cancelled, false))
