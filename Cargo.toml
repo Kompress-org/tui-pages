@@ -52,6 +52,7 @@ canvas = [
     "canvas/textinput",
     "canvas/commandline",
     "canvas/keybindings",
+    "canvas/field-wrap",
 ]
 
 # Derives serde on the input/mode types. KeyChord embeds crossterm's KeyCode /
