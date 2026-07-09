@@ -33,13 +33,13 @@ default = []
 # Built-in command-line 
 command-line = ["dep:ratatui"]
 
-# Full canvas integration in one switch. We do not split canvas support into
-# sub-features: enabling `canvas` turns on every canvas surface — GUI renderers,
+# Full base canvas integration in one switch. Enabling `canvas` turns on the
+# standard canvas surfaces — GUI renderers,
 # suggestions, cursor style, validation, computed fields, textarea, textinput,
 # and the canvas-owned keybindings — plus the typed-action routing, default keymaps,
 # and focus handoff. Pulls in ratatui (the GUI surfaces need it). Canvas's
 # default `textmode-vim` rides along, satisfying its "exactly one text mode"
-# contract.
+# contract. Inline validation diagnostics remain separately opt-in.
 canvas = [
     "dep:canvas",
     "dep:ratatui",
@@ -55,6 +55,8 @@ canvas = [
     "canvas/field-wrap",
 ]
 
+validation-diagnostics = ["canvas", "canvas/validation-diagnostics"]
+
 # Derives serde on the input/mode types. KeyChord embeds crossterm's KeyCode /
 # KeyModifiers, so we also turn on crossterm's own serde impls.
 serde = ["dep:serde", "crossterm/serde"]
@@ -65,4 +67,4 @@ serde = ["dep:serde", "crossterm/serde"]
 # truncation in the renderer.
 tui = ["canvas", "dep:ratatui", "dep:nucleo", "dep:unicode-width"]
 
-full = ["canvas", "serde", "tui", "command-line"]
+full = ["canvas", "validation-diagnostics", "serde", "tui", "command-line"]

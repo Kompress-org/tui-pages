@@ -26,8 +26,8 @@ use ratatui::style::Style;
 use std::io;
 use std::marker::PhantomData;
 
-// The `canvas` feature enables full canvas support — every surface below is
-// available unconditionally. We do not split canvas into sub-features.
+// The `canvas` feature enables the standard canvas surfaces below. Additional
+// validation diagnostics are exposed through their own feature.
 
 // --- Base surface ---
 pub use ::canvas::integration::focus_handoff::{
@@ -71,6 +71,9 @@ pub use ::canvas::{
     ValidationConfig, ValidationConfigBuilder, ValidationError, ValidationResult, ValidationRule,
     ValidationSet, ValidationSettings, ValidationState, ValidationSummary,
 };
+
+#[cfg(feature = "validation-diagnostics")]
+pub use ::canvas::{ValidationDiagnostic, ValidationSeverity};
 
 // --- Computed fields ---
 pub use ::canvas::{ComputedContext, ComputedProvider, ComputedState};
@@ -123,6 +126,9 @@ impl CanvasTheme for crate::ThemeStyles {
     }
     fn warning(&self) -> Style {
         self.warning
+    }
+    fn error(&self) -> Style {
+        self.error
     }
     fn border(&self) -> Style {
         self.window
