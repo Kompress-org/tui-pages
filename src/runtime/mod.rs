@@ -417,6 +417,7 @@ pub(crate) enum KeyHookRouting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputLayerContext {
     Command,
+    Select,
     Text,
 }
 
@@ -1100,8 +1101,11 @@ where
     ) -> Vec<LayerOwner> {
         let mut order = Vec::with_capacity(self.key_hooks.len() + 1);
         let focused_index = focused_hook.map(|(index, _)| index);
-        let text_context =
-            page_accepts_text_input || matches!(focused_hook, Some((_, InputLayerContext::Text)));
+        let text_context = page_accepts_text_input
+            || matches!(
+                focused_hook,
+                Some((_, InputLayerContext::Select | InputLayerContext::Text))
+            );
 
         if text_context {
             if let Some(index) = focused_index {

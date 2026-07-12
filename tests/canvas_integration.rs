@@ -1209,6 +1209,7 @@ fn helix_textarea_widget_uses_keybinding_engine_without_commandline() {
 
     app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
 
+    assert_eq!(state.textarea.mode(), AppMode::Nor);
     assert!(state.textarea_entered);
 }
 

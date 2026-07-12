@@ -1078,10 +1078,10 @@ fn focused_canvas_field<V, O>(ctx: &ActionContext<V, O>, index: usize) -> bool {
 }
 
 fn input_layer_context_for_mode(mode: AppMode) -> InputLayerContext {
-    if accepts_text_input(mode) {
-        InputLayerContext::Text
-    } else {
-        InputLayerContext::Command
+    match mode {
+        AppMode::Ins => InputLayerContext::Text,
+        AppMode::Sel => InputLayerContext::Select,
+        AppMode::General | AppMode::Nor | AppMode::Command => InputLayerContext::Command,
     }
 }
 
@@ -2014,7 +2014,9 @@ where
 {
     let routing = match context {
         InputLayerContext::Command => CanvasRoutingPrecedence::KeymapFirst,
-        InputLayerContext::Text => CanvasRoutingPrecedence::CanvasFirst,
+        InputLayerContext::Select | InputLayerContext::Text => {
+            CanvasRoutingPrecedence::CanvasFirst
+        }
     };
 
     let mut conflicts = Vec::new();
