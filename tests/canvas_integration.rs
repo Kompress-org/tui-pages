@@ -583,6 +583,7 @@ fn suggestions_filter_select_escape_and_field_transition_work() {
 }
 
 #[test]
+#[cfg(not(feature = "validation-diagnostics"))]
 fn validation_blocked_navigation_surfaces_as_action_error() {
     let mut editor = FormEditor::new(Provider::new(&["ab", "next"]));
     editor.set_field_validation(
@@ -605,6 +606,27 @@ fn validation_blocked_navigation_surfaces_as_action_error() {
 }
 
 #[test]
+#[cfg(feature = "validation-diagnostics")]
+fn validation_diagnostics_allow_leaving_an_invalid_field() {
+    let mut editor = FormEditor::new(Provider::new(&["ab", "next"]));
+    editor.set_field_validation(
+        0,
+        canvas::ValidationConfigBuilder::new()
+            .with_character_limits(canvas::CharacterLimits::new_min(3))
+            .build(),
+    );
+
+    let outcome: CanvasDispatchOutcome<(), ()> =
+        canvas::dispatch_action(&mut editor, CanvasAction::MoveDown);
+
+    assert!(matches!(
+        outcome,
+        CanvasDispatchOutcome::Applied(canvas::ActionResult::Success)
+    ));
+    assert_eq!(editor.current_field(), 1);
+}
+
+#[test]
 fn validation_display_masks_and_character_filters_are_reachable() {
     let mask = canvas::DisplayMask::new("(###) ###-####", '#');
     let config = canvas::ValidationConfigBuilder::new()
@@ -621,10 +643,19 @@ fn validation_display_masks_and_character_filters_are_reachable() {
     editor.enter_edit_mode();
 
     let _ = editor.insert_char('x');
+    #[cfg(not(feature = "validation-diagnostics"))]
     assert_eq!(editor.current_text(), "");
+    #[cfg(feature = "validation-diagnostics")]
+    assert_eq!(editor.current_text(), "x");
     let _ = editor.insert_char('1');
+    #[cfg(not(feature = "validation-diagnostics"))]
     assert_eq!(editor.current_text(), "1");
+    #[cfg(not(feature = "validation-diagnostics"))]
     assert_eq!(editor.display_text_for_field(0), "(1");
+    #[cfg(feature = "validation-diagnostics")]
+    assert_eq!(editor.current_text(), "x1");
+    #[cfg(feature = "validation-diagnostics")]
+    assert_eq!(editor.display_text_for_field(0), "(x1");
 }
 
 #[test]
