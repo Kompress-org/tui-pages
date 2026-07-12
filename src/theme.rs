@@ -443,7 +443,18 @@ impl Theme {
 
     /// Resolve the first usable style for a typed theme role.
     pub fn role(&self, role: ThemeRole) -> Style {
-        self.style_from_scopes(role.scopes())
+        let style = self.style_from_scopes(role.scopes());
+        match role {
+            // These roles color markers, gutters, and message text. Their
+            // `diagnostic.*` fallback scopes carry Helix's in-text undercurl,
+            // which must not leak onto plain UI text.
+            ThemeRole::Warning
+            | ThemeRole::Error
+            | ThemeRole::Info
+            | ThemeRole::Hint
+            | ThemeRole::Success => style.remove_modifier(Modifier::UNDERLINED),
+            _ => style,
+        }
     }
 
     /// Resolve the first usable style across a fallback list of Helix scopes.
