@@ -1,6 +1,6 @@
 //! Ratatui renderer for [`PickerData`].
 
-use crate::canvas::{DefaultCanvasTheme, TextInput, render_suggestions_dropdown};
+use crate::canvas::{TextInput, render_suggestions_dropdown};
 use crate::picker::state::{PickerData, PickerEntry, PickerHead, PickerHeadColumn, PickerLayout};
 use crate::theme::ThemeStyles;
 use ratatui::{
@@ -24,6 +24,7 @@ pub struct PickerTheme {
     pub foreground: Color,
     pub secondary: Color,
     pub border: Color,
+    pub canvas: ThemeStyles,
 }
 
 impl Default for PickerTheme {
@@ -33,6 +34,7 @@ impl Default for PickerTheme {
             foreground: Color::Reset,
             secondary: Color::Cyan,
             border: Color::DarkGray,
+            canvas: ThemeStyles::default(),
         }
     }
 }
@@ -50,6 +52,7 @@ impl PickerTheme {
             foreground: styles.text.fg.unwrap_or(default.foreground),
             secondary: styles.info.fg.unwrap_or(default.secondary),
             border: styles.muted.fg.unwrap_or(default.border),
+            canvas: styles.clone(),
         }
     }
 }
@@ -214,7 +217,7 @@ fn render_results_pane<M>(
         f,
         f.area(),
         suggestion_anchor(input_area),
-        &DefaultCanvasTheme,
+        &theme.canvas,
         picker.input_ref(),
     );
 }

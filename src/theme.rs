@@ -564,7 +564,7 @@ impl ThemeRole {
 }
 
 /// Cached styles for the common typed Helix UI roles.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeStyles {
     pub background: Style,
     pub text: Style,
