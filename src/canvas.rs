@@ -37,6 +37,12 @@ pub use ::canvas::{
     ActionResult, AppMode, CanvasAction, DataProvider, EditorState, TextFormEventOutcome,
     TextFormState,
 };
+/// Structured temporal field types forwarded from Canvas.
+///
+/// UserDateTime and Instant share the same local date-time editor. Instant is
+/// intended only for hosts that resolve its offset using the authenticated
+/// user's trusted IANA timezone on the backend; use
+/// JiffFieldType::requires_authenticated_user_timezone to identify it.
 #[cfg(feature = "jiff")]
 pub use ::canvas::{JiffFieldType, JiffInputError};
 
