@@ -37,6 +37,8 @@ pub use ::canvas::{
     ActionResult, AppMode, CanvasAction, DataProvider, EditorState, TextFormEventOutcome,
     TextFormState,
 };
+#[cfg(feature = "jiff")]
+pub use ::canvas::{JiffFieldType, JiffInputError};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{

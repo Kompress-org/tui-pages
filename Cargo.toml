@@ -56,6 +56,7 @@ canvas = [
 ]
 
 validation-diagnostics = ["canvas", "canvas/validation-diagnostics"]
+jiff = ["canvas", "canvas/jiff"]
 
 # Derives serde on the input/mode types. KeyChord embeds crossterm's KeyCode /
 # KeyModifiers, so we also turn on crossterm's own serde impls.
@@ -67,4 +68,4 @@ serde = ["dep:serde", "crossterm/serde"]
 # truncation in the renderer.
 tui = ["canvas", "dep:ratatui", "dep:nucleo", "dep:unicode-width"]
 
-full = ["canvas", "validation-diagnostics", "serde", "tui", "command-line"]
+full = ["canvas", "validation-diagnostics", "jiff", "serde", "tui", "command-line"]
