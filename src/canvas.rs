@@ -41,8 +41,8 @@ pub use ::canvas::{
 ///
 /// UserDateTime and Instant share the same local date-time editor. Instant is
 /// intended only for hosts that resolve its offset using the authenticated
-/// user's trusted IANA timezone on the backend; use
-/// JiffFieldType::requires_authenticated_user_timezone to identify it.
+/// user's trusted IANA timezone on the backend. Such hosts must opt in through
+/// JiffFieldType::from_logical_type_with_authenticated_user_timezone.
 #[cfg(feature = "jiff")]
 pub use ::canvas::{JiffFieldType, JiffInputError};
 
