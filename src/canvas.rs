@@ -73,6 +73,12 @@ pub use ::canvas::{EmailAddressField, EmailAddressInputError};
 /// presented in grouped form, and blank values are accepted.
 #[cfg(feature = "credit-card")]
 pub use ::canvas::{CreditCardDisplayMode, CreditCardField, CreditCardInputError};
+/// GTIN field semantics forwarded from Canvas.
+///
+/// GTIN-8, GTIN-12, GTIN-13, and GTIN-14 values are preserved exactly and
+/// validated against their declared length and check digit. Blanks are accepted.
+#[cfg(feature = "gtin")]
+pub use ::canvas::{GtinField, GtinFormat, GtinInputError};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{
