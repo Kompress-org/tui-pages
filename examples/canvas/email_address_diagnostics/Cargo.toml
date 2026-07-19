@@ -1,0 +1,12 @@
+[package]
+name = "canvas_email_address_diagnostics"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+tui-pages = { path = "../../..", features = ["email-address", "tui", "validation-diagnostics"] }
+crossterm = "0.29"
+ratatui = "0.30"
+anyhow = "1"

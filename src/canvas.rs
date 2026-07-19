@@ -61,6 +61,12 @@ pub use ::canvas::{
 /// electronic or grouped paper form.
 #[cfg(feature = "iban")]
 pub use ::canvas::{IbanDisplayMode, IbanField, IbanInputError};
+/// Email-address field semantics forwarded from Canvas.
+///
+/// Values are preserved exactly and validated using the server-compatible
+/// `email_address` rules. Blank values are accepted.
+#[cfg(feature = "email-address")]
+pub use ::canvas::{EmailAddressField, EmailAddressInputError};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{
