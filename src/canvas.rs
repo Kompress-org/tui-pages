@@ -55,6 +55,12 @@ pub use ::canvas::{
     PhoneNumberCountry, PhoneNumberDisplayMode, PhoneNumberExtensionError,
     PhoneNumberExtensionField, PhoneNumberField, PhoneNumberFieldGroup, PhoneNumberInputError,
 };
+/// IBAN field semantics forwarded from Canvas.
+///
+/// Valid input is stored in uppercase electronic form and can be presented in
+/// electronic or grouped paper form.
+#[cfg(feature = "iban")]
+pub use ::canvas::{IbanDisplayMode, IbanField, IbanInputError};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{
