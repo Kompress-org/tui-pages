@@ -24,27 +24,27 @@ impl Default for FormData {
             fields: vec![
                 TemporalField {
                     name: "Date",
-                    value: "2026-07-19".to_string(),
+                    value: String::new(),
                     kind: canvas::JiffFieldType::Date,
                 },
                 TemporalField {
                     name: "Time (milliseconds)",
-                    value: "14:30:45.123".to_string(),
+                    value: String::new(),
                     kind: canvas::JiffFieldType::Time { precision: 3 },
                 },
                 TemporalField {
                     name: "Raw datetime",
-                    value: "2026-07-19 14:30:45.123456".to_string(),
+                    value: String::new(),
                     kind: canvas::JiffFieldType::RawDateTime { precision: 6 },
                 },
                 TemporalField {
                     name: "User datetime",
-                    value: "2026-07-19T14:30:45+02:00[Europe/Bratislava]".to_string(),
+                    value: String::new(),
                     kind: canvas::JiffFieldType::UserDateTime { precision: 0 },
                 },
                 TemporalField {
                     name: "Instant (local input)",
-                    value: "2026-07-19T14:30:45+02:00[Europe/Bratislava]".to_string(),
+                    value: String::new(),
                     kind: canvas::JiffFieldType::Instant { precision: 0 },
                 },
             ],
