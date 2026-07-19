@@ -3,7 +3,7 @@ use ratatui::{
     backend::CrosstermBackend,
     Terminal,
 };
-use tui_pages::{canvas, canvas::DataProvider, prelude::*};
+use tui_pages::{canvas, canvas::DataProvider, prelude::*, ThemeManager};
 
 struct TemporalField {
     name: &'static str,
@@ -73,13 +73,16 @@ impl DataProvider for FormData {
 
 struct State {
     editor: canvas::FormEditor<FormData>,
+    theme: ThemeManager,
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self {
+impl State {
+    fn new() -> Result<Self> {
+        let theme_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
+        Ok(Self {
             editor: canvas::FormEditor::new(FormData::default()),
-        }
+            theme: ThemeManager::default_search_paths(theme_dir).loaded("catppuccin_macchiato")?,
+        })
     }
 }
 
@@ -128,12 +131,12 @@ fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
     let mut tui = build();
-    let mut state = State::default();
+    let mut state = State::new()?;
     tui.refresh_page(&state);
 
     loop {
         terminal.draw(|frame| {
-            canvas::render_canvas_default(frame, frame.area(), &state.editor);
+            canvas::render_canvas(frame, frame.area(), &state.editor, state.theme.styles());
         })?;
 
         if tui

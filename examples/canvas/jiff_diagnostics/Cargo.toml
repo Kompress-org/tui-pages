@@ -6,7 +6,7 @@ edition = "2021"
 [workspace]
 
 [dependencies]
-tui-pages = { path = "../../..", features = ["jiff", "validation-diagnostics"] }
+tui-pages = { path = "../../..", features = ["jiff", "tui", "validation-diagnostics"] }
 crossterm = "0.29"
 ratatui = "0.30"
 anyhow = "1"
