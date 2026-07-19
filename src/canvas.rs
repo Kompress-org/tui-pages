@@ -34,15 +34,16 @@ pub use ::canvas::integration::focus_handoff::{
     BoundaryExit, HostActionOutcome, execute_action_for_host, execute_action_for_host_with_options,
 };
 pub use ::canvas::{
-    ActionResult, AppMode, CanvasAction, DataProvider, EditorState, TextFormEventOutcome,
+    ActionResult, AppMode, CanvasAction, DataProvider, EditorState, FieldSemantic,
+    FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, TextFormEventOutcome,
     TextFormState,
 };
-/// Structured temporal field types forwarded from Canvas.
+/// Temporal field semantics forwarded from Canvas.
 ///
-/// UserDateTime and Instant share the same local date-time editor. Instant is
-/// intended only for hosts that resolve its offset using the authenticated
-/// user's trusted IANA timezone on the backend. Such hosts must opt in through
-/// JiffFieldType::from_logical_type_with_authenticated_user_timezone.
+/// UserDateTime and Instant share the same local date-time presentation.
+/// Instant is intended only for hosts that resolve its offset using the
+/// authenticated user's trusted IANA timezone on the backend. Such hosts must
+/// opt in through JiffFieldType::from_logical_type_with_authenticated_user_timezone.
 #[cfg(feature = "jiff")]
 pub use ::canvas::{JiffFieldType, JiffInputError};
 

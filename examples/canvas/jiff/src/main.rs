@@ -69,8 +69,8 @@ impl DataProvider for FormData {
         self.fields[index].value = value;
     }
 
-    fn jiff_field_type(&self, index: usize) -> Option<canvas::JiffFieldType> {
-        Some(self.fields[index].kind)
+    fn field_semantic(&self, index: usize) -> Option<&dyn canvas::FieldSemantic> {
+        Some(&self.fields[index].kind)
     }
 }
 

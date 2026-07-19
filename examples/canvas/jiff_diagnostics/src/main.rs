@@ -69,8 +69,8 @@ impl DataProvider for FormData {
         self.fields[index].value = value;
     }
 
-    fn jiff_field_type(&self, index: usize) -> Option<canvas::JiffFieldType> {
-        Some(self.fields[index].kind)
+    fn field_semantic(&self, index: usize) -> Option<&dyn canvas::FieldSemantic> {
+        Some(&self.fields[index].kind)
     }
 }
 
@@ -156,7 +156,7 @@ fn render(frame: &mut Frame, state: &State) {
             state.editor.current_field() + 1,
         ))),
         Line::from(Span::raw(
-            "Try 2026-02-31 then Esc or Tab: the value and inline error stay visible",
+            "Try abc!20260231extra then Esc: independent errors stack below the field",
         )),
     ];
     frame.render_widget(
