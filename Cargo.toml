@@ -60,6 +60,7 @@ jiff = ["canvas", "canvas/jiff"]
 phonenumber = ["canvas", "canvas/phonenumber"]
 iban = ["canvas", "canvas/iban"]
 email-address = ["canvas", "canvas/email-address"]
+credit-card = ["canvas", "canvas/credit-card"]
 
 # Derives serde on the input/mode types. KeyChord embeds crossterm's KeyCode /
 # KeyModifiers, so we also turn on crossterm's own serde impls.
@@ -71,4 +72,4 @@ serde = ["dep:serde", "crossterm/serde"]
 # truncation in the renderer.
 tui = ["canvas", "dep:ratatui", "dep:nucleo", "dep:unicode-width"]
 
-full = ["canvas", "validation-diagnostics", "jiff", "phonenumber", "iban", "email-address", "serde", "tui", "command-line"]
+full = ["canvas", "validation-diagnostics", "jiff", "phonenumber", "iban", "email-address", "credit-card", "serde", "tui", "command-line"]

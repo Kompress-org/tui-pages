@@ -67,6 +67,12 @@ pub use ::canvas::{IbanDisplayMode, IbanField, IbanInputError};
 /// `email_address` rules. Blank values are accepted.
 #[cfg(feature = "email-address")]
 pub use ::canvas::{EmailAddressField, EmailAddressInputError};
+/// Credit-card field semantics forwarded from Canvas.
+///
+/// Values are stored as digits exactly as entered. Valid values can be
+/// presented in grouped form, and blank values are accepted.
+#[cfg(feature = "credit-card")]
+pub use ::canvas::{CreditCardDisplayMode, CreditCardField, CreditCardInputError};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{
