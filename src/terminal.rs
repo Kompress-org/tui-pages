@@ -21,7 +21,9 @@
 use std::io;
 
 use crossterm::{
-    event::{DisableBracketedPaste, EnableBracketedPaste},
+    event::{
+        DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    },
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
@@ -39,16 +41,35 @@ use crossterm::{
 pub fn enter() -> io::Result<TerminalGuard> {
     enable_raw_mode()?;
     execute!(io::stderr(), EnterAlternateScreen, EnableBracketedPaste)?;
-    Ok(TerminalGuard { _private: () })
+    Ok(TerminalGuard {
+        mouse_capture: false,
+    })
+}
+
+/// Enter the terminal UI like [`enter`], also enabling mouse capture.
+///
+/// Mouse events remain application-owned: read `Event::Mouse` from crossterm,
+/// hit-test it against the rectangles produced by the renderer, and translate
+/// it into focus or application actions. The returned guard disables mouse
+/// capture along with the other terminal modes when it is dropped.
+pub fn enter_with_mouse_capture() -> io::Result<TerminalGuard> {
+    enable_raw_mode()?;
+    execute!(
+        io::stderr(),
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        EnableMouseCapture
+    )?;
+    Ok(TerminalGuard {
+        mouse_capture: true,
+    })
 }
 
 /// Restores the terminal — leaves the alternate screen and disables raw mode —
-/// when dropped. Created by [`enter`].
+/// when dropped. Created by [`enter`] or [`enter_with_mouse_capture`].
 #[must_use = "dropping the guard immediately restores the terminal; bind it for the UI's lifetime"]
 pub struct TerminalGuard {
-    // Keeps the type unconstructable outside this module, so the only way to
-    // get one is through `enter`, which paired the setup with this teardown.
-    _private: (),
+    mouse_capture: bool,
 }
 
 impl TerminalGuard {
@@ -57,7 +78,7 @@ impl TerminalGuard {
     pub fn restore(self) -> io::Result<()> {
         // `restore_terminal` is idempotent, and `Drop` will call it again
         // harmlessly after this returns.
-        restore_terminal()
+        restore_terminal(self.mouse_capture)
     }
 }
 
@@ -65,11 +86,14 @@ impl Drop for TerminalGuard {
     fn drop(&mut self) {
         // Best effort on the teardown path: a terminal we cannot restore is
         // nothing we can report from `drop`.
-        let _ = restore_terminal();
+        let _ = restore_terminal(self.mouse_capture);
     }
 }
 
-fn restore_terminal() -> io::Result<()> {
+fn restore_terminal(mouse_capture: bool) -> io::Result<()> {
+    if mouse_capture {
+        execute!(io::stderr(), DisableMouseCapture)?;
+    }
     execute!(io::stderr(), DisableBracketedPaste, LeaveAlternateScreen)?;
     disable_raw_mode()
 }
