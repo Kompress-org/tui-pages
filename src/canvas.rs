@@ -35,8 +35,8 @@ pub use ::canvas::integration::focus_handoff::{
 };
 pub use ::canvas::{
     ActionResult, AppMode, CanvasAction, DataProvider, EditorState, FieldSemantic,
-    FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, TextFormEventOutcome,
-    TextFormState,
+    FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, FieldVisibility,
+    FieldVisibilityContext, TextFormEventOutcome, TextFormState,
 };
 /// Temporal field semantics forwarded from Canvas.
 ///
@@ -53,8 +53,7 @@ pub use ::canvas::{JiffFieldType, JiffInputError};
 #[cfg(feature = "phonenumber")]
 pub use ::canvas::{
     PhoneNumberCountry, PhoneNumberDisplayMode, PhoneNumberExtensionError,
-    PhoneNumberExtensionField, PhoneNumberField, PhoneNumberFieldGroup, PhoneNumberFieldMember,
-    PhoneNumberInputError,
+    PhoneNumberExtensionField, PhoneNumberField, PhoneNumberFieldGroup, PhoneNumberInputError,
 };
 
 // --- Keymap-driven host handoff ---
@@ -891,11 +890,17 @@ where
     D: DataProvider,
 {
     match action {
-        CanvasAction::MoveUp | CanvasAction::PrevField if editor.current_field() == 0 => {
+        CanvasAction::MoveUp | CanvasAction::PrevField
+            if editor
+                .first_navigable_field()
+                .map_or(true, |first| editor.current_field() <= first) =>
+        {
             Some(BoundaryExit::Top)
         }
         CanvasAction::MoveDown | CanvasAction::NextField
-            if editor.current_field() >= editor.data_provider().field_count().saturating_sub(1) =>
+            if editor
+                .last_navigable_field()
+                .map_or(true, |last| editor.current_field() >= last) =>
         {
             Some(BoundaryExit::Bottom)
         }
@@ -908,9 +913,17 @@ where
     D: DataProvider,
 {
     match event.code {
-        KeyCode::Up | KeyCode::BackTab if editor.current_field() == 0 => Some(BoundaryExit::Top),
+        KeyCode::Up | KeyCode::BackTab
+            if editor
+                .first_navigable_field()
+                .map_or(true, |first| editor.current_field() <= first) =>
+        {
+            Some(BoundaryExit::Top)
+        }
         KeyCode::Down | KeyCode::Tab
-            if editor.current_field() >= editor.data_provider().field_count().saturating_sub(1) =>
+            if editor
+                .last_navigable_field()
+                .map_or(true, |last| editor.current_field() >= last) =>
         {
             Some(BoundaryExit::Bottom)
         }
