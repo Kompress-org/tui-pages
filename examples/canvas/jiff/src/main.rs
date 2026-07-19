@@ -140,8 +140,8 @@ fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
     TuiPages::builder(View::Form)
         .page_fn(page_spec)
         .handler(Handler)
-        .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Vim)
-        .vim_defaults()
+        .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
+        .helix_defaults()
         .build()
 }
 
@@ -149,15 +149,14 @@ fn render(frame: &mut Frame, state: &State) {
     let rows = Layout::vertical([Constraint::Min(12), Constraint::Length(4)]).split(frame.area());
     canvas::render_canvas_default(frame, rows[0], &state.editor);
 
-    let error = state.editor.current_jiff_error().unwrap_or("none");
     let status = vec![
         Line::from(Span::raw(format!(
-            "mode: {:?}  field: {}/5  error: {error}",
+            "mode: {:?}  field: {}/5",
             state.editor.mode(),
             state.editor.current_field() + 1,
         ))),
         Line::from(Span::raw(
-            "i: edit  digits: replace slots  h/l: move  Esc: finish/cancel  Ctrl-C: quit",
+            "Helix: i to insert, h/j/k/l to move, Esc to normal mode, Ctrl-C to quit",
         )),
     ];
     frame.render_widget(
