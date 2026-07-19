@@ -1,3 +1,8 @@
+# Catppuccin Macchiato for Helix
+# Source: https://github.com/catppuccin/helix/blob/main/themes/catppuccin_macchiato.toml
+# Copyright (c) 2022 Spaxly
+# Licensed under the MIT License
+
 # Syntax highlighting
 # -------------------
 "attribute" = "yellow"
