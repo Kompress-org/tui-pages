@@ -194,7 +194,7 @@ impl TuiActionHandler<(), NavigationAction, State> for Handler {
 
 fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
     let focus = PageFocusBuilder::new()
-        .canvas_field_indices(state.editor.navigable_field_indices());
+        .canvas_field_indices(state.editor.navigable_fields());
     PageSpec::new()
         .focus(focus)
         .canvas_editor(&state.editor)
