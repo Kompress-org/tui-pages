@@ -1,10 +1,7 @@
 use anyhow::Result;
 use ratatui::{
     backend::CrosstermBackend,
-    layout::{Constraint, Layout},
-    text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
-    Frame, Terminal,
+    Terminal,
 };
 use tui_pages::{canvas, canvas::DataProvider, prelude::*};
 
@@ -96,77 +93,35 @@ impl canvas::CanvasWidgetState for State {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum View {
-    Form,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Action {
-    Nav(NavigationAction),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Self::Nav(value)
-    }
-}
-
 struct Handler;
 
-impl TuiActionHandler<View, Action, State> for Handler {
+impl TuiActionHandler<(), NavigationAction, State> for Handler {
     type Error = std::convert::Infallible;
 
     fn handle_action(
         &mut self,
-        action: Action,
-        _ctx: ActionContext<View>,
+        action: NavigationAction,
+        _ctx: ActionContext<()>,
         _state: &mut State,
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
-        Ok(match action {
-            Action::Nav(nav) => ActionOutcome::effect(nav.to_effect()),
-        })
+        _runtime: RuntimeContext<'_, NavigationAction>,
+    ) -> Result<ActionOutcome<()>, Self::Error> {
+        Ok(ActionOutcome::effect(action.to_effect()))
     }
 }
 
-fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_fields(5))
         .canvas_editor(&state.editor)
 }
 
-fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
-    TuiPages::builder(View::Form)
+fn build() -> TuiApp<(), NavigationAction, State, Handler, (), (), CanvasHooks> {
+    TuiPages::builder(())
         .page_fn(page_spec)
         .handler(Handler)
         .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .helix_defaults()
         .build()
-}
-
-fn render(frame: &mut Frame, state: &State) {
-    let rows = Layout::vertical([Constraint::Min(14), Constraint::Length(4)]).split(frame.area());
-    canvas::render_canvas_default(frame, rows[0], &state.editor);
-
-    let status = vec![
-        Line::from(Span::raw(format!(
-            "mode: {:?}  field: {}/5",
-            state.editor.mode(),
-            state.editor.current_field() + 1,
-        ))),
-        Line::from(Span::raw(
-            "Try abc!20260231extra then Esc: independent errors stack below the field",
-        )),
-    ];
-    frame.render_widget(
-        Paragraph::new(status).block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title("Jiff validation diagnostics"),
-        ),
-        rows[1],
-    );
 }
 
 fn main() -> Result<()> {
@@ -177,7 +132,9 @@ fn main() -> Result<()> {
     tui.refresh_page(&state);
 
     loop {
-        terminal.draw(|frame| render(frame, &state))?;
+        terminal.draw(|frame| {
+            canvas::render_canvas_default(frame, frame.area(), &state.editor);
+        })?;
 
         if tui
             .handle_event(crossterm::event::read()?, &mut state)?
