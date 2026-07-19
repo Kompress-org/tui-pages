@@ -46,6 +46,14 @@ pub use ::canvas::{
 /// opt in through JiffFieldType::from_logical_type_with_authenticated_user_timezone.
 #[cfg(feature = "jiff")]
 pub use ::canvas::{JiffFieldType, JiffInputError};
+/// Phone-number field semantics forwarded from Canvas.
+///
+/// A default country is required to accept national input. Without one, input
+/// must carry an international calling code.
+#[cfg(feature = "phonenumber")]
+pub use ::canvas::{
+    PhoneNumberCountry, PhoneNumberDisplayMode, PhoneNumberField, PhoneNumberInputError,
+};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{
