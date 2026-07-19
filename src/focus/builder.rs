@@ -32,12 +32,11 @@ impl<O> PageFocusBuilder<O> {
         self
     }
 
-    pub fn canvas_field_indices(
-        mut self,
-        indices: impl IntoIterator<Item = usize>,
-    ) -> Self {
-        self.targets
-            .extend(indices.into_iter().map(FocusTarget::CanvasField));
+    /// Register a form editor as one stable page-level focus target.
+    ///
+    /// Field navigation and dynamic visibility remain owned by the editor.
+    pub fn canvas_form_editor(mut self) -> Self {
+        self.targets.push(FocusTarget::CanvasField(0));
         self
     }
 
@@ -94,5 +93,16 @@ impl<O> PageFocusBuilder<O> {
     /// registers both.
     pub fn into_parts(self) -> (Vec<FocusTarget<O>>, Vec<(usize, usize)>) {
         (self.targets, self.section_items)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn form_editor_has_one_stable_page_focus_target() {
+        let targets = PageFocusBuilder::<()>::new().canvas_form_editor().build();
+        assert_eq!(targets, vec![FocusTarget::CanvasField(0)]);
     }
 }
