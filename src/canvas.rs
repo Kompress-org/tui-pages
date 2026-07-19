@@ -52,7 +52,9 @@ pub use ::canvas::{JiffFieldType, JiffInputError};
 /// must carry an international calling code.
 #[cfg(feature = "phonenumber")]
 pub use ::canvas::{
-    PhoneNumberCountry, PhoneNumberDisplayMode, PhoneNumberField, PhoneNumberInputError,
+    PhoneNumberCountry, PhoneNumberDisplayMode, PhoneNumberExtensionError,
+    PhoneNumberExtensionField, PhoneNumberField, PhoneNumberFieldGroup, PhoneNumberFieldMember,
+    PhoneNumberInputError,
 };
 
 // --- Keymap-driven host handoff ---
