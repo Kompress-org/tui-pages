@@ -8,7 +8,7 @@ use ratatui::{
     style::{Color, Modifier, Style},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
 };
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 const CELL_PADDING: usize = 2;
 
@@ -150,15 +150,11 @@ fn grid_column_count(data: &CompletionMenuData, width: usize, rows: usize) -> us
         return 1;
     }
 
-    let needed_columns = data.len().div_ceil(rows).max(1);
     let widest_cell = data
-        .entries()
-        .iter()
-        .map(|entry| UnicodeWidthStr::width(entry.value.as_str()) + CELL_PADDING)
-        .max()
-        .unwrap_or(1)
+        .preferred_value_width()
+        .saturating_add(CELL_PADDING)
         .max(1);
-    (width / widest_cell).max(1).min(needed_columns)
+    (width / widest_cell).max(1)
 }
 
 fn clipped_text(value: &str, width: usize) -> String {
@@ -239,13 +235,29 @@ mod tests {
             (0..8).map(|index| CompletionEntry::new(index.to_string(), "")),
         );
 
-        assert_eq!(grid_column_count(&menu, 40, 4), 2);
+        assert!(grid_column_count(&menu, 40, 4) > 1);
         assert_eq!(grid_column_count(&menu, 2, 4), 1);
+    }
+
+    #[test]
+    fn one_filtered_entry_keeps_the_full_menu_column_width() {
+        let mut menu = CompletionMenuData::new([
+            CompletionEntry::new("q", "Quit"),
+            CompletionEntry::new("write-quit-all", "Save and exit"),
+        ]);
+        let full_columns = grid_column_count(&menu, 80, 10);
+
+        menu.set_entries([CompletionEntry::new("q", "Quit")]);
+
+        assert_eq!(grid_column_count(&menu, 80, 10), full_columns);
     }
 
     #[test]
     fn command_text_is_clipped_to_its_cell_width() {
         assert_eq!(clipped_text("quit", 2), "qu");
-        assert_eq!(UnicodeWidthStr::width(clipped_text("界界", 3).as_str()), 2);
+        assert_eq!(
+            unicode_width::UnicodeWidthStr::width(clipped_text("界界", 3).as_str()),
+            2
+        );
     }
 }

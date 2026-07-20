@@ -1,6 +1,7 @@
 //! Generic completion entries and selection state.
 
 use std::ops::Range;
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionEntry {
@@ -29,14 +30,14 @@ impl CompletionEntry {
 pub struct CompletionMenuData {
     entries: Vec<CompletionEntry>,
     selected: usize,
+    preferred_value_width: usize,
 }
 
 impl CompletionMenuData {
     pub fn new(entries: impl IntoIterator<Item = CompletionEntry>) -> Self {
-        Self {
-            entries: entries.into_iter().collect(),
-            selected: 0,
-        }
+        let mut data = Self::default();
+        data.set_entries(entries);
+        data
     }
 
     pub fn entries(&self) -> &[CompletionEntry] {
@@ -45,7 +46,18 @@ impl CompletionMenuData {
 
     pub fn set_entries(&mut self, entries: impl IntoIterator<Item = CompletionEntry>) {
         self.entries = entries.into_iter().collect();
+        self.preferred_value_width = self.preferred_value_width.max(
+            self.entries
+                .iter()
+                .map(|entry| UnicodeWidthStr::width(entry.value.as_str()))
+                .max()
+                .unwrap_or(0),
+        );
         self.selected = 0;
+    }
+
+    pub fn preferred_value_width(&self) -> usize {
+        self.preferred_value_width
     }
 
     pub fn selected_index(&self) -> Option<usize> {
@@ -86,6 +98,7 @@ impl CompletionMenuData {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.selected = 0;
+        self.preferred_value_width = 0;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -134,5 +147,18 @@ mod tests {
 
         assert_eq!(menu.selected_index(), Some(0));
         assert_eq!(menu.selected_entry().unwrap().value, "write");
+    }
+
+    #[test]
+    fn filtering_preserves_the_full_menu_value_width() {
+        let mut menu = CompletionMenuData::new([
+            CompletionEntry::new("q", "Quit"),
+            CompletionEntry::new("write-quit-all", "Save and exit"),
+        ]);
+        let full_width = menu.preferred_value_width();
+
+        menu.set_entries([CompletionEntry::new("q", "Quit")]);
+
+        assert_eq!(menu.preferred_value_width(), full_width);
     }
 }
