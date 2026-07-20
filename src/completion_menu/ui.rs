@@ -6,7 +6,6 @@ use ratatui::{
     Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
-    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -43,13 +42,10 @@ impl CompletionMenuTheme {
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
             value: styles.text.fg.unwrap_or(default.value),
-            selected: if styles.text_focus.bg.is_some() {
-                styles.text_focus
-            } else {
-                styles
-                    .text_focus
-                    .bg(default.selected.bg.unwrap_or(Color::Cyan))
-            },
+            selected: default
+                .selected
+                .patch(styles.selection)
+                .patch(styles.menu_selected),
         }
     }
 }
@@ -123,30 +119,30 @@ pub fn render_completion_menu(
     let page_start = selected / capacity * capacity;
     let base_width = area.width as usize / columns;
     let extra_width = area.width as usize % columns;
-    let lines = (0..rows)
-        .map(|row| {
-            let mut spans = Vec::with_capacity(columns);
-            for column in 0..columns {
-                let cell_width = base_width + usize::from(column < extra_width);
-                let index = page_start + column * rows + row;
-                let entry = data.entries().get(index);
-                let is_selected = entry.is_some() && index == selected;
-                let style = if is_selected {
-                    theme.selected.add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(theme.value).bg(theme.background)
-                };
-                let value = entry.map(|entry| entry.value.as_str()).unwrap_or("");
-                spans.push(Span::styled(padded_cell(value, cell_width), style));
+    let mut x = area.x;
+    for column in 0..columns {
+        let cell_width = base_width + usize::from(column < extra_width);
+        let cell_width = u16::try_from(cell_width).unwrap_or(u16::MAX);
+        for row in 0..rows {
+            let index = page_start + column * rows + row;
+            let entry = data.entries().get(index);
+            let is_selected = entry.is_some() && index == selected;
+            let style = if is_selected {
+                theme.selected.add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.value).bg(theme.background)
+            };
+            let cell_area = Rect::new(x, area.y.saturating_add(row as u16), cell_width, 1);
+            frame.render_widget(Block::default().style(style), cell_area);
+            if let Some(entry) = entry {
+                frame.render_widget(
+                    Paragraph::new(clipped_text(&entry.value, cell_width as usize)).style(style),
+                    cell_area,
+                );
             }
-            Line::from(spans)
-        })
-        .collect::<Vec<_>>();
-
-    frame.render_widget(
-        Paragraph::new(lines).style(Style::default().bg(theme.background)),
-        area,
-    );
+        }
+        x = x.saturating_add(cell_width);
+    }
 }
 
 fn grid_column_count(data: &CompletionMenuData, width: usize, rows: usize) -> usize {
@@ -165,7 +161,7 @@ fn grid_column_count(data: &CompletionMenuData, width: usize, rows: usize) -> us
     (width / widest_cell).max(1).min(needed_columns)
 }
 
-fn padded_cell(value: &str, width: usize) -> String {
+fn clipped_text(value: &str, width: usize) -> String {
     let mut text = String::new();
     let mut used: usize = 0;
     for character in value.chars() {
@@ -176,7 +172,6 @@ fn padded_cell(value: &str, width: usize) -> String {
         text.push(character);
         used += character_width;
     }
-    text.push_str(&" ".repeat(width.saturating_sub(used)));
     text
 }
 
@@ -249,8 +244,8 @@ mod tests {
     }
 
     #[test]
-    fn cell_text_fills_the_complete_highlight_width() {
-        assert_eq!(padded_cell("q", 5), "q    ");
-        assert_eq!(UnicodeWidthStr::width(padded_cell("界", 4).as_str()), 4);
+    fn command_text_is_clipped_to_its_cell_width() {
+        assert_eq!(clipped_text("quit", 2), "qu");
+        assert_eq!(UnicodeWidthStr::width(clipped_text("界界", 3).as_str()), 2);
     }
 }
