@@ -44,7 +44,7 @@ pub use picker::{
 
 #[cfg(feature = "tui")]
 pub use key_menu::{
-    KeyMenuData, KeyMenuEntry, KeyMenuTheme, centered_key_menu_area, render_key_menu,
+    KeyMenuData, KeyMenuEntry, KeyMenuTheme, bottom_right_key_menu_area, render_key_menu,
 };
 
 #[cfg(feature = "tui")]
@@ -171,7 +171,7 @@ pub mod prelude {
 
     #[cfg(feature = "tui")]
     pub use crate::key_menu::{
-        KeyMenuData, KeyMenuEntry, KeyMenuTheme, centered_key_menu_area, render_key_menu,
+        KeyMenuData, KeyMenuEntry, KeyMenuTheme, bottom_right_key_menu_area, render_key_menu,
     };
 
     #[cfg(feature = "tui")]

@@ -1,9 +1,9 @@
-//! A Helix-style popup for commands available after a prefix key.
+//! A bottom-right label/value popup, inspired by Helix's prefix-key menu.
 //!
-//! Build [`KeyMenuData`] from key/description pairs, open it with
+//! Build [`KeyMenuData`] from label/value pairs, open it with
 //! [`KeyMenuData::show_intent`], and render it with [`render_key_menu`]. The
-//! menu deliberately has no selection state: the application handles the next
-//! key as usual and clears or replaces the overlay.
+//! labels and values are arbitrary display strings. The menu deliberately has
+//! no selection state: any input interpretation remains application-owned.
 //!
 //! ```ignore
 //! let menu = KeyMenuData::new("goto", [
@@ -17,7 +17,7 @@ mod state;
 mod ui;
 
 pub use state::{KeyMenuData, KeyMenuEntry};
-pub use ui::{KeyMenuTheme, centered_key_menu_area, render_key_menu};
+pub use ui::{KeyMenuTheme, bottom_right_key_menu_area, render_key_menu};
 
 use crate::focus::{FocusIntent, FocusManager, OverlayFocus};
 

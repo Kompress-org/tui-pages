@@ -13,7 +13,7 @@ use unicode_width::UnicodeWidthStr;
 
 const MAX_VISIBLE_ROWS: usize = 12;
 const COLUMN_GAP: usize = 3;
-const KEY_DESCRIPTION_GAP: usize = 2;
+const LABEL_VALUE_GAP: usize = 2;
 
 /// Colors used by [`render_key_menu`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,8 +21,8 @@ pub struct KeyMenuTheme {
     pub background: Color,
     pub border: Color,
     pub title: Color,
-    pub key: Color,
-    pub description: Color,
+    pub label: Color,
+    pub value: Color,
 }
 
 impl Default for KeyMenuTheme {
@@ -31,8 +31,8 @@ impl Default for KeyMenuTheme {
             background: Color::Reset,
             border: Color::DarkGray,
             title: Color::Cyan,
-            key: Color::Cyan,
-            description: Color::Reset,
+            label: Color::Cyan,
+            value: Color::Reset,
         }
     }
 }
@@ -52,17 +52,21 @@ impl KeyMenuTheme {
                 .or(styles.muted.fg)
                 .unwrap_or(default.border),
             title: styles.text_focus.fg.unwrap_or(default.title),
-            key: styles.info.fg.or(styles.hint.fg).unwrap_or(default.key),
-            description: styles.text.fg.unwrap_or(default.description),
+            label: styles
+                .info
+                .fg
+                .or(styles.hint.fg)
+                .unwrap_or(default.label),
+            value: styles.text.fg.unwrap_or(default.value),
         }
     }
 }
 
-/// Return the centered area occupied by a key menu.
+/// Return the bottom-right area occupied by a key menu.
 ///
 /// Entries flow down first and then into additional columns. The menu grows to
 /// at most 12 rows before adding columns, while always staying inside `area`.
-pub fn centered_key_menu_area(area: Rect, data: &KeyMenuData) -> Rect {
+pub fn bottom_right_key_menu_area(area: Rect, data: &KeyMenuData) -> Rect {
     if area.width == 0 || area.height == 0 {
         return area;
     }
@@ -89,12 +93,12 @@ pub fn centered_key_menu_area(area: Rect, data: &KeyMenuData) -> Rect {
         .max(title_width)
         .min(area.width as usize) as u16;
     let height = rows.saturating_add(2).min(area.height as usize) as u16;
-    let x = area.x + area.width.saturating_sub(width) / 2;
-    let y = area.y + area.height.saturating_sub(height) / 2;
+    let x = area.x + area.width.saturating_sub(width);
+    let y = area.y + area.height.saturating_sub(height);
     Rect::new(x, y, width, height)
 }
 
-/// Draw a centered, non-selectable prefix-key menu into `area`.
+/// Draw a bottom-right, non-selectable prefix-key menu into `area`.
 pub fn render_key_menu(
     frame: &mut Frame,
     area: Rect,
@@ -105,7 +109,7 @@ pub fn render_key_menu(
         return;
     }
 
-    let menu_area = centered_key_menu_area(area, data);
+    let menu_area = bottom_right_key_menu_area(area, data);
     let inner_width = menu_area.width.saturating_sub(2) as usize;
     let inner_height = menu_area.height.saturating_sub(2) as usize;
     let columns = fitting_column_count(data, inner_width, inner_height.max(1));
@@ -139,23 +143,24 @@ pub fn render_key_menu(
                 let Some(entry) = data.entries.get(index) else {
                     continue;
                 };
-                let key_width = UnicodeWidthStr::width(entry.key.as_str());
+                let label_width = UnicodeWidthStr::width(entry.label.as_str());
                 spans.push(Span::styled(
-                    entry.key.as_str(),
+                    entry.label.as_str(),
                     Style::default()
-                        .fg(theme.key)
+                        .fg(theme.label)
                         .bg(theme.background)
                         .add_modifier(Modifier::BOLD),
                 ));
-                spans.push(Span::raw(" ".repeat(KEY_DESCRIPTION_GAP)));
+                spans.push(Span::raw(" ".repeat(LABEL_VALUE_GAP)));
                 spans.push(Span::styled(
-                    entry.description.as_str(),
+                    entry.value.as_str(),
                     Style::default()
-                        .fg(theme.description)
+                        .fg(theme.value)
                         .bg(theme.background),
                 ));
-                let used = key_width + KEY_DESCRIPTION_GAP
-                    + UnicodeWidthStr::width(entry.description.as_str());
+                let used = label_width
+                    + LABEL_VALUE_GAP
+                    + UnicodeWidthStr::width(entry.value.as_str());
                 spans.push(Span::raw(" ".repeat(widths[column].saturating_sub(used))));
             }
             Line::from(spans)
@@ -203,7 +208,7 @@ fn widest_entry(data: &KeyMenuData) -> usize {
 }
 
 fn entry_width(entry: &KeyMenuEntry) -> usize {
-    UnicodeWidthStr::width(entry.key.as_str())
-        + KEY_DESCRIPTION_GAP
-        + UnicodeWidthStr::width(entry.description.as_str())
+    UnicodeWidthStr::width(entry.label.as_str())
+        + LABEL_VALUE_GAP
+        + UnicodeWidthStr::width(entry.value.as_str())
 }

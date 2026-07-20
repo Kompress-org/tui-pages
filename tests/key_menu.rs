@@ -1,7 +1,9 @@
 #![cfg(feature = "tui")]
 
-use ratatui::{Terminal, backend::TestBackend};
-use tui_pages::key_menu::{self, KeyMenuData, KeyMenuTheme, render_key_menu};
+use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+use tui_pages::key_menu::{
+    self, KeyMenuData, KeyMenuTheme, bottom_right_key_menu_area, render_key_menu,
+};
 use tui_pages::{FocusController, FocusManager, FocusTarget};
 
 #[test]
@@ -14,14 +16,11 @@ fn key_menu_opens_as_a_non_selectable_modal() {
 
     assert_eq!(focus.current(), Some(FocusTarget::ModalItem(0)));
     let menu = key_menu::current_key_menu(&focus).unwrap();
-    assert_eq!(
-        menu.entry("e").map(|entry| entry.description.as_str()),
-        Some("last line")
-    );
+    assert_eq!(menu.find_label("e").map(|entry| entry.value.as_str()), Some("last line"));
 }
 
 #[test]
-fn key_menu_renders_key_descriptions() {
+fn key_menu_renders_label_value_pairs() {
     let data = KeyMenuData::new(
         "goto",
         [
@@ -48,4 +47,27 @@ fn key_menu_renders_key_descriptions() {
     assert!(rendered.contains("goto"));
     assert!(rendered.contains("g  top"));
     assert!(rendered.contains("e  last line"));
+}
+
+#[test]
+fn key_menu_is_anchored_to_the_bottom_right() {
+    let area = Rect::new(5, 3, 80, 24);
+    let data = KeyMenuData::new("goto", [("g", "top"), ("e", "last line")]);
+
+    let menu_area = bottom_right_key_menu_area(area, &data);
+
+    assert_eq!(menu_area.right(), area.right());
+    assert_eq!(menu_area.bottom(), area.bottom());
+}
+
+#[test]
+fn key_menu_entries_are_generic_label_value_pairs() {
+    let data = KeyMenuData::new(
+        "details",
+        [("Name", "Alice"), ("Status", "Active"), ("Role", "Administrator")],
+    );
+
+    let status = data.find_label("Status").unwrap();
+    assert_eq!(status.label, "Status");
+    assert_eq!(status.value, "Active");
 }

@@ -1,22 +1,22 @@
-//! Content types for a prefix-key menu.
+//! Generic label/value content types for a key menu.
 
-/// One key and its description in a [`KeyMenuData`].
+/// One label and its displayed value in a [`KeyMenuData`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyMenuEntry {
-    pub key: String,
-    pub description: String,
+    pub label: String,
+    pub value: String,
 }
 
 impl KeyMenuEntry {
-    pub fn new(key: impl Into<String>, description: impl Into<String>) -> Self {
+    pub fn new(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
-            key: key.into(),
-            description: description.into(),
+            label: label.into(),
+            value: value.into(),
         }
     }
 }
 
-/// The content of a prefix-key menu, such as Helix's `goto` popup.
+/// Label/value content displayed by a key menu, such as Helix's `goto` popup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyMenuData {
     pub title: String,
@@ -24,19 +24,19 @@ pub struct KeyMenuData {
 }
 
 impl KeyMenuData {
-    pub fn new<K, T>(
+    pub fn new<L, V>(
         title: impl Into<String>,
-        entries: impl IntoIterator<Item = (K, T)>,
+        entries: impl IntoIterator<Item = (L, V)>,
     ) -> Self
     where
-        K: Into<String>,
-        T: Into<String>,
+        L: Into<String>,
+        V: Into<String>,
     {
         Self {
             title: title.into(),
             entries: entries
                 .into_iter()
-                .map(|(key, description)| KeyMenuEntry::new(key, description))
+                .map(|(label, value)| KeyMenuEntry::new(label, value))
                 .collect(),
         }
     }
@@ -51,8 +51,8 @@ impl KeyMenuData {
         }
     }
 
-    pub fn entry(&self, key: &str) -> Option<&KeyMenuEntry> {
-        self.entries.iter().find(|entry| entry.key == key)
+    pub fn find_label(&self, label: &str) -> Option<&KeyMenuEntry> {
+        self.entries.iter().find(|entry| entry.label == label)
     }
 
     pub fn is_empty(&self) -> bool {
