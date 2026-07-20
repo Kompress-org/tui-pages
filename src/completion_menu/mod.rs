@@ -7,4 +7,7 @@ mod state;
 mod ui;
 
 pub use state::{CompletionEntry, CompletionMenuData};
-pub use ui::{CompletionMenuTheme, completion_menu_height, render_completion_menu};
+pub use ui::{
+    CompletionDescriptionTheme, CompletionMenuTheme, completion_description_height,
+    completion_menu_height, render_completion_description, render_completion_menu,
+};

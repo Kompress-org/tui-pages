@@ -39,7 +39,8 @@ pub use dialog::{
 
 #[cfg(feature = "tui")]
 pub use completion_menu::{
-    CompletionEntry, CompletionMenuData, CompletionMenuTheme, completion_menu_height,
+    CompletionDescriptionTheme, CompletionEntry, CompletionMenuData, CompletionMenuTheme,
+    completion_description_height, completion_menu_height, render_completion_description,
     render_completion_menu,
 };
 
@@ -172,7 +173,8 @@ pub mod prelude {
 
     #[cfg(feature = "tui")]
     pub use crate::completion_menu::{
-        CompletionEntry, CompletionMenuData, CompletionMenuTheme, completion_menu_height,
+        CompletionDescriptionTheme, CompletionEntry, CompletionMenuData, CompletionMenuTheme,
+        completion_description_height, completion_menu_height, render_completion_description,
         render_completion_menu,
     };
 
