@@ -6,9 +6,12 @@ use ratatui::{
     Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
-    text::Line,
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
 };
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+const CELL_PADDING: usize = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionMenuTheme {
@@ -40,7 +43,13 @@ impl CompletionMenuTheme {
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
             value: styles.text.fg.unwrap_or(default.value),
-            selected: styles.text_focus,
+            selected: if styles.text_focus.bg.is_some() {
+                styles.text_focus
+            } else {
+                styles
+                    .text_focus
+                    .bg(default.selected.bg.unwrap_or(Color::Cyan))
+            },
         }
     }
 }
@@ -107,24 +116,30 @@ pub fn render_completion_menu(
     }
 
     frame.render_widget(Clear, area);
-    let max_rows = area.height as usize;
-    let range = data.visible_range(max_rows);
-    let selected = data.selected_index();
-    let lines = data.entries()[range.clone()]
-        .iter()
-        .enumerate()
-        .map(|(offset, entry)| {
-            let index = range.start + offset;
-            let is_selected = selected == Some(index);
-            let row_style = is_selected
-                .then_some(theme.selected)
-                .unwrap_or_else(|| Style::default().bg(theme.background));
-            let value_style = if is_selected {
-                row_style.add_modifier(Modifier::BOLD)
-            } else {
-                row_style.fg(theme.value).add_modifier(Modifier::BOLD)
-            };
-            Line::styled(entry.value.as_str(), value_style)
+    let rows = area.height as usize;
+    let columns = grid_column_count(data, area.width as usize, rows);
+    let capacity = rows.saturating_mul(columns).max(1);
+    let selected = data.selected_index().unwrap_or(0);
+    let page_start = selected / capacity * capacity;
+    let base_width = area.width as usize / columns;
+    let extra_width = area.width as usize % columns;
+    let lines = (0..rows)
+        .map(|row| {
+            let mut spans = Vec::with_capacity(columns);
+            for column in 0..columns {
+                let cell_width = base_width + usize::from(column < extra_width);
+                let index = page_start + column * rows + row;
+                let entry = data.entries().get(index);
+                let is_selected = entry.is_some() && index == selected;
+                let style = if is_selected {
+                    theme.selected.add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(theme.value).bg(theme.background)
+                };
+                let value = entry.map(|entry| entry.value.as_str()).unwrap_or("");
+                spans.push(Span::styled(padded_cell(value, cell_width), style));
+            }
+            Line::from(spans)
         })
         .collect::<Vec<_>>();
 
@@ -132,6 +147,37 @@ pub fn render_completion_menu(
         Paragraph::new(lines).style(Style::default().bg(theme.background)),
         area,
     );
+}
+
+fn grid_column_count(data: &CompletionMenuData, width: usize, rows: usize) -> usize {
+    if data.is_empty() || width == 0 || rows == 0 {
+        return 1;
+    }
+
+    let needed_columns = data.len().div_ceil(rows).max(1);
+    let widest_cell = data
+        .entries()
+        .iter()
+        .map(|entry| UnicodeWidthStr::width(entry.value.as_str()) + CELL_PADDING)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    (width / widest_cell).max(1).min(needed_columns)
+}
+
+fn padded_cell(value: &str, width: usize) -> String {
+    let mut text = String::new();
+    let mut used: usize = 0;
+    for character in value.chars() {
+        let character_width = UnicodeWidthChar::width(character).unwrap_or(0);
+        if used.saturating_add(character_width) > width {
+            break;
+        }
+        text.push(character);
+        used += character_width;
+    }
+    text.push_str(&" ".repeat(width.saturating_sub(used)));
+    text
 }
 
 pub fn render_completion_description(
@@ -190,5 +236,21 @@ mod tests {
 
         let menu = CompletionMenuData::new([CompletionEntry::new("write", "")]);
         assert_eq!(completion_description_height(&menu), 0);
+    }
+
+    #[test]
+    fn grid_fills_down_before_adding_columns() {
+        let menu = CompletionMenuData::new(
+            (0..8).map(|index| CompletionEntry::new(index.to_string(), "")),
+        );
+
+        assert_eq!(grid_column_count(&menu, 40, 4), 2);
+        assert_eq!(grid_column_count(&menu, 2, 4), 1);
+    }
+
+    #[test]
+    fn cell_text_fills_the_complete_highlight_width() {
+        assert_eq!(padded_cell("q", 5), "q    ");
+        assert_eq!(UnicodeWidthStr::width(padded_cell("界", 4).as_str()), 4);
     }
 }
