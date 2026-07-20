@@ -206,9 +206,17 @@ fn render_results_pane<M>(
         return;
     }
 
+    let query_width = inner_area.width.saturating_sub(9).max(1);
+    let query_rows = picker
+        .input_ref()
+        .wrapped_row_count(query_width)
+        .min(inner_area.height.saturating_sub(2).max(1));
     let layout = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(2), Constraint::Min(1)])
+        .constraints([
+            Constraint::Length(query_rows.saturating_add(1)),
+            Constraint::Min(1),
+        ])
         .split(inner_area);
 
     let input_area = render_query_line(f, layout[0], theme, picker);
@@ -250,10 +258,13 @@ fn render_query_line<M>(
     picker.input_mut().set_placeholder(placeholder);
     let input_widget = TextInput::default()
         .block(query_block.clone())
+        .wrap(true)
         .suggestion_style(Style::default().fg(theme.secondary).bg(theme.background))
         .style(Style::default().fg(theme.foreground).bg(theme.background));
     f.render_stateful_widget(input_widget, chunks[0], picker.input_mut());
-    let (cx, cy) = picker.input_ref().cursor(chunks[0], Some(&query_block));
+    let (cx, cy) = picker
+        .input_ref()
+        .wrapped_cursor(chunks[0], Some(&query_block));
     f.set_cursor_position((cx, cy));
 
     let counter = Paragraph::new(picker.count_label())
