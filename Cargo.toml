@@ -66,8 +66,8 @@ gtin = ["canvas", "canvas/gtin"]
 # Derives serde on the input/mode types. KeyChord embeds crossterm's KeyCode /
 # KeyModifiers, so we also turn on crossterm's own serde impls.
 serde = ["dep:serde", "crossterm/serde"]
-# Built-in ratatui overlays: the modal dialog, prefix-key menu, and the generic,
-# scope-aware fuzzy picker. The picker drives a canvas text input (scope
+# Built-in ratatui overlays: the modal dialog, prefix-key menu, completion menu,
+# and the generic, scope-aware fuzzy picker. The picker drives a canvas text input (scope
 # autocompletion, inline suffixes), so this turns on `canvas`; it also needs
 # `nucleo` for fuzzy matching and `unicode-width` for column-aware rendering.
 tui = ["canvas", "dep:ratatui", "dep:nucleo", "dep:unicode-width"]

@@ -57,24 +57,81 @@ impl<A> CommandRegistry<A> {
 
     pub fn get_hints(&self, input: &str) -> Vec<CommandHint> {
         let input = input.trim().to_lowercase();
-        self.bindings
+        let mut hints = self
+            .bindings
             .iter()
             .filter(|(alias, _)| alias.starts_with(&input) && *alias != &input)
             .map(|(alias, (action_name, _))| CommandHint {
                 alias: alias.clone(),
                 action_name: action_name.clone(),
             })
-            .collect()
+            .collect::<Vec<_>>();
+        hints.sort_by(|left, right| {
+            left.alias
+                .cmp(&right.alias)
+                .then_with(|| left.action_name.cmp(&right.action_name))
+        });
+        hints
     }
 
-    pub fn all_commands(&self) -> Vec<CommandHint> {
-        self.bindings
+    /// Return every alias matching `input`, including exact matches. Empty
+    /// input returns the complete command list. Results are stable and sorted
+    /// by alias, making them suitable for a completion menu.
+    pub fn completions(&self, input: &str) -> Vec<CommandHint> {
+        let input = input.trim().to_lowercase();
+        let mut hints = self
+            .bindings
             .iter()
+            .filter(|(alias, _)| input.is_empty() || alias.starts_with(&input))
             .map(|(alias, (action_name, _))| CommandHint {
                 alias: alias.clone(),
                 action_name: action_name.clone(),
             })
-            .collect()
+            .collect::<Vec<_>>();
+        hints.sort_by(|left, right| {
+            left.alias
+                .cmp(&right.alias)
+                .then_with(|| left.action_name.cmp(&right.action_name))
+        });
+        hints
+    }
+
+    pub fn all_commands(&self) -> Vec<CommandHint> {
+        self.completions("")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completions_include_all_commands_for_empty_input_and_are_sorted() {
+        let mut registry = CommandRegistry::new();
+        registry.bind("write", "w", ());
+        registry.bind("quit", "q", ());
+        registry.bind("write", "write", ());
+
+        let aliases = registry
+            .completions("")
+            .into_iter()
+            .map(|hint| hint.alias)
+            .collect::<Vec<_>>();
+        assert_eq!(aliases, ["q", "w", "write"]);
+    }
+
+    #[test]
+    fn completions_include_an_exact_match() {
+        let mut registry = CommandRegistry::new();
+        registry.bind("write", "w", ());
+        registry.bind("write", "write", ());
+
+        let aliases = registry
+            .completions("w")
+            .into_iter()
+            .map(|hint| hint.alias)
+            .collect::<Vec<_>>();
+        assert_eq!(aliases, ["w", "write"]);
     }
 }
 

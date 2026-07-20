@@ -13,6 +13,8 @@
 pub mod canvas;
 pub mod command;
 #[cfg(feature = "tui")]
+pub mod completion_menu;
+#[cfg(feature = "tui")]
 pub mod dialog;
 pub mod focus;
 pub mod input;
@@ -33,6 +35,12 @@ pub use dialog::{
     DialogResult, DialogTheme, render_dialog, render_dialog_error,
     render_dialog_error_with_button_renderer, render_dialog_success,
     render_dialog_success_with_button_renderer, render_dialog_with_button_renderer,
+};
+
+#[cfg(feature = "tui")]
+pub use completion_menu::{
+    CompletionEntry, CompletionMenuData, CompletionMenuTheme, completion_menu_height,
+    render_completion_menu,
 };
 
 #[cfg(feature = "tui")]
@@ -161,6 +169,12 @@ pub mod prelude {
     };
     #[cfg(feature = "tui")]
     pub use crate::render_dialog;
+
+    #[cfg(feature = "tui")]
+    pub use crate::completion_menu::{
+        CompletionEntry, CompletionMenuData, CompletionMenuTheme, completion_menu_height,
+        render_completion_menu,
+    };
 
     #[cfg(feature = "tui")]
     pub use crate::picker::{
