@@ -2072,7 +2072,7 @@ dependencies = [
 
 [[package]]
 name = "tui-canvas"
-version = "0.8.29"
+version = "0.8.30"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2096,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "tui-canvas-validation-core"
-version = "0.8.29"
+version = "0.8.30"
 dependencies = [
  "regex",
  "serde",
@@ -2106,7 +2106,7 @@ dependencies = [
 
 [[package]]
 name = "tui-pages"
-version = "0.8.29"
+version = "0.8.30"
 dependencies = [
  "crossterm",
  "nucleo",

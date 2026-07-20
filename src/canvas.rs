@@ -35,8 +35,8 @@ pub use ::canvas::integration::focus_handoff::{
 };
 pub use ::canvas::{
     ActionResult, AppMode, CanvasAction, DataProvider, EditorState, FieldSemantic,
-    FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, FieldVisibility,
-    FieldVisibilityContext, TextFormEventOutcome, TextFormState,
+    FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, FieldSemanticInputCapacity,
+    FieldVisibility, FieldVisibilityContext, TextFormEventOutcome, TextFormState,
 };
 /// Temporal field semantics forwarded from Canvas.
 ///
