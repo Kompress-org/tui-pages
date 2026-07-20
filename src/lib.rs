@@ -16,6 +16,8 @@ pub mod command;
 pub mod dialog;
 pub mod focus;
 pub mod input;
+#[cfg(feature = "tui")]
+pub mod key_menu;
 pub mod keybindings;
 pub mod navigation;
 #[cfg(feature = "tui")]
@@ -38,6 +40,11 @@ pub use picker::{
     PickerData, PickerEntry, PickerField, PickerFieldWeights, PickerHead, PickerHeadColumn,
     PickerLayout, PickerScope, PickerTheme, centered_picker_area, render_picker,
     render_picker_with_custom_preview,
+};
+
+#[cfg(feature = "tui")]
+pub use key_menu::{
+    KeyMenuData, KeyMenuEntry, KeyMenuTheme, centered_key_menu_area, render_key_menu,
 };
 
 #[cfg(feature = "tui")]
@@ -160,6 +167,11 @@ pub mod prelude {
         PickerData, PickerEntry, PickerField, PickerFieldWeights, PickerHead, PickerHeadColumn,
         PickerLayout, PickerScope, PickerTheme, centered_picker_area, render_picker,
         render_picker_with_custom_preview,
+    };
+
+    #[cfg(feature = "tui")]
+    pub use crate::key_menu::{
+        KeyMenuData, KeyMenuEntry, KeyMenuTheme, centered_key_menu_area, render_key_menu,
     };
 
     #[cfg(feature = "tui")]
