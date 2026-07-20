@@ -1,4 +1,6 @@
-use crate::input::{ChordSequenceTracker, InputRegistry, KeyChord, PipelineResponse};
+use crate::input::{
+    ChordSequenceTracker, InputRegistry, KeyChord, PipelineResponse, SequenceTimeout,
+};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tracing::debug;
 
@@ -9,10 +11,10 @@ pub struct InputPipeline<A> {
 }
 
 impl<A> InputPipeline<A> {
-    pub fn new(registry: InputRegistry<A>, timeout_ms: u64) -> Self {
+    pub fn new(registry: InputRegistry<A>, timeout: impl Into<SequenceTimeout>) -> Self {
         Self {
             registry,
-            tracker: ChordSequenceTracker::new(timeout_ms),
+            tracker: ChordSequenceTracker::new(timeout),
         }
     }
 

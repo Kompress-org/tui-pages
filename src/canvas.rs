@@ -92,7 +92,8 @@ pub use ::canvas::keybindings::{
 pub use ::canvas::{
     BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
     CanvasKeyBindingEntry, CanvasKeyBindings, CanvasKeybindingConflictKind,
-    CanvasKeybindingProfile, KeyEventOutcome, default_builtin_action_bindings,
+    CanvasKeybindingProfile, KeyEventOutcome, SequenceTimeout as CanvasSequenceTimeout,
+    default_builtin_action_bindings,
     default_emacs_action_bindings, default_helix_action_bindings, default_vim_action_bindings,
     display_binding, preset,
 };
@@ -283,6 +284,7 @@ pub trait CanvasFormEditorHost {
     fn has_keybindings(&self) -> bool;
     fn use_keybinding_preset(&mut self, preset: BuiltinCanvasKeybindingPreset);
     fn install_keybindings(&mut self, bindings: CanvasKeyBindings);
+    fn set_key_sequence_timeout(&mut self, _timeout: ::canvas::SequenceTimeout) {}
     /// Whether a multi-key command (sequence/count/operator) is mid-flight, so
     /// the runtime keeps routing keys here instead of letting the global keymap
     /// claim the next stroke. Defaults to `false` for hosts without modal state.
@@ -318,6 +320,10 @@ where
         FormEditor::set_keybindings(self, bindings);
     }
 
+    fn set_key_sequence_timeout(&mut self, timeout: ::canvas::SequenceTimeout) {
+        FormEditor::set_key_sequence_timeout(self, timeout);
+    }
+
     fn is_sequence_pending(&self) -> bool {
         FormEditor::is_sequence_pending(self)
     }
@@ -348,6 +354,7 @@ pub trait CanvasTextAreaHost {
     fn has_keybindings(&self) -> bool;
     fn use_keybinding_preset(&mut self, preset: BuiltinCanvasKeybindingPreset);
     fn install_keybindings(&mut self, bindings: CanvasKeyBindings);
+    fn set_key_sequence_timeout(&mut self, _timeout: ::canvas::SequenceTimeout) {}
     /// Whether a multi-key command (sequence/count/operator/literal-char capture)
     /// is mid-flight, so the runtime keeps routing keys here instead of letting
     /// the global keymap claim the next stroke.
@@ -384,6 +391,10 @@ where
 
     fn install_keybindings(&mut self, bindings: CanvasKeyBindings) {
         TextAreaState::set_keybindings(self, bindings);
+    }
+
+    fn set_key_sequence_timeout(&mut self, timeout: ::canvas::SequenceTimeout) {
+        self.core_mut().set_key_sequence_timeout(timeout);
     }
 
     fn is_sequence_pending(&self) -> bool {
@@ -437,6 +448,7 @@ pub trait CanvasTextInputHost {
     fn text(&self) -> String;
     fn has_keybindings(&self) -> bool;
     fn install_keybindings(&mut self, bindings: CanvasKeyBindings);
+    fn set_key_sequence_timeout(&mut self, _timeout: ::canvas::SequenceTimeout) {}
     /// Whether a multi-key command is mid-flight, so the runtime keeps routing
     /// keys here instead of letting the global keymap claim the next stroke.
     fn is_sequence_pending(&self) -> bool {
@@ -473,6 +485,10 @@ where
 
     fn install_keybindings(&mut self, bindings: CanvasKeyBindings) {
         self.form_mut().set_keybindings(bindings);
+    }
+
+    fn set_key_sequence_timeout(&mut self, timeout: ::canvas::SequenceTimeout) {
+        self.form_mut().set_key_sequence_timeout(timeout);
     }
 
     fn is_sequence_pending(&self) -> bool {
@@ -613,7 +629,7 @@ fn seed_canvas_profile_if_unconfigured(
     preset: BuiltinCanvasKeybindingPreset,
 ) {
     let mut state = handle.borrow_mut();
-    if state.generation == 0 {
+    if !state.profile_configured {
         state.replace(preset.profile());
     }
 }
@@ -1325,9 +1341,13 @@ where
 
 fn canvas_profile_generation_and_bindings(
     profile: &crate::runtime::CanvasKeybindingProfileHandle,
-) -> (u64, CanvasKeyBindings) {
+) -> (u64, CanvasKeyBindings, ::canvas::SequenceTimeout) {
     let profile = profile.borrow();
-    (profile.generation, profile.profile.current().clone())
+    (
+        profile.generation,
+        profile.profile.current().clone(),
+        profile.sequence_timeout,
+    )
 }
 
 fn install_form_editor_profile(
@@ -1335,9 +1355,10 @@ fn install_form_editor_profile(
     profile: &crate::runtime::CanvasKeybindingProfileHandle,
     installed_generation: &mut Option<u64>,
 ) {
-    let (generation, bindings) = canvas_profile_generation_and_bindings(profile);
+    let (generation, bindings, sequence_timeout) = canvas_profile_generation_and_bindings(profile);
     if *installed_generation != Some(generation) || !editor.has_keybindings() {
         editor.install_keybindings(bindings);
+        editor.set_key_sequence_timeout(sequence_timeout);
         *installed_generation = Some(generation);
     }
 }
@@ -1347,9 +1368,10 @@ fn install_textarea_profile(
     profile: &crate::runtime::CanvasKeybindingProfileHandle,
     installed_generation: &mut Option<u64>,
 ) {
-    let (generation, bindings) = canvas_profile_generation_and_bindings(profile);
+    let (generation, bindings, sequence_timeout) = canvas_profile_generation_and_bindings(profile);
     if *installed_generation != Some(generation) || !textarea.has_keybindings() {
         textarea.install_keybindings(bindings);
+        textarea.set_key_sequence_timeout(sequence_timeout);
         *installed_generation = Some(generation);
     }
 }
@@ -1359,9 +1381,10 @@ fn install_textinput_profile(
     profile: &crate::runtime::CanvasKeybindingProfileHandle,
     installed_generation: &mut Option<u64>,
 ) {
-    let (generation, bindings) = canvas_profile_generation_and_bindings(profile);
+    let (generation, bindings, sequence_timeout) = canvas_profile_generation_and_bindings(profile);
     if *installed_generation != Some(generation) || !input.has_keybindings() {
         input.install_keybindings(bindings);
+        input.set_key_sequence_timeout(sequence_timeout);
         *installed_generation = Some(generation);
     }
 }
@@ -1738,6 +1761,22 @@ where
 }
 
 impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks> {
+    /// Set the expiration policy used by canvas widget key sequences.
+    pub fn canvas_sequence_timeout(self, timeout: ::canvas::SequenceTimeout) -> Self {
+        let mut state = self.canvas_keybinding_profile.borrow_mut();
+        if state.sequence_timeout != timeout {
+            state.sequence_timeout = timeout;
+            state.generation = state.generation.wrapping_add(1);
+        }
+        drop(state);
+        self
+    }
+
+    /// Millisecond adapter for [`canvas_sequence_timeout`](Self::canvas_sequence_timeout).
+    pub fn canvas_sequence_timeout_ms(self, timeout_ms: u64) -> Self {
+        self.canvas_sequence_timeout(timeout_ms.into())
+    }
+
     pub fn canvas_form_editor(
         self,
         id: usize,
@@ -1813,7 +1852,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             fallback_view: self.fallback_view,
             input_registry: self.input_registry,
             command_registry: self.command_registry,
-            input_timeout_ms: self.input_timeout_ms,
+            input_timeout: self.input_timeout,
             command_timeout_ms: self.command_timeout_ms,
             focus_wrap: self.focus_wrap,
             reserve_command_line: self.reserve_command_line,

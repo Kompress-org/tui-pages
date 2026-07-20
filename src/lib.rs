@@ -79,7 +79,7 @@ pub use input::{
     BindableActionInfo, BindingAnalysis, BindingCatalog, BindingConflict, BindingInfo,
     BindingLayer, BindingSource, CanvasRoutingPrecedence, ChordSequenceTracker, InputHint,
     InputPipeline, InputRegistry, KeyChord, KeyMap, ParseKeyError, PipelineResponse,
-    analyze_keymap_bindings, navigation_bindable_actions, parse_binding, parse_key,
+    SequenceTimeout, analyze_keymap_bindings, navigation_bindable_actions, parse_binding, parse_key,
     try_parse_binding, try_parse_key,
 };
 pub use keybindings::{
@@ -132,7 +132,7 @@ pub mod prelude {
         NavigationPreset, NavigationPresetError, NavigationPresetIssue, PageFn, PageFocusBuilder,
         NoCanvasHooks, PageProvider, PageSpec, ParseBuiltinNavigationPresetError, ParseKeyError,
         RuntimeContext, TerminalGuard, TuiActionHandler, TuiApp, TuiEffect, TuiPages,
-        TuiPagesOutput, TuiPagesStatus, VimAction, define_buttons, modes, parse_binding,
+        TuiPagesOutput, TuiPagesStatus, VimAction, SequenceTimeout, define_buttons, modes, parse_binding,
         try_parse_binding,
     };
     #[cfg(feature = "canvas")]
