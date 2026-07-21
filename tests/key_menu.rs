@@ -57,7 +57,7 @@ fn key_menu_is_anchored_to_the_bottom_right() {
     let menu_area = bottom_right_key_menu_area(area, &data);
 
     assert_eq!(menu_area.right(), area.right());
-    assert_eq!(menu_area.bottom(), area.bottom());
+    assert_eq!(menu_area.bottom(), area.bottom() - 2);
 }
 
 #[test]

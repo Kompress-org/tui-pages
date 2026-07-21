@@ -101,7 +101,7 @@ pub fn bottom_right_key_menu_area(area: Rect, data: &KeyMenuData) -> Rect {
         .min(area.width as usize) as u16;
     let height = rows.saturating_add(2).min(area.height as usize) as u16;
     let x = area.x + area.width.saturating_sub(width);
-    let y = area.y + area.height.saturating_sub(height);
+    let y = area.y + area.height.saturating_sub(height).saturating_sub(2);
     Rect::new(x, y, width, height)
 }
 
