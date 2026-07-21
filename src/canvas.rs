@@ -34,7 +34,7 @@ pub use ::canvas::integration::focus_handoff::{
     BoundaryExit, HostActionOutcome, execute_action_for_host, execute_action_for_host_with_options,
 };
 pub use ::canvas::{
-    ActionResult, AppMode, CanvasAction, DataProvider, EditorState, FieldSemantic,
+    ActionResult, AppMode, CanvasAction, CanvasStatus, DataProvider, EditorState, FieldSemantic,
     FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, FieldSemanticInputCapacity,
     FieldVisibility, FieldVisibilityContext, TextFormEventOutcome, TextFormState,
 };
@@ -292,6 +292,7 @@ pub trait CanvasFormEditorHost {
         false
     }
     fn current_field(&self) -> usize;
+    fn canvas_status(&self) -> CanvasStatus;
     fn capture_content(&self) -> Vec<String>;
     fn input_key(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome;
     /// Insert pasted (bracketed-paste) text. Returns whether anything was
@@ -332,6 +333,10 @@ where
         self.core().current_field()
     }
 
+    fn canvas_status(&self) -> CanvasStatus {
+        self.core().ui_state().status()
+    }
+
     fn capture_content(&self) -> Vec<String> {
         self.data_provider().capture_content()
     }
@@ -347,6 +352,10 @@ where
     fn dispatch_canvas_action(&mut self, action: CanvasAction) -> CanvasDispatchOutcome {
         dispatch_action(self, action)
     }
+}
+
+pub fn canvas_status(editor: &dyn CanvasFormEditorHost) -> CanvasStatus {
+    editor.canvas_status()
 }
 
 pub trait CanvasTextAreaHost {

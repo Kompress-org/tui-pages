@@ -62,8 +62,9 @@ pub use theme::{Theme, ThemeError, ThemeLoader, ThemeManager, ThemeRole, ThemeSt
 #[cfg(feature = "canvas")]
 pub use crate::canvas::{
     BoundaryExit as CanvasBoundaryExit, CanvasAction, CanvasDispatchOutcome,
-    CanvasKeyDispatchOutcome, CanvasTextWidgetOutcome,
+    CanvasKeyDispatchOutcome, CanvasStatus, CanvasTextWidgetOutcome,
     accepts_text_input as canvas_accepts_text_input, dispatch_action as dispatch_canvas_action,
+    canvas_status,
     dispatch_key_event as dispatch_canvas_key_event,
     dispatch_text_area_key as dispatch_canvas_text_area_key,
     dispatch_text_input_key as dispatch_canvas_text_input_key,
