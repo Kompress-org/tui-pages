@@ -4,13 +4,15 @@ use crate::completion_menu::CompletionMenuData;
 use crate::theme::ThemeStyles;
 use ratatui::{
     Frame,
-    layout::Rect,
+    layout::{Margin, Rect},
     style::{Color, Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
 };
 use unicode_width::UnicodeWidthChar;
 
 const CELL_PADDING: usize = 2;
+const DESCRIPTION_MAX_WIDTH: u16 = 90;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionMenuTheme {
@@ -37,15 +39,16 @@ impl CompletionMenuTheme {
         let default = Self::default();
         Self {
             background: styles
-                .popup
+                .menu
                 .bg
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
-            value: styles.text.fg.unwrap_or(default.value),
-            selected: default
-                .selected
-                .patch(styles.selection)
-                .patch(styles.menu_selected),
+            value: styles.menu.fg.or(styles.text.fg).unwrap_or(default.value),
+            selected: if styles.menu_selected == Style::default() {
+                default.selected
+            } else {
+                styles.menu_selected
+            },
         }
     }
 }
@@ -72,16 +75,16 @@ impl CompletionDescriptionTheme {
         let default = Self::default();
         Self {
             background: styles
-                .popup
+                .help
                 .bg
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
             border: styles
-                .window
+                .help
                 .fg
-                .or(styles.muted.fg)
+                .or(styles.text.fg)
                 .unwrap_or(default.border),
-            text: styles.text.fg.unwrap_or(default.text),
+            text: styles.help.fg.or(styles.text.fg).unwrap_or(default.text),
         }
     }
 }
@@ -112,6 +115,10 @@ pub fn render_completion_menu(
     }
 
     frame.render_widget(Clear, area);
+    frame.render_widget(
+        Block::default().style(Style::default().bg(theme.background)),
+        area,
+    );
     let rows = area.height as usize;
     let columns = grid_column_count(data, area.width as usize, rows);
     let capacity = rows.saturating_mul(columns).max(1);
@@ -127,16 +134,20 @@ pub fn render_completion_menu(
             let index = page_start + column * rows + row;
             let entry = data.entries().get(index);
             let is_selected = entry.is_some() && index == selected;
+            let normal_style = Style::default().fg(theme.value).bg(theme.background);
             let style = if is_selected {
-                theme.selected.add_modifier(Modifier::BOLD)
+                theme.selected
             } else {
-                Style::default().fg(theme.value).bg(theme.background)
+                normal_style
             };
             let cell_area = Rect::new(x, area.y.saturating_add(row as u16), cell_width, 1);
-            frame.render_widget(Block::default().style(style), cell_area);
             if let Some(entry) = entry {
                 frame.render_widget(
-                    Paragraph::new(clipped_text(&entry.value, cell_width as usize)).style(style),
+                    Paragraph::new(Line::from(Span::styled(
+                        clipped_text(&entry.value, cell_width as usize),
+                        style,
+                    )))
+                    .style(normal_style),
                     cell_area,
                 );
             }
@@ -187,13 +198,14 @@ pub fn render_completion_description(
         return;
     }
 
+    let area = Rect::new(area.x, area.y, area.width.min(DESCRIPTION_MAX_WIDTH), area.height);
     frame.render_widget(Clear, area);
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme.border).bg(theme.background))
         .style(Style::default().bg(theme.background));
-    let inner = block.inner(area);
+    let inner = block.inner(area).inner(Margin::new(1, 0));
     frame.render_widget(block, area);
     frame.render_widget(
         Paragraph::new(entry.description.as_str())
@@ -206,6 +218,7 @@ pub fn render_completion_description(
 mod tests {
     use super::*;
     use crate::completion_menu::CompletionEntry;
+    use ratatui::{Terminal, backend::TestBackend};
 
     #[test]
     fn menu_height_is_bounded_without_a_border() {
@@ -259,5 +272,69 @@ mod tests {
             unicode_width::UnicodeWidthStr::width(clipped_text("界界", 3).as_str()),
             2
         );
+    }
+
+    #[test]
+    fn helix_theme_roles_drive_completion_colors() {
+        let mut styles = ThemeStyles::default();
+        styles.background = Style::default().bg(Color::Red);
+        styles.popup = Style::default().fg(Color::Blue).bg(Color::Blue);
+        styles.menu = Style::default().fg(Color::Yellow).bg(Color::Green);
+        styles.menu_selected = Style::default().fg(Color::Black).bg(Color::Cyan);
+        styles.window = Style::default().fg(Color::Magenta);
+        styles.help = Style::default().fg(Color::White).bg(Color::DarkGray);
+
+        let menu = CompletionMenuTheme::from_theme_styles(&styles);
+        assert_eq!(menu.background, Color::Green);
+        assert_eq!(menu.value, Color::Yellow);
+        assert_eq!(menu.selected, styles.menu_selected);
+
+        let description = CompletionDescriptionTheme::from_theme_styles(&styles);
+        assert_eq!(description.background, Color::DarkGray);
+        assert_eq!(description.border, Color::White);
+        assert_eq!(description.text, Color::White);
+    }
+
+    #[test]
+    fn selection_style_covers_only_the_completion_text() {
+        let data = CompletionMenuData::new([CompletionEntry::new("bn", "Next buffer")]);
+        let theme = CompletionMenuTheme {
+            background: Color::Red,
+            value: Color::White,
+            selected: Style::default().fg(Color::Black).bg(Color::Cyan),
+        };
+        let mut terminal = Terminal::new(TestBackend::new(10, 1)).unwrap();
+
+        terminal
+            .draw(|frame| render_completion_menu(frame, frame.area(), &data, &theme))
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(0, 0)].bg, Color::Cyan);
+        assert_eq!(buffer[(1, 0)].bg, Color::Cyan);
+        assert_eq!(buffer[(2, 0)].bg, Color::Red);
+    }
+
+    #[test]
+    fn description_uses_rounded_bordered_ninety_column_window_with_inner_margin() {
+        let data = CompletionMenuData::new([CompletionEntry::new("write", "Save")]);
+        let theme = CompletionDescriptionTheme {
+            background: Color::DarkGray,
+            border: Color::Yellow,
+            text: Color::White,
+        };
+        let mut terminal = Terminal::new(TestBackend::new(100, 3)).unwrap();
+
+        terminal
+            .draw(|frame| render_completion_description(frame, frame.area(), &data, &theme))
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(0, 0)].symbol(), "╭");
+        assert_eq!(buffer[(89, 0)].symbol(), "╮");
+        assert_eq!(buffer[(90, 0)].symbol(), " ");
+        assert_eq!(buffer[(1, 1)].symbol(), " ");
+        assert_eq!(buffer[(2, 1)].symbol(), "S");
+        assert_eq!(buffer[(0, 0)].fg, Color::Yellow);
     }
 }
