@@ -334,7 +334,7 @@ where
     }
 
     fn canvas_status(&self) -> CanvasStatus {
-        self.core().ui_state().status()
+        self.core().status()
     }
 
     fn capture_content(&self) -> Vec<String> {
