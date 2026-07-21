@@ -51,10 +51,17 @@ impl KeyMenuTheme {
                 .fg
                 .or(styles.text.fg)
                 .unwrap_or(default.border),
-            title: styles.text_focus.fg.unwrap_or(default.title),
-            label: styles
-                .info
+            title: styles
+                .line_number_selected
                 .fg
+                .or(styles.menu_selected.fg)
+                .or(styles.text_focus.fg)
+                .unwrap_or(default.title),
+            label: styles
+                .line_number_selected
+                .fg
+                .or(styles.menu_selected.fg)
+                .or(styles.info.fg)
                 .or(styles.hint.fg)
                 .unwrap_or(default.label),
             value: styles.text.fg.unwrap_or(default.value),
@@ -146,10 +153,7 @@ pub fn render_key_menu(
                 let label_width = UnicodeWidthStr::width(entry.label.as_str());
                 spans.push(Span::styled(
                     entry.label.as_str(),
-                    Style::default()
-                        .fg(theme.label)
-                        .bg(theme.background)
-                        .add_modifier(Modifier::BOLD),
+                    Style::default().fg(theme.label).bg(theme.background),
                 ));
                 spans.push(Span::raw(" ".repeat(LABEL_VALUE_GAP)));
                 spans.push(Span::styled(
@@ -225,10 +229,14 @@ mod tests {
         styles.window = Style::default().fg(Color::Magenta);
         styles.text = Style::default().fg(Color::Yellow);
         styles.help = Style::default().fg(Color::White).bg(Color::DarkGray);
+        styles.menu_selected = Style::default().fg(Color::LightGreen).bg(Color::Black);
+        styles.line_number_selected = Style::default().fg(Color::LightRed);
 
         let theme = KeyMenuTheme::from_theme_styles(&styles);
 
         assert_eq!(theme.background, Color::DarkGray);
         assert_eq!(theme.border, Color::White);
+        assert_eq!(theme.title, Color::LightRed);
+        assert_eq!(theme.label, Color::LightRed);
     }
 }

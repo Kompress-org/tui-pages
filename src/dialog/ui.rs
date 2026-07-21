@@ -45,6 +45,15 @@ pub trait DialogPurposeStyle {
 }
 
 impl DialogTheme {
+    fn highlighted_text(styles: &ThemeStyles, fallback: Color) -> Color {
+        styles
+            .line_number_selected
+            .fg
+            .or(styles.menu_selected.fg)
+            .or(styles.text_focus.fg)
+            .unwrap_or(fallback)
+    }
+
     /// Build a [`DialogTheme`] with colors driven by the dialog's purpose.
     ///
     /// `purpose` is classified via [`DialogPurposeStyle`]: `Failure` gets
@@ -89,13 +98,10 @@ impl DialogTheme {
                 .fg
                 .unwrap_or(styles.text.fg.unwrap_or(default.border)),
             border_active: styles.text_focus.fg.unwrap_or(default.border_active),
-            title: styles.text_focus.fg.unwrap_or(default.title),
+            title: Self::highlighted_text(styles, default.title),
             text: styles.text.fg.unwrap_or(default.text),
             button: styles.text.fg.unwrap_or(default.button),
-            button_active: styles
-                .selection
-                .bg
-                .unwrap_or(styles.text_focus.fg.unwrap_or(default.button_active)),
+            button_active: Self::highlighted_text(styles, default.button_active),
         }
     }
 
@@ -114,10 +120,7 @@ impl DialogTheme {
             title: fg,
             text: fg,
             button: fg,
-            button_active: styles
-                .selection
-                .bg
-                .unwrap_or(styles.text_focus.fg.unwrap_or(default.button_active)),
+            button_active: Self::highlighted_text(styles, default.button_active),
         }
     }
 
@@ -139,10 +142,7 @@ impl DialogTheme {
             title: fg,
             text: fg,
             button: fg,
-            button_active: styles
-                .selection
-                .bg
-                .unwrap_or(styles.text_focus.fg.unwrap_or(default.button_active)),
+            button_active: Self::highlighted_text(styles, default.button_active),
         }
     }
 
@@ -381,4 +381,43 @@ fn render_default_dialog_button(
             ),
         area,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generic_highlighted_text_uses_the_highlighted_line_foreground() {
+        let mut styles = ThemeStyles::default();
+        styles.text = Style::default().fg(Color::White);
+        styles.text_focus = Style::default().fg(Color::Yellow);
+        styles.selection = Style::default().bg(Color::Blue);
+        styles.menu_selected = Style::default().fg(Color::LightGreen).bg(Color::Black);
+        styles.line_number_selected = Style::default().fg(Color::LightRed);
+
+        let theme = DialogTheme::from_theme_styles(&styles);
+
+        assert_eq!(theme.title, Color::LightRed);
+        assert_eq!(theme.button_active, Color::LightRed);
+        assert_eq!(theme.text, Color::White);
+    }
+
+    #[test]
+    fn purpose_titles_stay_semantic_while_active_button_text_uses_highlight_color() {
+        let mut styles = ThemeStyles::default();
+        styles.text = Style::default().fg(Color::White);
+        styles.error = Style::default().fg(Color::Red);
+        styles.success = Style::default().fg(Color::Green);
+        styles.menu_selected = Style::default().fg(Color::LightBlue).bg(Color::Black);
+        styles.line_number_selected = Style::default().fg(Color::Yellow);
+
+        let error = DialogTheme::error_styled(&styles);
+        assert_eq!(error.title, Color::Red);
+        assert_eq!(error.button_active, Color::Yellow);
+
+        let success = DialogTheme::success_styled(&styles);
+        assert_eq!(success.title, Color::Green);
+        assert_eq!(success.button_active, Color::Yellow);
+    }
 }
