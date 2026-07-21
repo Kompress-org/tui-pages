@@ -42,14 +42,14 @@ impl KeyMenuTheme {
         let default = Self::default();
         Self {
             background: styles
-                .popup
+                .help
                 .bg
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
             border: styles
-                .window
+                .help
                 .fg
-                .or(styles.muted.fg)
+                .or(styles.text.fg)
                 .unwrap_or(default.border),
             title: styles.text_focus.fg.unwrap_or(default.title),
             label: styles
@@ -211,4 +211,24 @@ fn entry_width(entry: &KeyMenuEntry) -> usize {
     UnicodeWidthStr::width(entry.label.as_str())
         + LABEL_VALUE_GAP
         + UnicodeWidthStr::width(entry.value.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn border_and_background_use_the_same_help_style_as_completion_descriptions() {
+        let mut styles = ThemeStyles::default();
+        styles.background = Style::default().bg(Color::Red);
+        styles.popup = Style::default().bg(Color::Blue);
+        styles.window = Style::default().fg(Color::Magenta);
+        styles.text = Style::default().fg(Color::Yellow);
+        styles.help = Style::default().fg(Color::White).bg(Color::DarkGray);
+
+        let theme = KeyMenuTheme::from_theme_styles(&styles);
+
+        assert_eq!(theme.background, Color::DarkGray);
+        assert_eq!(theme.border, Color::White);
+    }
 }
