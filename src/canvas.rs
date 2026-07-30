@@ -1095,9 +1095,7 @@ pub fn bind_builtin_keymaps<A>(
 {
     bind_builtin_defaults_for_mode(preset, normal, AppMode::Nor);
     bind_builtin_defaults_for_mode(preset, insert, AppMode::Ins);
-    bind_suggestion_defaults(insert);
     bind_builtin_defaults_for_mode(preset, select, AppMode::Sel);
-    bind_suggestion_defaults(select);
 }
 
 pub fn bind_normal_defaults<A>(map: &mut KeyMap<A>)
@@ -1112,7 +1110,6 @@ where
     A: From<CanvasAction>,
 {
     bind_builtin_defaults_for_mode(BuiltinCanvasKeybindingPreset::Vim, map, AppMode::Ins);
-    bind_suggestion_defaults(map);
 }
 
 pub fn bind_select_defaults<A>(map: &mut KeyMap<A>)
@@ -1120,7 +1117,6 @@ where
     A: From<CanvasAction>,
 {
     bind_builtin_defaults_for_mode(BuiltinCanvasKeybindingPreset::Vim, map, AppMode::Sel);
-    bind_suggestion_defaults(map);
 }
 
 fn bind_builtin_defaults_for_mode<A>(
@@ -1881,53 +1877,6 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     }
 }
 
-fn bind_suggestion_defaults<A>(map: &mut KeyMap<A>)
-where
-    A: From<CanvasAction>,
-{
-    bind_key_with_modifiers(
-        map,
-        KeyCode::Char(' '),
-        KeyModifiers::CONTROL,
-        CanvasAction::TriggerSuggestions,
-    );
-    bind_key_with_modifiers(
-        map,
-        KeyCode::Char('n'),
-        KeyModifiers::CONTROL,
-        CanvasAction::SuggestionDown,
-    );
-    bind_key_with_modifiers(
-        map,
-        KeyCode::Char('p'),
-        KeyModifiers::CONTROL,
-        CanvasAction::SuggestionUp,
-    );
-    bind_key_with_modifiers(
-        map,
-        KeyCode::Char('y'),
-        KeyModifiers::CONTROL,
-        CanvasAction::SelectSuggestion,
-    );
-    bind_key_with_modifiers(
-        map,
-        KeyCode::Char('g'),
-        KeyModifiers::CONTROL,
-        CanvasAction::ExitSuggestions,
-    );
-}
-
-fn bind_key_with_modifiers<A>(
-    map: &mut KeyMap<A>,
-    code: KeyCode,
-    modifiers: KeyModifiers,
-    action: CanvasAction,
-) where
-    A: From<CanvasAction>,
-{
-    map.bind(vec![KeyChord::new(code, modifiers)], A::from(action));
-}
-
 // --- Binding introspection (catalogs, bindable-action metadata, overlap) ---
 //
 // These helpers expose the canvas keybinding *defaults* as a source-tagged
@@ -2070,33 +2019,26 @@ where
     BindingCatalog { bindings }
 }
 
-/// The hard-coded suggestion-dropdown bindings ([`bind_suggestion_defaults`]):
-/// `Ctrl+Space` trigger, `Ctrl+N`/`Ctrl+P` down/up, `Ctrl+Y` accept, `Ctrl+G`
-/// exit — reported for the `ins` and `sel` modes they are installed into.
+/// The suggestion-dropdown bindings from the built-in Vim canvas preset.
 pub fn canvas_suggestion_default_bindings<A>() -> Vec<BindingInfo<A>>
 where
     A: From<CanvasAction>,
 {
-    let defaults = [
-        (KeyCode::Char(' '), CanvasAction::TriggerSuggestions),
-        (KeyCode::Char('n'), CanvasAction::SuggestionDown),
-        (KeyCode::Char('p'), CanvasAction::SuggestionUp),
-        (KeyCode::Char('y'), CanvasAction::SelectSuggestion),
-        (KeyCode::Char('g'), CanvasAction::ExitSuggestions),
-    ];
-    let mut bindings = Vec::new();
-    for mode in CANVAS_SUGGESTION_MODES {
-        for (code, action) in &defaults {
-            bindings.push(BindingInfo {
-                layer: BindingLayer::Canvas,
-                mode: (*mode).to_string(),
-                sequence: vec![KeyChord::new(*code, KeyModifiers::CONTROL)],
-                action: A::from(action.clone()),
-                source: BindingSource::CanvasBuiltin,
-            });
-        }
-    }
-    bindings
+    default_builtin_action_bindings(BuiltinCanvasKeybindingPreset::Vim)
+        .into_iter()
+        .filter(|binding| is_suggestion_action(&binding.action))
+        .map(|binding| BindingInfo {
+            layer: BindingLayer::Canvas,
+            mode: mode_for_app_mode(binding.mode).as_str().to_string(),
+            sequence: binding
+                .sequence
+                .into_iter()
+                .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
+                .collect(),
+            action: A::from(binding.action),
+            source: BindingSource::CanvasBuiltin,
+        })
+        .collect()
 }
 
 /// Report keymap/canvas sequence overlaps as [`BindingConflict::CanvasOverlap`].

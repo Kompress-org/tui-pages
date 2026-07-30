@@ -5,6 +5,7 @@ use crate::canvas::TextInputState;
 use crate::input::{KeyMap, try_parse_binding};
 use std::fmt;
 use std::str::FromStr;
+use canvas::{Rows, RowsAction, RowsMovement, RowsSelectionAfterChange};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PromptAction {
@@ -99,8 +100,7 @@ pub struct PromptData {
     input: TextInputState,
     completions: CompletionMenuData,
     completion_cycle_active: bool,
-    history: Vec<String>,
-    history_index: Option<usize>,
+    history: Rows<String>,
     history_draft: String,
 }
 
@@ -148,31 +148,36 @@ impl PromptData {
             return false;
         }
 
-        let index = match self.history_index {
-            Some(index) => index.saturating_sub(1),
-            None => {
-                self.history_draft = self.text().to_string();
-                self.history.len() - 1
-            }
+        if self.history.selected_visible_index().is_some() {
+            self.history
+                .handle(RowsAction::Move(RowsMovement::Previous));
+        } else {
+            self.history_draft = self.text().to_string();
+            self.history
+                .set_selected_visible_index(Some(self.history.visible_len() - 1));
+        }
+        let Some(command) = self.history.selected().cloned() else {
+            return false;
         };
-        self.history_index = Some(index);
-        self.input.set_text(self.history[index].clone());
+        self.input.set_text(command);
         self.input.enter_edit_mode();
         self.completion_cycle_active = false;
         true
     }
 
     pub fn history_next(&mut self) -> bool {
-        let Some(index) = self.history_index else {
+        let Some(index) = self.history.selected_visible_index() else {
             return false;
         };
 
-        if index + 1 < self.history.len() {
-            let next = index + 1;
-            self.history_index = Some(next);
-            self.input.set_text(self.history[next].clone());
+        if index + 1 < self.history.visible_len() {
+            self.history.handle(RowsAction::Move(RowsMovement::Next));
+            let Some(command) = self.history.selected().cloned() else {
+                return false;
+            };
+            self.input.set_text(command);
         } else {
-            self.history_index = None;
+            self.history.set_selected_visible_index(None);
             self.input.set_text(self.history_draft.clone());
             self.history_draft.clear();
         }
@@ -195,8 +200,11 @@ impl PromptData {
 
     pub fn submit(&mut self) -> String {
         let command = self.text().trim().to_string();
-        if !command.is_empty() && self.history.last() != Some(&command) {
-            self.history.push(command.clone());
+        if !command.is_empty() && self.history.entries().last() != Some(&command) {
+            let mut entries = self.history.entries().to_vec();
+            entries.push(command.clone());
+            self.history
+                .replace(entries, RowsSelectionAfterChange::None);
         }
         self.reset_history_navigation();
         command
@@ -218,7 +226,7 @@ impl PromptData {
     }
 
     fn reset_history_navigation(&mut self) {
-        self.history_index = None;
+        self.history.set_selected_visible_index(None);
         self.history_draft.clear();
     }
 }
@@ -231,8 +239,7 @@ impl Default for PromptData {
             input,
             completions: CompletionMenuData::default(),
             completion_cycle_active: false,
-            history: Vec::new(),
-            history_index: None,
+            history: Rows::default(),
             history_draft: String::new(),
         }
     }

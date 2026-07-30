@@ -1,6 +1,10 @@
 //! Generic completion entries and selection state.
 
 use std::ops::Range;
+use canvas::{
+    Rows, RowsAction, RowsBoundaryBehavior, RowsMovement, RowsOutcome,
+    RowsSelectionAfterChange,
+};
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,8 +32,7 @@ impl CompletionEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CompletionMenuData {
-    entries: Vec<CompletionEntry>,
-    selected: usize,
+    rows: Rows<CompletionEntry>,
     preferred_value_width: usize,
 }
 
@@ -41,19 +44,25 @@ impl CompletionMenuData {
     }
 
     pub fn entries(&self) -> &[CompletionEntry] {
-        &self.entries
+        self.rows.entries()
+    }
+
+    pub fn rows(&self) -> &Rows<CompletionEntry> {
+        &self.rows
     }
 
     pub fn set_entries(&mut self, entries: impl IntoIterator<Item = CompletionEntry>) {
-        self.entries = entries.into_iter().collect();
+        let entries = entries.into_iter().collect::<Vec<_>>();
         self.preferred_value_width = self.preferred_value_width.max(
-            self.entries
+            entries
                 .iter()
                 .map(|entry| UnicodeWidthStr::width(entry.value.as_str()))
                 .max()
                 .unwrap_or(0),
         );
-        self.selected = 0;
+        self.rows
+            .replace(entries, RowsSelectionAfterChange::First);
+        self.rows.set_boundary(RowsBoundaryBehavior::Wrap);
     }
 
     pub fn preferred_value_width(&self) -> usize {
@@ -61,52 +70,40 @@ impl CompletionMenuData {
     }
 
     pub fn selected_index(&self) -> Option<usize> {
-        (!self.entries.is_empty()).then_some(self.selected)
+        self.rows.selected_visible_index()
     }
 
     pub fn selected_entry(&self) -> Option<&CompletionEntry> {
-        self.entries.get(self.selected)
+        self.rows.selected()
+    }
+
+    pub fn handle(&mut self, action: RowsAction) -> RowsOutcome {
+        self.rows.handle(action)
     }
 
     pub fn select_next(&mut self) {
-        if !self.entries.is_empty() {
-            self.selected = (self.selected + 1) % self.entries.len();
-        }
+        self.handle(RowsAction::Move(RowsMovement::Next));
     }
 
     pub fn select_previous(&mut self) {
-        if !self.entries.is_empty() {
-            self.selected = self
-                .selected
-                .checked_sub(1)
-                .unwrap_or(self.entries.len() - 1);
-        }
+        self.handle(RowsAction::Move(RowsMovement::Previous));
     }
 
     pub fn visible_range(&self, max_rows: usize) -> Range<usize> {
-        if self.entries.is_empty() || max_rows == 0 {
-            return 0..0;
-        }
-
-        let end = self
-            .entries
-            .len()
-            .min(self.selected.saturating_add(1).max(max_rows));
-        end.saturating_sub(max_rows)..end
+        self.rows.visible_range(max_rows)
     }
 
     pub fn clear(&mut self) {
-        self.entries.clear();
-        self.selected = 0;
+        self.rows.clear();
         self.preferred_value_width = 0;
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.rows.is_empty()
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.rows.visible_len()
     }
 }
 

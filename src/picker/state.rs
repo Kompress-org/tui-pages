@@ -17,6 +17,7 @@ use nucleo::{
     Config as NucleoConfig, Matcher, Utf32String,
     pattern::{CaseMatching, Normalization, Pattern},
 };
+use canvas::{Rows, RowsAction, RowsMovement, RowsOutcome, RowsSelectionAfterChange};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
@@ -304,9 +305,7 @@ pub struct PickerData<M = ()> {
     pub title: Option<String>,
     pub input: TextInputState<PickerInputProvider>,
     pub query_placeholder: String,
-    pub source_entries: Vec<PickerEntry>,
-    pub filtered_indices: Vec<usize>,
-    pub selected_filtered_index: Option<usize>,
+    pub rows: Rows<PickerEntry>,
     pub empty_preview: String,
     pub scopes: Vec<PickerScope>,
     pub layout: PickerLayout,
@@ -516,7 +515,7 @@ impl<M> PickerData<M> {
 
     pub fn with_entries(entries: Vec<PickerEntry>) -> Self {
         let mut picker = Self {
-            source_entries: entries,
+            rows: Rows::new(entries),
             ..Self::default()
         };
         picker.rebuild_search_cache();
@@ -595,11 +594,12 @@ impl<M> PickerData<M> {
     }
 
     pub fn set_entries(&mut self, entries: Vec<PickerEntry>) {
-        if self.source_entries == entries {
+        if self.rows.entries() == entries {
             return;
         }
 
-        self.source_entries = entries;
+        self.rows
+            .replace(entries, RowsSelectionAfterChange::KeepVisibleIndex);
         self.rebuild_search_cache();
         self.refresh_filter();
     }
@@ -635,17 +635,12 @@ impl<M> PickerData<M> {
     }
 
     pub fn set_selected_source_index(&mut self, source_index: Option<usize>) {
-        self.selected_filtered_index = source_index.and_then(|source_index| {
-            self.filtered_indices
-                .iter()
-                .position(|candidate| *candidate == source_index)
-        });
-
+        self.rows.set_selected_source_index(source_index);
         self.apply_selection_change();
     }
 
     pub fn set_selected_filtered_index(&mut self, filtered_index: Option<usize>) {
-        self.selected_filtered_index = filtered_index;
+        self.rows.set_selected_visible_index(filtered_index);
         self.apply_selection_change();
     }
 
@@ -685,15 +680,7 @@ impl<M> PickerData<M> {
             return;
         }
 
-        if let Some(index) = self.selected_filtered_index {
-            if index > 0 {
-                self.selected_filtered_index = Some(index - 1);
-            }
-        } else if !self.filtered_indices.is_empty() {
-            self.selected_filtered_index = Some(0);
-        }
-
-        self.apply_selection_change();
+        self.handle_rows_action(RowsAction::Move(RowsMovement::Previous));
     }
 
     pub fn move_down(&mut self) {
@@ -702,44 +689,35 @@ impl<M> PickerData<M> {
             return;
         }
 
-        if let Some(index) = self.selected_filtered_index {
-            if index + 1 < self.filtered_indices.len() {
-                self.selected_filtered_index = Some(index + 1);
-            }
-        } else if !self.filtered_indices.is_empty() {
-            self.selected_filtered_index = Some(0);
-        }
+        self.handle_rows_action(RowsAction::Move(RowsMovement::Next));
+    }
 
-        self.apply_selection_change();
+    pub fn handle_rows_action(&mut self, action: RowsAction) -> RowsOutcome {
+        let outcome = self.rows.handle(action);
+        if matches!(outcome, RowsOutcome::Moved { .. }) {
+            self.apply_selection_change();
+        }
+        outcome
     }
 
     pub fn filtered_len(&self) -> usize {
-        self.filtered_indices.len()
+        self.rows.visible_len()
     }
 
     pub fn visible_entries(&self) -> impl Iterator<Item = (usize, &PickerEntry)> {
-        self.filtered_indices
-            .iter()
-            .enumerate()
-            .filter_map(|(filtered_index, source_index)| {
-                self.source_entries
-                    .get(*source_index)
-                    .map(|entry| (filtered_index, entry))
-            })
+        self.rows.visible_entries()
     }
 
     pub fn selected_entry(&self) -> Option<&PickerEntry> {
-        self.selected_filtered_index
-            .and_then(|filtered_index| self.filtered_indices.get(filtered_index))
-            .and_then(|source_index| self.source_entries.get(*source_index))
+        self.rows.selected()
     }
 
     pub fn count_label(&self) -> String {
-        match self.selected_filtered_index {
-            Some(index) if !self.filtered_indices.is_empty() => {
-                format!("{}/{}", index + 1, self.filtered_indices.len())
+        match self.rows.selected_visible_index() {
+            Some(index) if !self.rows.is_empty() => {
+                format!("{}/{}", index + 1, self.rows.visible_len())
             }
-            _ => format!("0/{}", self.filtered_indices.len()),
+            _ => format!("0/{}", self.rows.visible_len()),
         }
     }
 
@@ -793,13 +771,11 @@ impl<M> PickerData<M> {
 
     fn apply_query_change(&mut self) {
         self.rebuild_filtered_indices();
-        self.normalize_selection();
         self.recompute_inline_suggestion();
         self.input.check_suggestion_trigger();
     }
 
     fn apply_selection_change(&mut self) {
-        self.normalize_selection();
         self.recompute_inline_suggestion();
     }
 
@@ -820,7 +796,8 @@ impl<M> PickerData<M> {
             .with_implicit_scopes(&self.implicit_scopes, &self.scopes);
         let weights = &self.field_weights;
         let mut matches = self
-            .source_entries
+            .rows
+            .entries()
             .iter()
             .enumerate()
             .filter_map(|(index, _)| {
@@ -838,18 +815,14 @@ impl<M> PickerData<M> {
                 .cmp(&left.score)
                 .then_with(|| left.source_index.cmp(&right.source_index))
         });
-        self.filtered_indices = matches
+        let filtered_indices = matches
             .into_iter()
             .map(|entry| entry.source_index)
-            .collect();
-    }
-
-    fn normalize_selection(&mut self) {
-        self.selected_filtered_index = match self.selected_filtered_index {
-            Some(index) if index < self.filtered_indices.len() => Some(index),
-            _ if self.filtered_indices.is_empty() => None,
-            _ => Some(0),
-        };
+            .collect::<Vec<_>>();
+        self.rows.set_visible_indices(
+            filtered_indices,
+            RowsSelectionAfterChange::KeepVisibleIndex,
+        );
     }
 
     fn recompute_inline_suggestion(&mut self) {
@@ -876,7 +849,8 @@ impl<M> PickerData<M> {
 
     fn rebuild_search_cache(&mut self) {
         self.search_cache = self
-            .source_entries
+            .rows
+            .entries()
             .iter()
             .map(PickerEntrySearchCache::from_entry)
             .collect();
@@ -891,9 +865,7 @@ impl<M> Default for PickerData<M> {
             title: None,
             input,
             query_placeholder: String::new(),
-            source_entries: Vec::new(),
-            filtered_indices: Vec::new(),
-            selected_filtered_index: None,
+            rows: Rows::default(),
             empty_preview: String::new(),
             scopes: Vec::new(),
             layout: PickerLayout::Responsive,
@@ -917,9 +889,7 @@ impl<M: Clone> Clone for PickerData<M> {
             title: self.title.clone(),
             input,
             query_placeholder: self.query_placeholder.clone(),
-            source_entries: self.source_entries.clone(),
-            filtered_indices: self.filtered_indices.clone(),
-            selected_filtered_index: self.selected_filtered_index,
+            rows: self.rows.clone(),
             empty_preview: self.empty_preview.clone(),
             scopes: self.scopes.clone(),
             layout: self.layout,
@@ -941,9 +911,7 @@ impl<M: PartialEq> PartialEq for PickerData<M> {
         self.title == other.title
             && self.input.text() == other.input.text()
             && self.query_placeholder == other.query_placeholder
-            && self.source_entries == other.source_entries
-            && self.filtered_indices == other.filtered_indices
-            && self.selected_filtered_index == other.selected_filtered_index
+            && self.rows == other.rows
             && self.empty_preview == other.empty_preview
             && self.scopes == other.scopes
             && self.layout == other.layout
@@ -962,9 +930,7 @@ impl<M: std::fmt::Debug> std::fmt::Debug for PickerData<M> {
             .field("title", &self.title)
             .field("input_text", &self.input.text())
             .field("query_placeholder", &self.query_placeholder)
-            .field("source_entries", &self.source_entries)
-            .field("filtered_indices", &self.filtered_indices)
-            .field("selected_filtered_index", &self.selected_filtered_index)
+            .field("rows", &self.rows)
             .field("empty_preview", &self.empty_preview)
             .field("scopes", &self.scopes)
             .field("layout", &self.layout)

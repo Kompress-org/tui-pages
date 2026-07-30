@@ -83,6 +83,11 @@ pub use crate::canvas::{
     update_cursor_style_for_editor, update_cursor_style_for_mode,
 };
 #[cfg(feature = "canvas")]
+pub use ::canvas::{
+    Rows, RowsAction, RowsBoundaryBehavior, RowsMovement, RowsOutcome,
+    RowsSelectionAfterChange,
+};
+#[cfg(feature = "canvas")]
 pub use crate::canvas::{
     analyze_canvas_overlaps, canvas_action_name, canvas_bindable_actions,
     canvas_default_binding_catalog, canvas_suggestion_default_bindings,
@@ -167,6 +172,11 @@ pub mod prelude {
         dispatch_action as dispatch_canvas_action, dispatch_key_event as dispatch_canvas_key_event,
         dispatch_text_area_key as dispatch_canvas_text_area_key,
         dispatch_text_input_key as dispatch_canvas_text_input_key,
+    };
+    #[cfg(feature = "canvas")]
+    pub use crate::{
+        Rows, RowsAction, RowsBoundaryBehavior, RowsMovement, RowsOutcome,
+        RowsSelectionAfterChange,
     };
     #[cfg(feature = "tui")]
     pub use crate::dialog::{

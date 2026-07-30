@@ -314,7 +314,7 @@ fn render_results_list<M>(f: &mut Frame, area: Rect, theme: &PickerTheme, picker
     let items: Vec<ListItem<'_>> = picker
         .visible_entries()
         .map(|(filtered_index, entry)| {
-            let is_selected = picker.selected_filtered_index == Some(filtered_index);
+            let is_selected = picker.rows.selected_visible_index() == Some(filtered_index);
             let style = if is_selected {
                 Style::default().fg(theme.secondary).bg(theme.background)
             } else {
@@ -339,7 +339,7 @@ fn render_results_list<M>(f: &mut Frame, area: Rect, theme: &PickerTheme, picker
         .collect();
 
     let mut list_state = ListState::default();
-    list_state.select(picker.selected_filtered_index);
+    list_state.select(picker.rows.selected_visible_index());
     let list = List::new(items)
         .highlight_style(Style::default().bg(theme.background))
         .style(Style::default().bg(theme.background));
