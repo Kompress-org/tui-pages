@@ -282,7 +282,7 @@ mod tests {
             );
             assert_eq!(preset.to_string(), preset.as_name());
 
-            let parsed = NavigationPreset::from_toml(preset.toml()).unwrap();
+            let parsed = preset.preset();
             assert_eq!(parsed.sections().len(), 3);
         }
     }

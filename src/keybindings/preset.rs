@@ -608,7 +608,14 @@ where
 }
 
 pub(crate) fn builtin_preset(name: &str, source: &str) -> NavigationPreset {
-    NavigationPreset::from_toml(source)
+    let mut value = toml::from_str::<Value>(source)
+        .unwrap_or_else(|err| panic!("invalid built-in {name} keybinding preset: {err}"));
+    if let Some(table) = value.as_table_mut() {
+        table.remove("prompt");
+    }
+    let navigation_source = toml::to_string(&value)
+        .unwrap_or_else(|err| panic!("invalid built-in {name} keybinding preset: {err}"));
+    NavigationPreset::from_toml(&navigation_source)
         .unwrap_or_else(|err| panic!("invalid built-in {name} keybinding preset: {err}"))
 }
 

@@ -24,6 +24,8 @@ pub mod keybindings;
 pub mod navigation;
 #[cfg(feature = "tui")]
 pub mod picker;
+#[cfg(feature = "tui")]
+pub mod prompt;
 pub mod runtime;
 pub mod terminal;
 #[cfg(feature = "tui")]
@@ -49,6 +51,11 @@ pub use picker::{
     PickerData, PickerEntry, PickerField, PickerFieldWeights, PickerHead, PickerHeadColumn,
     PickerLayout, PickerScope, PickerTheme, centered_picker_area, render_picker,
     render_picker_with_custom_preview,
+};
+
+#[cfg(feature = "tui")]
+pub use prompt::{
+    ParsePromptActionError, PromptAction, PromptData, bind_helix_prompt_defaults,
 };
 
 #[cfg(feature = "tui")]
@@ -184,6 +191,11 @@ pub mod prelude {
         PickerData, PickerEntry, PickerField, PickerFieldWeights, PickerHead, PickerHeadColumn,
         PickerLayout, PickerScope, PickerTheme, centered_picker_area, render_picker,
         render_picker_with_custom_preview,
+    };
+
+    #[cfg(feature = "tui")]
+    pub use crate::prompt::{
+        ParsePromptActionError, PromptAction, PromptData, bind_helix_prompt_defaults,
     };
 
     #[cfg(feature = "tui")]
