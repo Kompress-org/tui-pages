@@ -17,7 +17,10 @@ use nucleo::{
     Config as NucleoConfig, Matcher, Utf32String,
     pattern::{CaseMatching, Normalization, Pattern},
 };
-use canvas::{Rows, RowsAction, RowsMovement, RowsOutcome, RowsSelectionAfterChange};
+use canvas::{
+    InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsOutcome,
+    RowsSelectionAfterChange,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
@@ -675,29 +678,44 @@ impl<M> PickerData<M> {
     }
 
     pub fn move_up(&mut self) {
-        if self.input.is_suggestions_active() {
-            self.input.suggestions_prev();
-            return;
-        }
-
-        self.handle_rows_action(RowsAction::Move(RowsMovement::Previous));
+        self.handle_interaction_intent(InteractionIntent::Move(
+            InteractionMovement::Previous,
+        ));
     }
 
     pub fn move_down(&mut self) {
-        if self.input.is_suggestions_active() {
-            self.input.suggestions_next();
-            return;
-        }
-
-        self.handle_rows_action(RowsAction::Move(RowsMovement::Next));
+        self.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
     }
 
-    pub fn handle_rows_action(&mut self, action: RowsAction) -> RowsOutcome {
-        let outcome = self.rows.handle(action);
+    pub fn handle_interaction_intent(&mut self, intent: InteractionIntent) -> IntentOutcome {
+        if self.input.is_suggestions_active() {
+            match intent {
+                InteractionIntent::Move(InteractionMovement::Previous) => {
+                    self.input.suggestions_prev();
+                }
+                InteractionIntent::Move(InteractionMovement::Next) => {
+                    self.input.suggestions_next();
+                }
+                InteractionIntent::Select => {
+                    let _ = self.autocomplete_selected();
+                }
+                InteractionIntent::Exit => {
+                    self.input.dismiss_suggestions();
+                }
+                InteractionIntent::Move(_) => {}
+            }
+            return IntentOutcome::Consumed;
+        }
+
+        if matches!(intent, InteractionIntent::Exit) {
+            return IntentOutcome::Bubble;
+        }
+
+        let outcome = self.rows.handle(intent);
         if matches!(outcome, RowsOutcome::Moved { .. }) {
             self.apply_selection_change();
         }
-        outcome
+        IntentOutcome::Consumed
     }
 
     pub fn filtered_len(&self) -> usize {
@@ -1777,6 +1795,23 @@ mod tests {
                 .map(|suggestion| suggestion.value_to_store.as_str())
                 .collect::<Vec<_>>(),
             vec!["%table ", "%profile ", "%dependency "]
+        );
+    }
+
+    #[test]
+    fn exit_is_consumed_by_nested_suggestions_then_bubbles_from_picker() {
+        let mut picker = build_picker();
+        picker.input.set_text("%");
+        picker.refresh_filter();
+
+        assert_eq!(
+            picker.handle_interaction_intent(InteractionIntent::Exit),
+            IntentOutcome::Consumed
+        );
+        assert!(!picker.input.is_suggestions_active());
+        assert_eq!(
+            picker.handle_interaction_intent(InteractionIntent::Exit),
+            IntentOutcome::Bubble
         );
     }
 

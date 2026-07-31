@@ -5,27 +5,21 @@ use crate::canvas::TextInputState;
 use crate::input::{KeyMap, try_parse_binding};
 use std::fmt;
 use std::str::FromStr;
-use canvas::{Rows, RowsAction, RowsMovement, RowsSelectionAfterChange};
+use canvas::{
+    InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsSelectionAfterChange,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PromptAction {
-    HistoryNext,
-    HistoryPrevious,
     CompletionNext,
     CompletionPrevious,
-    Submit,
-    Close,
 }
 
 impl PromptAction {
     pub fn as_name(self) -> &'static str {
         match self {
-            Self::HistoryNext => "history_next",
-            Self::HistoryPrevious => "history_previous",
             Self::CompletionNext => "completion_next",
             Self::CompletionPrevious => "completion_previous",
-            Self::Submit => "submit",
-            Self::Close => "close",
         }
     }
 }
@@ -48,12 +42,8 @@ impl FromStr for PromptAction {
 
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         match name.replace('-', "_").to_ascii_lowercase().as_str() {
-            "history_next" => Ok(Self::HistoryNext),
-            "history_previous" => Ok(Self::HistoryPrevious),
             "completion_next" => Ok(Self::CompletionNext),
             "completion_previous" => Ok(Self::CompletionPrevious),
-            "submit" => Ok(Self::Submit),
-            "close" => Ok(Self::Close),
             _ => Err(ParsePromptActionError {
                 name: name.to_string(),
             }),
@@ -69,7 +59,7 @@ impl fmt::Display for PromptAction {
 
 pub fn bind_helix_prompt_defaults<A>(map: &mut KeyMap<A>)
 where
-    A: From<PromptAction>,
+    A: From<PromptAction> + From<InteractionIntent>,
 {
     let root = toml::from_str::<toml::Value>(crate::keybindings::helix_preset_toml())
         .expect("built-in Helix prompt preset must be valid TOML");
@@ -79,9 +69,7 @@ where
         .expect("built-in Helix prompt preset must contain a [prompt] table");
 
     for (action_name, keys) in bindings {
-        let action = action_name
-            .parse::<PromptAction>()
-            .expect("built-in Helix prompt preset must use known prompt actions");
+        let action_name = action_name.replace('-', "_").to_ascii_lowercase();
         let keys = keys
             .as_array()
             .expect("built-in Helix prompt action bindings must be arrays");
@@ -91,7 +79,22 @@ where
                 .expect("built-in Helix prompt bindings must be strings");
             let sequence = try_parse_binding(key)
                 .expect("built-in Helix prompt bindings must be valid key sequences");
-            map.bind(sequence, A::from(action));
+            let action = match action_name.as_str() {
+                "move_next" => {
+                    A::from(InteractionIntent::Move(InteractionMovement::Next))
+                }
+                "move_previous" => {
+                    A::from(InteractionIntent::Move(InteractionMovement::Previous))
+                }
+                "select" => A::from(InteractionIntent::Select),
+                "exit" => A::from(InteractionIntent::Exit),
+                _ => A::from(
+                    action_name
+                        .parse::<PromptAction>()
+                        .expect("built-in Helix prompt preset must use known actions"),
+                ),
+            };
+            map.bind(sequence, action);
         }
     }
 }
@@ -119,6 +122,10 @@ impl PromptData {
 
     pub fn completions(&self) -> &CompletionMenuData {
         &self.completions
+    }
+
+    pub fn is_completion_cycle_active(&self) -> bool {
+        self.completion_cycle_active
     }
 
     pub fn set_completions(&mut self, entries: impl IntoIterator<Item = CompletionEntry>) {
@@ -150,7 +157,7 @@ impl PromptData {
 
         if self.history.selected_visible_index().is_some() {
             self.history
-                .handle(RowsAction::Move(RowsMovement::Previous));
+                .handle(InteractionIntent::Move(InteractionMovement::Previous));
         } else {
             self.history_draft = self.text().to_string();
             self.history
@@ -171,7 +178,8 @@ impl PromptData {
         };
 
         if index + 1 < self.history.visible_len() {
-            self.history.handle(RowsAction::Move(RowsMovement::Next));
+            self.history
+                .handle(InteractionIntent::Move(InteractionMovement::Next));
             let Some(command) = self.history.selected().cloned() else {
                 return false;
             };
@@ -196,6 +204,32 @@ impl PromptData {
     pub fn completion_previous(&mut self) -> bool {
         self.completions.select_previous();
         self.apply_selected_completion()
+    }
+
+    pub fn handle_interaction_intent(
+        &mut self,
+        intent: InteractionIntent,
+    ) -> IntentOutcome {
+        match intent {
+            InteractionIntent::Move(InteractionMovement::Next) => {
+                if self.completion_cycle_active {
+                    self.completion_next();
+                } else {
+                    self.history_next();
+                }
+                IntentOutcome::Consumed
+            }
+            InteractionIntent::Move(InteractionMovement::Previous) => {
+                if self.completion_cycle_active {
+                    self.completion_previous();
+                } else {
+                    self.history_previous();
+                }
+                IntentOutcome::Consumed
+            }
+            InteractionIntent::Move(_) => IntentOutcome::Consumed,
+            InteractionIntent::Select | InteractionIntent::Exit => IntentOutcome::Bubble,
+        }
     }
 
     pub fn submit(&mut self) -> String {
@@ -248,8 +282,29 @@ impl Default for PromptData {
 #[cfg(test)]
 mod tests {
     use super::{PromptAction, PromptData, bind_helix_prompt_defaults};
-    use crate::{CompletionEntry, InputPipeline, KeyMap, PipelineResponse};
+    use crate::{
+        CompletionEntry, InputPipeline, InteractionIntent, KeyMap, PipelineResponse,
+        InteractionMovement,
+    };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum TestAction {
+        Intent(InteractionIntent),
+        Prompt(PromptAction),
+    }
+
+    impl From<InteractionIntent> for TestAction {
+        fn from(intent: InteractionIntent) -> Self {
+            Self::Intent(intent)
+        }
+    }
+
+    impl From<PromptAction> for TestAction {
+        fn from(action: PromptAction) -> Self {
+            Self::Prompt(action)
+        }
+    }
 
     #[test]
     fn history_moves_backward_and_forward_to_the_draft() {
@@ -287,6 +342,26 @@ mod tests {
     }
 
     #[test]
+    fn prompt_children_consume_movement_but_owner_handles_select_and_exit() {
+        let mut prompt = PromptData::default();
+
+        assert_eq!(
+            prompt.handle_interaction_intent(InteractionIntent::Move(
+                InteractionMovement::Next,
+            )),
+            crate::IntentOutcome::Consumed
+        );
+        assert_eq!(
+            prompt.handle_interaction_intent(InteractionIntent::Select),
+            crate::IntentOutcome::Bubble
+        );
+        assert_eq!(
+            prompt.handle_interaction_intent(InteractionIntent::Exit),
+            crate::IntentOutcome::Bubble
+        );
+    }
+
+    #[test]
     fn reset_preserves_history() {
         let mut prompt = PromptData::default();
         prompt.input_mut().set_text("write");
@@ -299,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn helix_defaults_map_history_completion_submit_and_close() {
+    fn helix_defaults_map_general_intents_and_completion_activation() {
         let mut map = KeyMap::new("command");
         bind_helix_prompt_defaults(&mut map);
         let mut registry = crate::InputRegistry::empty();
@@ -309,19 +384,19 @@ mod tests {
         let cases = [
             (
                 KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
-                PromptAction::HistoryNext,
+                TestAction::Intent(InteractionIntent::Move(InteractionMovement::Next)),
             ),
             (
                 KeyEvent::new(KeyCode::Tab, KeyModifiers::empty()),
-                PromptAction::CompletionNext,
+                TestAction::Prompt(PromptAction::CompletionNext),
             ),
             (
                 KeyEvent::new(KeyCode::Enter, KeyModifiers::empty()),
-                PromptAction::Submit,
+                TestAction::Intent(InteractionIntent::Select),
             ),
             (
                 KeyEvent::new(KeyCode::Esc, KeyModifiers::empty()),
-                PromptAction::Close,
+                TestAction::Intent(InteractionIntent::Exit),
             ),
         ];
 

@@ -11,8 +11,8 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
     ActionContext, ActionOutcome, CanvasAction, CanvasDispatchOutcome, FocusIntent, FocusTarget,
-    PageFocusBuilder, PageSpec, RowsAction, RowsMovement, RuntimeContext, TuiActionHandler,
-    TuiEffect, TuiPages, TuiPagesStatus,
+    InteractionIntent, InteractionMovement, PageFocusBuilder, PageSpec, RuntimeContext,
+    TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus,
     canvas::{self, AppMode, DataProvider, FormEditor},
 };
 
@@ -233,7 +233,7 @@ fn normal_mode_keybindings_drive_canvas_movement_actions() {
 }
 
 #[test]
-fn row_default_keybindings_route_to_canvas_actions() {
+fn interaction_default_keybindings_route_to_canvas_actions() {
     let mut app = TuiPages::<View, Action>::builder(View::Form)
         .page_fn(edit_page)
         .handler(Handler)
@@ -264,9 +264,11 @@ fn row_default_keybindings_route_to_canvas_actions() {
         state.actions,
         vec![
             Action::Canvas(CanvasAction::TriggerSuggestions),
-            Action::Canvas(CanvasAction::Rows(RowsAction::Move(RowsMovement::Next))),
-            Action::Canvas(CanvasAction::Rows(RowsAction::Select)),
-            Action::Canvas(CanvasAction::Rows(RowsAction::Exit)),
+            Action::Canvas(CanvasAction::Intent(InteractionIntent::Move(
+                InteractionMovement::Next,
+            ))),
+            Action::Canvas(CanvasAction::Intent(InteractionIntent::Select)),
+            Action::Canvas(CanvasAction::Intent(InteractionIntent::Exit)),
         ]
     );
 }
@@ -562,14 +564,16 @@ fn suggestions_filter_select_escape_and_field_transition_work() {
     assert!(editor.is_suggestions_active());
     assert_eq!(editor.suggestions().len(), 2);
 
-    editor.execute(CanvasAction::Rows(RowsAction::Move(RowsMovement::Next)));
-    editor.execute(CanvasAction::Rows(RowsAction::Select));
+    editor.execute(CanvasAction::Intent(InteractionIntent::Move(
+        InteractionMovement::Next,
+    )));
+    editor.execute(CanvasAction::Intent(InteractionIntent::Select));
     assert_eq!(editor.current_text(), "atom");
     assert!(!editor.is_suggestions_active());
 
     editor.execute(CanvasAction::TriggerSuggestions);
     assert!(editor.is_suggestions_active());
-    editor.execute(CanvasAction::Rows(RowsAction::Exit));
+    editor.execute(CanvasAction::Intent(InteractionIntent::Exit));
     assert!(!editor.is_suggestions_active());
 
     editor.execute(CanvasAction::TriggerSuggestions);
@@ -1103,7 +1107,7 @@ fn runtime_rebind_canvas_reinstalls_existing_form_editor_bindings() {
 }
 
 #[test]
-fn canvas_config_profile_preserves_rows_exit_binding() {
+fn canvas_config_profile_preserves_exit_binding() {
     // A runtime config change must preserve the contextual row exit binding
     // straight from the preset.
     use canvas::{CanvasKeyAction, KeyStroke};
@@ -1119,7 +1123,7 @@ fn canvas_config_profile_preserves_rows_exit_binding() {
     }];
     assert_eq!(
         profile.current().lookup_action(AppMode::Ins, &esc).0,
-        Some(&CanvasKeyAction::RowsExit),
+        Some(&CanvasKeyAction::Exit),
     );
 }
 

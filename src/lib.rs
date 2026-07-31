@@ -84,13 +84,13 @@ pub use crate::canvas::{
 };
 #[cfg(feature = "canvas")]
 pub use ::canvas::{
-    Rows, RowsAction, RowsBoundaryBehavior, RowsMovement, RowsOutcome,
-    RowsSelectionAfterChange,
+    InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsBoundaryBehavior,
+    RowsOutcome, RowsSelectionAfterChange,
 };
 #[cfg(feature = "canvas")]
 pub use crate::canvas::{
     analyze_canvas_overlaps, canvas_action_name, canvas_bindable_actions,
-    canvas_default_binding_catalog, canvas_rows_default_bindings,
+    canvas_default_binding_catalog, canvas_interaction_default_bindings,
 };
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 pub use focus::{
@@ -175,8 +175,8 @@ pub mod prelude {
     };
     #[cfg(feature = "canvas")]
     pub use crate::{
-        Rows, RowsAction, RowsBoundaryBehavior, RowsMovement, RowsOutcome,
-        RowsSelectionAfterChange,
+        InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsBoundaryBehavior,
+        RowsOutcome, RowsSelectionAfterChange,
     };
     #[cfg(feature = "tui")]
     pub use crate::dialog::{

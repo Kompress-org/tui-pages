@@ -25,7 +25,7 @@ use ratatui::{Frame, layout::Rect};
 use ratatui::style::Style;
 use std::io;
 use std::marker::PhantomData;
-use ::canvas::{RowsAction, RowsMovement};
+use ::canvas::{InteractionIntent, InteractionMovement};
 
 // The `canvas` feature enables the standard canvas surfaces below. Additional
 // validation diagnostics are exposed through their own feature.
@@ -1888,7 +1888,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
 /// Modes a non-suggestion canvas action can be bound in.
 const CANVAS_EDIT_MODES: &[&str] = &["nor", "ins", "sel"];
 /// Modes the suggestion-dropdown actions are bound in.
-const CANVAS_ROWS_MODES: &[&str] = &["ins", "sel"];
+const CANVAS_INTERACTION_MODES: &[&str] = &["ins", "sel"];
 
 /// The config-facing name for a [`CanvasAction`], or `None` for the
 /// parameterized variants ([`CanvasAction::InsertChar`],
@@ -1918,16 +1918,22 @@ pub fn canvas_action_name(action: &CanvasAction) -> Option<&'static str> {
         CanvasAction::Undo => "undo",
         CanvasAction::Redo => "redo",
         CanvasAction::TriggerSuggestions => "trigger_suggestions",
-        CanvasAction::Rows(RowsAction::Move(RowsMovement::Previous)) => "rows_previous",
-        CanvasAction::Rows(RowsAction::Move(RowsMovement::Next)) => "rows_next",
-        CanvasAction::Rows(RowsAction::Move(RowsMovement::First)) => "rows_first",
-        CanvasAction::Rows(RowsAction::Move(RowsMovement::Last)) => "rows_last",
-        CanvasAction::Rows(RowsAction::Move(RowsMovement::PageNext(_))) => "rows_page_next",
-        CanvasAction::Rows(RowsAction::Move(RowsMovement::PagePrevious(_))) => {
-            "rows_page_previous"
+        CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::Previous)) => {
+            "move_previous"
         }
-        CanvasAction::Rows(RowsAction::Select) => "rows_select",
-        CanvasAction::Rows(RowsAction::Exit) => "rows_exit",
+        CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::Next)) => "move_next",
+        CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::First)) => "move_first",
+        CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::Last)) => "move_last",
+        CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::PageNext(_))) => {
+            "move_page_next"
+        }
+        CanvasAction::Intent(InteractionIntent::Move(
+            InteractionMovement::PagePrevious(_),
+        )) => {
+            "move_page_previous"
+        }
+        CanvasAction::Intent(InteractionIntent::Select) => "select",
+        CanvasAction::Intent(InteractionIntent::Exit) => "exit",
         CanvasAction::EnterEditMode => "enter_edit_mode_before",
         CanvasAction::EnterEditModeAfter => "enter_edit_mode_after",
         CanvasAction::ExitEditMode => "exit_edit_mode",
@@ -1943,15 +1949,15 @@ pub fn canvas_action_name(action: &CanvasAction) -> Option<&'static str> {
     })
 }
 
-fn is_rows_context_action(action: &CanvasAction) -> bool {
+fn is_contextual_interaction(action: &CanvasAction) -> bool {
     matches!(
         action,
-        CanvasAction::TriggerSuggestions | CanvasAction::Rows(_)
+        CanvasAction::TriggerSuggestions | CanvasAction::Intent(_)
     )
 }
 
 /// The canvas actions that can be rebound, as [`BindableActionInfo`] lifted into
-/// the application action type `A`. Contextual row actions are reported as
+/// the application action type `A`. Contextual interaction actions are reported as
 /// bindable in the text modes (`ins`/`sel`); the rest in all canvas modes.
 pub fn canvas_bindable_actions<A>() -> Vec<BindableActionInfo<A>>
 where
@@ -1961,7 +1967,7 @@ where
     actions.extend([CanvasAction::DeleteBackward, CanvasAction::DeleteForward]);
     actions.extend([CanvasAction::Undo, CanvasAction::Redo]);
     actions.push(CanvasAction::TriggerSuggestions);
-    actions.extend(CanvasAction::rows_actions());
+    actions.extend(CanvasAction::interaction_actions());
     actions.extend([
         CanvasAction::EnterEditMode,
         CanvasAction::EnterEditModeAfter,
@@ -1977,8 +1983,8 @@ where
         .into_iter()
         .filter_map(|action| {
             let name = canvas_action_name(&action)?;
-            let modes = if is_rows_context_action(&action) {
-                CANVAS_ROWS_MODES
+            let modes = if is_contextual_interaction(&action) {
+                CANVAS_INTERACTION_MODES
             } else {
                 CANVAS_EDIT_MODES
             };
@@ -2004,8 +2010,8 @@ fn key_strokes_to_chords(sequence: &[KeyStroke]) -> Vec<KeyChord> {
 /// "canvas binds `u` to undo in normal mode" even though the runtime keeps those
 /// bindings inside the canvas layer.
 ///
-/// The contextual row defaults installed by [`canvas_keybindings`] are
-/// reported separately — see [`canvas_rows_default_bindings`].
+/// The contextual interaction defaults installed by [`canvas_keybindings`] are
+/// reported separately — see [`canvas_interaction_default_bindings`].
 pub fn canvas_default_binding_catalog<A>(preset: BuiltinCanvasKeybindingPreset) -> BindingCatalog<A>
 where
     A: From<CanvasAction>,
@@ -2023,14 +2029,14 @@ where
     BindingCatalog { bindings }
 }
 
-/// The contextual row bindings from the built-in Vim canvas preset.
-pub fn canvas_rows_default_bindings<A>() -> Vec<BindingInfo<A>>
+/// The contextual interaction bindings from the built-in Vim canvas preset.
+pub fn canvas_interaction_default_bindings<A>() -> Vec<BindingInfo<A>>
 where
     A: From<CanvasAction>,
 {
     default_builtin_action_bindings(BuiltinCanvasKeybindingPreset::Vim)
         .into_iter()
-        .filter(|binding| is_rows_context_action(&binding.action))
+        .filter(|binding| is_contextual_interaction(&binding.action))
         .map(|binding| BindingInfo {
             layer: BindingLayer::Canvas,
             mode: mode_for_app_mode(binding.mode).as_str().to_string(),
@@ -2118,8 +2124,8 @@ mod report_tests {
     }
 
     #[test]
-    fn row_defaults_cover_ins_and_sel() {
-        let bindings: Vec<BindingInfo<AppAction>> = canvas_rows_default_bindings();
+    fn interaction_defaults_cover_ins_and_sel() {
+        let bindings: Vec<BindingInfo<AppAction>> = canvas_interaction_default_bindings();
         assert_eq!(bindings.len(), 10);
         assert!(bindings.iter().any(|b| b.mode == "ins"));
         assert!(bindings.iter().any(|b| b.mode == "sel"));
@@ -2131,7 +2137,7 @@ mod report_tests {
         assert!(
             actions
                 .iter()
-                .any(|a| a.name == "rows_next" && a.modes == CANVAS_ROWS_MODES)
+                .any(|a| a.name == "move_next" && a.modes == CANVAS_INTERACTION_MODES)
         );
         assert!(actions.iter().all(|a| !a.name.is_empty()));
     }

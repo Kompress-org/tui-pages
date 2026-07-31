@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 use canvas::{
-    Rows, RowsAction, RowsBoundaryBehavior, RowsMovement, RowsOutcome,
+    InteractionIntent, InteractionMovement, Rows, RowsBoundaryBehavior, RowsOutcome,
     RowsSelectionAfterChange,
 };
 use unicode_width::UnicodeWidthStr;
@@ -77,16 +77,16 @@ impl CompletionMenuData {
         self.rows.selected()
     }
 
-    pub fn handle(&mut self, action: RowsAction) -> RowsOutcome {
-        self.rows.handle(action)
+    pub fn handle(&mut self, intent: InteractionIntent) -> RowsOutcome {
+        self.rows.handle(intent)
     }
 
     pub fn select_next(&mut self) {
-        self.handle(RowsAction::Move(RowsMovement::Next));
+        self.handle(InteractionIntent::Move(InteractionMovement::Next));
     }
 
     pub fn select_previous(&mut self) {
-        self.handle(RowsAction::Move(RowsMovement::Previous));
+        self.handle(InteractionIntent::Move(InteractionMovement::Previous));
     }
 
     pub fn visible_range(&self, max_rows: usize) -> Range<usize> {
