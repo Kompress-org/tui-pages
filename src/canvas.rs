@@ -2142,6 +2142,34 @@ mod report_tests {
         assert!(actions.iter().all(|a| !a.name.is_empty()));
     }
 
+    // Every action we advertise as bindable has to survive the round trip a
+    // config file makes it take: action → name → `CanvasKeyAction` → action.
+    // Names that cannot come back are names a user can write and never see
+    // take effect.
+    #[test]
+    fn every_bindable_action_name_round_trips_through_the_key_action() {
+        use ::canvas::keybindings::CanvasKeyAction;
+
+        let actions: Vec<BindableActionInfo<AppAction>> = canvas_bindable_actions();
+        let mut lost = Vec::new();
+
+        for info in &actions {
+            let parsed = CanvasKeyAction::from_name(info.name);
+            match parsed.to_canvas_action() {
+                Some(action) if canvas_action_name(&action) == Some(info.name) => {}
+                Some(action) => lost.push(format!(
+                    "{} → {:?} → {:?}",
+                    info.name,
+                    parsed,
+                    canvas_action_name(&action)
+                )),
+                None => lost.push(format!("{} → {parsed:?} → (no canvas action)", info.name)),
+            }
+        }
+
+        assert!(lost.is_empty(), "bindable names that do not round trip: {lost:#?}");
+    }
+
     #[test]
     fn overlap_routing_depends_on_context() {
         let mut registry = InputRegistry::<AppAction>::empty();

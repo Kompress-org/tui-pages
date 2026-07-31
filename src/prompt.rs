@@ -361,6 +361,93 @@ mod tests {
         );
     }
 
+    // --- Characterization: behaviour the pre-generalization command bar had. ---
+    //
+    // Before the intent refactor the client drove the command bar through
+    // `history_next` / `history_previous` / `completion_next`, each of which
+    // returned "did anything happen" so the caller knew whether to refresh the
+    // completion list. `handle_interaction_intent` is the only entry point now,
+    // so the routing it replaced has to hold here.
+
+    #[test]
+    fn move_intent_walks_history_when_no_completion_cycle_is_active() {
+        let mut prompt = PromptData::default();
+        prompt.input_mut().set_text("write");
+        assert_eq!(prompt.submit(), "write");
+        prompt.input_mut().set_text("theme gruvbox");
+        assert_eq!(prompt.submit(), "theme gruvbox");
+        prompt.input_mut().set_text("draft");
+
+        prompt.handle_interaction_intent(InteractionIntent::Move(
+            InteractionMovement::Previous,
+        ));
+        assert_eq!(prompt.text(), "theme gruvbox");
+        prompt.handle_interaction_intent(InteractionIntent::Move(
+            InteractionMovement::Previous,
+        ));
+        assert_eq!(prompt.text(), "write");
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
+        assert_eq!(prompt.text(), "theme gruvbox");
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
+        assert_eq!(prompt.text(), "draft");
+    }
+
+    #[test]
+    fn move_intent_walks_completions_once_a_cycle_is_active() {
+        let mut prompt = PromptData::default();
+        prompt.set_completions([
+            CompletionEntry::new("first", "").with_insert_text("one"),
+            CompletionEntry::new("second", "").with_insert_text("two"),
+        ]);
+
+        // Tab (`CompletionNext`) opens the cycle; movement intents must then
+        // stay inside it instead of falling through to history.
+        assert!(prompt.completion_next());
+        assert!(prompt.is_completion_cycle_active());
+
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
+        assert_eq!(prompt.text(), "two");
+        prompt.handle_interaction_intent(InteractionIntent::Move(
+            InteractionMovement::Previous,
+        ));
+        assert_eq!(prompt.text(), "one");
+        assert!(prompt.is_completion_cycle_active());
+    }
+
+    #[test]
+    fn submitting_a_history_entry_leaves_the_completion_cycle() {
+        let mut prompt = PromptData::default();
+        prompt.input_mut().set_text("write");
+        assert_eq!(prompt.submit(), "write");
+        prompt.set_completions([CompletionEntry::new("first", "").with_insert_text("one")]);
+        assert!(prompt.completion_next());
+        assert!(prompt.is_completion_cycle_active());
+
+        prompt.input_changed();
+        assert!(!prompt.is_completion_cycle_active());
+        prompt.handle_interaction_intent(InteractionIntent::Move(
+            InteractionMovement::Previous,
+        ));
+        assert_eq!(prompt.text(), "write");
+    }
+
+    #[test]
+    fn move_intent_reports_when_nothing_moved() {
+        // `history_previous` returned false on an empty history, and the client
+        // used that to skip the completion refresh. The intent protocol has to
+        // carry the same signal or the caller has to guess.
+        let mut prompt = PromptData::default();
+
+        assert!(!prompt.history_previous());
+        assert_ne!(
+            prompt.handle_interaction_intent(InteractionIntent::Move(
+                InteractionMovement::Previous,
+            )),
+            crate::IntentOutcome::Consumed,
+            "a movement that changed nothing must not report Consumed"
+        );
+    }
+
     #[test]
     fn reset_preserves_history() {
         let mut prompt = PromptData::default();

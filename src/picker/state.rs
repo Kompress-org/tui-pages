@@ -1815,6 +1815,94 @@ mod tests {
         );
     }
 
+    // --- Characterization: picker row/suggestion layering. ---
+    //
+    // The client used to spell this out inline: check `is_suggestions_active`,
+    // then either autocomplete or act on the selected row. That decision now
+    // belongs to the picker, so it is pinned here.
+
+    #[test]
+    fn select_intent_autocompletes_while_suggestions_are_open() {
+        let mut picker = build_picker();
+        picker.input.set_text("%p");
+        picker.refresh_filter();
+        assert!(picker.input.is_suggestions_active());
+
+        assert_eq!(
+            picker.handle_interaction_intent(InteractionIntent::Select),
+            IntentOutcome::Consumed
+        );
+        assert!(picker.input.current_text().starts_with("%profile"));
+        assert!(!picker.input.is_suggestions_active());
+    }
+
+    #[test]
+    fn move_intent_walks_suggestions_before_rows() {
+        let mut picker = build_picker();
+        picker.input.set_text("%");
+        picker.refresh_filter();
+        assert!(picker.input.is_suggestions_active());
+
+        let selected_row = picker.rows.selected_visible_index();
+        picker.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
+
+        assert!(picker.input.is_suggestions_active());
+        assert_eq!(
+            picker.rows.selected_visible_index(),
+            selected_row,
+            "movement inside the suggestion dropdown must not move the row selection"
+        );
+    }
+
+    #[test]
+    fn move_intent_walks_rows_when_no_suggestions_are_open() {
+        let mut picker = build_picker();
+        picker.refresh_filter();
+        assert!(!picker.input.is_suggestions_active());
+        assert_eq!(picker.rows.selected_visible_index(), Some(0));
+
+        picker.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
+        assert_eq!(picker.rows.selected_visible_index(), Some(1));
+        picker.handle_interaction_intent(InteractionIntent::Move(
+            InteractionMovement::Previous,
+        ));
+        assert_eq!(picker.rows.selected_visible_index(), Some(0));
+    }
+
+    // --- Desired behaviour: currently unimplemented, kept failing on purpose. ---
+    //
+    // A picker that has nothing to move through or select must let the intent
+    // out so the focus manager can act on it — otherwise Tab and Enter are
+    // swallowed by an empty picker and focus can never leave it.
+
+    #[test]
+    fn move_intent_bubbles_when_there_is_nothing_to_move_through() {
+        let mut picker = build_picker();
+        picker.input.set_text("zzzzz-no-such-entry");
+        picker.refresh_filter();
+        assert_eq!(picker.filtered_len(), 0);
+
+        assert_eq!(
+            picker.handle_interaction_intent(InteractionIntent::Move(
+                InteractionMovement::Next,
+            )),
+            IntentOutcome::Bubble
+        );
+    }
+
+    #[test]
+    fn select_intent_bubbles_when_no_row_is_selected() {
+        let mut picker = build_picker();
+        picker.input.set_text("zzzzz-no-such-entry");
+        picker.refresh_filter();
+        assert!(picker.selected_entry().is_none());
+
+        assert_eq!(
+            picker.handle_interaction_intent(InteractionIntent::Select),
+            IntentOutcome::Bubble
+        );
+    }
+
     #[test]
     fn autocomplete_selected_accepts_scope_suggestion() {
         let mut picker = build_picker();
