@@ -25,6 +25,7 @@ use ratatui::{Frame, layout::Rect};
 use ratatui::style::Style;
 use std::io;
 use std::marker::PhantomData;
+use ::canvas::{RowsAction, RowsMovement};
 
 // The `canvas` feature enables the standard canvas surfaces below. Additional
 // validation diagnostics are exposed through their own feature.
@@ -1887,7 +1888,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
 /// Modes a non-suggestion canvas action can be bound in.
 const CANVAS_EDIT_MODES: &[&str] = &["nor", "ins", "sel"];
 /// Modes the suggestion-dropdown actions are bound in.
-const CANVAS_SUGGESTION_MODES: &[&str] = &["ins", "sel"];
+const CANVAS_ROWS_MODES: &[&str] = &["ins", "sel"];
 
 /// The config-facing name for a [`CanvasAction`], or `None` for the
 /// parameterized variants ([`CanvasAction::InsertChar`],
@@ -1917,10 +1918,16 @@ pub fn canvas_action_name(action: &CanvasAction) -> Option<&'static str> {
         CanvasAction::Undo => "undo",
         CanvasAction::Redo => "redo",
         CanvasAction::TriggerSuggestions => "trigger_suggestions",
-        CanvasAction::SuggestionUp => "suggestion_up",
-        CanvasAction::SuggestionDown => "suggestion_down",
-        CanvasAction::SelectSuggestion => "select_suggestion",
-        CanvasAction::ExitSuggestions => "exit_suggestions",
+        CanvasAction::Rows(RowsAction::Move(RowsMovement::Previous)) => "rows_previous",
+        CanvasAction::Rows(RowsAction::Move(RowsMovement::Next)) => "rows_next",
+        CanvasAction::Rows(RowsAction::Move(RowsMovement::First)) => "rows_first",
+        CanvasAction::Rows(RowsAction::Move(RowsMovement::Last)) => "rows_last",
+        CanvasAction::Rows(RowsAction::Move(RowsMovement::PageNext(_))) => "rows_page_next",
+        CanvasAction::Rows(RowsAction::Move(RowsMovement::PagePrevious(_))) => {
+            "rows_page_previous"
+        }
+        CanvasAction::Rows(RowsAction::Select) => "rows_select",
+        CanvasAction::Rows(RowsAction::Exit) => "rows_exit",
         CanvasAction::EnterEditMode => "enter_edit_mode_before",
         CanvasAction::EnterEditModeAfter => "enter_edit_mode_after",
         CanvasAction::ExitEditMode => "exit_edit_mode",
@@ -1936,20 +1943,16 @@ pub fn canvas_action_name(action: &CanvasAction) -> Option<&'static str> {
     })
 }
 
-fn is_suggestion_action(action: &CanvasAction) -> bool {
+fn is_rows_context_action(action: &CanvasAction) -> bool {
     matches!(
         action,
-        CanvasAction::TriggerSuggestions
-            | CanvasAction::SuggestionUp
-            | CanvasAction::SuggestionDown
-            | CanvasAction::SelectSuggestion
-            | CanvasAction::ExitSuggestions
+        CanvasAction::TriggerSuggestions | CanvasAction::Rows(_)
     )
 }
 
 /// The canvas actions that can be rebound, as [`BindableActionInfo`] lifted into
-/// the application action type `A`. Suggestion actions are reported as bindable
-/// in the text modes (`ins`/`sel`); the rest in all canvas modes.
+/// the application action type `A`. Contextual row actions are reported as
+/// bindable in the text modes (`ins`/`sel`); the rest in all canvas modes.
 pub fn canvas_bindable_actions<A>() -> Vec<BindableActionInfo<A>>
 where
     A: From<CanvasAction>,
@@ -1957,7 +1960,8 @@ where
     let mut actions = CanvasAction::movement_actions();
     actions.extend([CanvasAction::DeleteBackward, CanvasAction::DeleteForward]);
     actions.extend([CanvasAction::Undo, CanvasAction::Redo]);
-    actions.extend(CanvasAction::suggestions_actions());
+    actions.push(CanvasAction::TriggerSuggestions);
+    actions.extend(CanvasAction::rows_actions());
     actions.extend([
         CanvasAction::EnterEditMode,
         CanvasAction::EnterEditModeAfter,
@@ -1973,8 +1977,8 @@ where
         .into_iter()
         .filter_map(|action| {
             let name = canvas_action_name(&action)?;
-            let modes = if is_suggestion_action(&action) {
-                CANVAS_SUGGESTION_MODES
+            let modes = if is_rows_context_action(&action) {
+                CANVAS_ROWS_MODES
             } else {
                 CANVAS_EDIT_MODES
             };
@@ -2000,8 +2004,8 @@ fn key_strokes_to_chords(sequence: &[KeyStroke]) -> Vec<KeyChord> {
 /// "canvas binds `u` to undo in normal mode" even though the runtime keeps those
 /// bindings inside the canvas layer.
 ///
-/// The suggestion-dropdown defaults installed by [`canvas_keybindings`] are
-/// reported separately — see [`canvas_suggestion_default_bindings`].
+/// The contextual row defaults installed by [`canvas_keybindings`] are
+/// reported separately — see [`canvas_rows_default_bindings`].
 pub fn canvas_default_binding_catalog<A>(preset: BuiltinCanvasKeybindingPreset) -> BindingCatalog<A>
 where
     A: From<CanvasAction>,
@@ -2019,14 +2023,14 @@ where
     BindingCatalog { bindings }
 }
 
-/// The suggestion-dropdown bindings from the built-in Vim canvas preset.
-pub fn canvas_suggestion_default_bindings<A>() -> Vec<BindingInfo<A>>
+/// The contextual row bindings from the built-in Vim canvas preset.
+pub fn canvas_rows_default_bindings<A>() -> Vec<BindingInfo<A>>
 where
     A: From<CanvasAction>,
 {
     default_builtin_action_bindings(BuiltinCanvasKeybindingPreset::Vim)
         .into_iter()
-        .filter(|binding| is_suggestion_action(&binding.action))
+        .filter(|binding| is_rows_context_action(&binding.action))
         .map(|binding| BindingInfo {
             layer: BindingLayer::Canvas,
             mode: mode_for_app_mode(binding.mode).as_str().to_string(),
@@ -2114,8 +2118,8 @@ mod report_tests {
     }
 
     #[test]
-    fn suggestion_defaults_cover_ins_and_sel() {
-        let bindings: Vec<BindingInfo<AppAction>> = canvas_suggestion_default_bindings();
+    fn row_defaults_cover_ins_and_sel() {
+        let bindings: Vec<BindingInfo<AppAction>> = canvas_rows_default_bindings();
         assert_eq!(bindings.len(), 10);
         assert!(bindings.iter().any(|b| b.mode == "ins"));
         assert!(bindings.iter().any(|b| b.mode == "sel"));
@@ -2127,7 +2131,7 @@ mod report_tests {
         assert!(
             actions
                 .iter()
-                .any(|a| a.name == "suggestion_down" && a.modes == CANVAS_SUGGESTION_MODES)
+                .any(|a| a.name == "rows_next" && a.modes == CANVAS_ROWS_MODES)
         );
         assert!(actions.iter().all(|a| !a.name.is_empty()));
     }

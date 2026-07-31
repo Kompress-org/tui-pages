@@ -11,8 +11,8 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
     ActionContext, ActionOutcome, CanvasAction, CanvasDispatchOutcome, FocusIntent, FocusTarget,
-    PageFocusBuilder, PageSpec, RuntimeContext, TuiActionHandler, TuiEffect, TuiPages,
-    TuiPagesStatus,
+    PageFocusBuilder, PageSpec, RowsAction, RowsMovement, RuntimeContext, TuiActionHandler,
+    TuiEffect, TuiPages, TuiPagesStatus,
     canvas::{self, AppMode, DataProvider, FormEditor},
 };
 
@@ -233,7 +233,7 @@ fn normal_mode_keybindings_drive_canvas_movement_actions() {
 }
 
 #[test]
-fn suggestion_default_keybindings_route_to_canvas_actions() {
+fn row_default_keybindings_route_to_canvas_actions() {
     let mut app = TuiPages::<View, Action>::builder(View::Form)
         .page_fn(edit_page)
         .handler(Handler)
@@ -253,23 +253,20 @@ fn suggestion_default_keybindings_route_to_canvas_actions() {
     )
     .unwrap();
     app.handle_key(
-        KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
         &mut state,
     )
     .unwrap();
-    app.handle_key(
-        KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
-        &mut state,
-    )
-    .unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &mut state)
+        .unwrap();
 
     assert_eq!(
         state.actions,
         vec![
             Action::Canvas(CanvasAction::TriggerSuggestions),
-            Action::Canvas(CanvasAction::SuggestionDown),
-            Action::Canvas(CanvasAction::SelectSuggestion),
-            Action::Canvas(CanvasAction::ExitSuggestions),
+            Action::Canvas(CanvasAction::Rows(RowsAction::Move(RowsMovement::Next))),
+            Action::Canvas(CanvasAction::Rows(RowsAction::Select)),
+            Action::Canvas(CanvasAction::Rows(RowsAction::Exit)),
         ]
     );
 }
@@ -565,14 +562,14 @@ fn suggestions_filter_select_escape_and_field_transition_work() {
     assert!(editor.is_suggestions_active());
     assert_eq!(editor.suggestions().len(), 2);
 
-    editor.execute(CanvasAction::SuggestionDown);
-    editor.execute(CanvasAction::SelectSuggestion);
+    editor.execute(CanvasAction::Rows(RowsAction::Move(RowsMovement::Next)));
+    editor.execute(CanvasAction::Rows(RowsAction::Select));
     assert_eq!(editor.current_text(), "atom");
     assert!(!editor.is_suggestions_active());
 
     editor.execute(CanvasAction::TriggerSuggestions);
     assert!(editor.is_suggestions_active());
-    editor.execute(CanvasAction::ExitSuggestions);
+    editor.execute(CanvasAction::Rows(RowsAction::Exit));
     assert!(!editor.is_suggestions_active());
 
     editor.execute(CanvasAction::TriggerSuggestions);
@@ -1106,13 +1103,9 @@ fn runtime_rebind_canvas_reinstalls_existing_form_editor_bindings() {
 }
 
 #[test]
-fn canvas_config_profile_preserves_exit_suggestions_binding() {
-    // Regression for the lossy pipeline rebuild: a runtime config change used to
-    // reproject the canvas bindings through a path that could not represent
-    // `ExitSuggestions` (the canvas keybinding enum lacked the variant), so
-    // Ctrl+G silently stopped exiting the suggestion dropdown after any
-    // `apply_keybindings_toml` / `rebind_canvas`. The profile that now drives
-    // every widget must carry that binding straight from the preset.
+fn canvas_config_profile_preserves_rows_exit_binding() {
+    // A runtime config change must preserve the contextual row exit binding
+    // straight from the preset.
     use canvas::{CanvasKeyAction, KeyStroke};
 
     let config =
@@ -1120,13 +1113,13 @@ fn canvas_config_profile_preserves_exit_suggestions_binding() {
             .unwrap();
     let profile = config.canvas_profile().unwrap();
 
-    let ctrl_g = [KeyStroke {
-        code: KeyCode::Char('g'),
-        modifiers: KeyModifiers::CONTROL,
+    let esc = [KeyStroke {
+        code: KeyCode::Esc,
+        modifiers: KeyModifiers::NONE,
     }];
     assert_eq!(
-        profile.current().lookup_action(AppMode::Ins, &ctrl_g).0,
-        Some(&CanvasKeyAction::ExitSuggestions),
+        profile.current().lookup_action(AppMode::Ins, &esc).0,
+        Some(&CanvasKeyAction::RowsExit),
     );
 }
 
