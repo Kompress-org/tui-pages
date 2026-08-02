@@ -7,5 +7,5 @@ mod outcome;
 
 #[cfg(feature = "canvas")]
 pub use choice::{route_choice, route_rows};
-pub use layers::ActionLayers;
+pub use layers::ActionLayer;
 pub use outcome::{ActionRouting, RoutingOutcome};

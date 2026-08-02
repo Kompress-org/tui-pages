@@ -3,7 +3,7 @@ use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, Focu
 use crate::input::{
     InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, SequenceTimeout, parse_binding,
 };
-use crate::interaction::{ActionRouting, RoutingOutcome};
+use crate::interaction::{ActionLayer, ActionRouting, RoutingOutcome};
 use crate::keybindings::{
     BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance, KeybindingReport,
     NavigationAction,
@@ -282,6 +282,37 @@ pub struct RuntimeContext<'a, A, O = (), M = ()> {
 
 pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
     type Error;
+
+    /// Ordered semantic layers offered each action before the default handler.
+    ///
+    /// Existing handlers need not register layers. A registered layer returns
+    /// `Continue` to bubble or `Handled` to stop traversal.
+    fn action_layers(&self) -> &'static [ActionLayer] {
+        &[]
+    }
+
+    /// Prepare application routing state once before any registered layer runs.
+    fn begin_action(
+        &mut self,
+        _action: &A,
+        _ctx: &ActionContext<V, O>,
+        _state: &mut S,
+        _runtime: RuntimeContext<'_, A, O, M>,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    /// Offer an action to one application-owned layer selected by the runtime.
+    fn handle_action_layer(
+        &mut self,
+        _layer: ActionLayer,
+        _action: &A,
+        _ctx: &ActionContext<V, O>,
+        _state: &mut S,
+        _runtime: RuntimeContext<'_, A, O, M>,
+    ) -> Result<ActionOutcome<V, O, M>, Self::Error> {
+        Ok(ActionOutcome::continue_routing())
+    }
 
     fn handle_action(
         &mut self,
@@ -1374,6 +1405,32 @@ where
             focus: self.focus.current(),
             has_overlay: self.focus.has_overlay(),
         };
+        let mut quit_requested = false;
+
+        let runtime = RuntimeContext {
+            focus: &mut self.focus,
+            commands: &mut self.commands,
+        };
+        self.handler
+            .begin_action(&action, &ctx, state, runtime)
+            .map_err(TuiPagesError::Handler)?;
+
+        for layer in self.handler.action_layers() {
+            let runtime = RuntimeContext {
+                focus: &mut self.focus,
+                commands: &mut self.commands,
+            };
+            let outcome = self
+                .handler
+                .handle_action_layer(*layer, &action, &ctx, state, runtime)
+                .map_err(TuiPagesError::Handler)?;
+            let routing = outcome.routing;
+            quit_requested |= self.apply_outcome(outcome, state);
+            if routing == ActionRouting::Handled {
+                return Ok((routing, quit_requested));
+            }
+        }
+
         let runtime = RuntimeContext {
             focus: &mut self.focus,
             commands: &mut self.commands,
@@ -1383,7 +1440,8 @@ where
             .handle_action(action, ctx, state, runtime)
             .map_err(TuiPagesError::Handler)?;
         let routing = outcome.routing;
-        Ok((routing, self.apply_outcome(outcome, state)))
+        quit_requested |= self.apply_outcome(outcome, state);
+        Ok((routing, quit_requested))
     }
 
     fn dispatch_text<S: ?Sized>(
@@ -1937,6 +1995,7 @@ mod tests {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Action {
         Nav(NavigationAction),
+        Unhandled,
     }
 
     impl From<NavigationAction> for Action {
@@ -1999,6 +2058,112 @@ mod tests {
         _focus: Option<&FocusTarget>,
     ) -> PageSpec {
         PageSpec::new()
+    }
+
+    const CHOICE_LAYER: ActionLayer = ActionLayer::new("choice");
+    const PAGE_LAYER: ActionLayer = ActionLayer::new("page");
+    const APP_LAYER: ActionLayer = ActionLayer::new("application");
+    const TEST_ACTION_LAYERS: &[ActionLayer] = &[CHOICE_LAYER, PAGE_LAYER, APP_LAYER];
+
+    struct LayeredHandler;
+
+    impl TuiActionHandler<View, Action, Vec<&'static str>> for LayeredHandler {
+        type Error = std::convert::Infallible;
+
+        fn action_layers(&self) -> &'static [ActionLayer] {
+            TEST_ACTION_LAYERS
+        }
+
+        fn begin_action(
+            &mut self,
+            _action: &Action,
+            _ctx: &ActionContext<View>,
+            state: &mut Vec<&'static str>,
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<(), Self::Error> {
+            state.push("begin");
+            Ok(())
+        }
+
+        fn handle_action_layer(
+            &mut self,
+            layer: ActionLayer,
+            action: &Action,
+            _ctx: &ActionContext<View>,
+            state: &mut Vec<&'static str>,
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.push(layer.name());
+            if layer == PAGE_LAYER && matches!(action, Action::Nav(_)) {
+                Ok(ActionOutcome::none())
+            } else {
+                Ok(ActionOutcome::continue_routing())
+            }
+        }
+
+        fn handle_action(
+            &mut self,
+            _action: Action,
+            _ctx: ActionContext<View>,
+            state: &mut Vec<&'static str>,
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.push("default");
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn layered_page_spec(
+        _view: &View,
+        _state: &Vec<&'static str>,
+        _focus: Option<&FocusTarget>,
+    ) -> PageSpec {
+        PageSpec::new()
+    }
+
+    #[test]
+    fn runtime_traverses_registered_action_layers_and_stops_when_handled() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(layered_page_spec)
+            .handler(LayeredHandler)
+            .bind(modes::GLOBAL, "x", Action::Nav(NavigationAction::Quit))
+            .build();
+        let mut state = Vec::new();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(state, vec!["begin", "choice", "page"]);
+    }
+
+    #[test]
+    fn runtime_reaches_the_default_handler_after_all_registered_layers_continue() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(layered_page_spec)
+            .handler(LayeredHandler)
+            .bind(modes::GLOBAL, "x", Action::Unhandled)
+            .build();
+        let mut state = Vec::new();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(
+            state,
+            vec!["begin", "choice", "page", "application", "default"]
+        );
     }
 
     #[test]
