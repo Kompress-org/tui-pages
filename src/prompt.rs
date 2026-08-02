@@ -6,9 +6,9 @@ use crate::input::{KeyMap, try_parse_binding};
 use std::fmt;
 use std::str::FromStr;
 use canvas::{
-    History, HistoryOutcome, InteractionController, InteractionIntent, InteractionMovement,
-    InteractionResponse, StateChange,
+    History, HistoryOutcome, InteractionIntent, InteractionMovement,
 };
+use crate::RoutingOutcome;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PromptAction {
@@ -195,7 +195,7 @@ impl PromptData {
     pub fn handle_interaction_intent(
         &mut self,
         intent: InteractionIntent,
-    ) -> InteractionResponse<PromptEffect> {
+    ) -> RoutingOutcome<PromptEffect> {
         match intent {
             InteractionIntent::Move(InteractionMovement::Next) => {
                 let changed = if self.completion_cycle_active {
@@ -204,9 +204,9 @@ impl PromptData {
                     self.history_next()
                 };
                 if changed {
-                    InteractionResponse::stop(StateChange::Changed)
+                    RoutingOutcome::none()
                 } else {
-                    InteractionResponse::continue_with(intent)
+                    RoutingOutcome::continue_routing()
                 }
             }
             InteractionIntent::Move(InteractionMovement::Previous) => {
@@ -216,16 +216,14 @@ impl PromptData {
                     self.history_previous()
                 };
                 if changed {
-                    InteractionResponse::stop(StateChange::Changed)
+                    RoutingOutcome::none()
                 } else {
-                    InteractionResponse::continue_with(intent)
+                    RoutingOutcome::continue_routing()
                 }
             }
-            InteractionIntent::Move(_) => InteractionResponse::continue_with(intent),
-            InteractionIntent::Select => InteractionResponse::stop(StateChange::Unchanged)
-                .with_effect(PromptEffect::SubmitRequested),
-            InteractionIntent::Exit => InteractionResponse::stop(StateChange::Unchanged)
-                .with_effect(PromptEffect::CloseRequested),
+            InteractionIntent::Move(_) => RoutingOutcome::continue_routing(),
+            InteractionIntent::Select => RoutingOutcome::effect(PromptEffect::SubmitRequested),
+            InteractionIntent::Exit => RoutingOutcome::effect(PromptEffect::CloseRequested),
         }
     }
 
@@ -268,17 +266,6 @@ impl Default for PromptData {
             completion_cycle_active: false,
             history: History::new(),
         }
-    }
-}
-
-impl InteractionController for PromptData {
-    type Effect = PromptEffect;
-
-    fn interact(
-        &mut self,
-        intent: InteractionIntent,
-    ) -> InteractionResponse<Self::Effect> {
-        self.handle_interaction_intent(intent)
     }
 }
 
@@ -351,16 +338,14 @@ mod tests {
         assert_eq!(
             prompt.handle_interaction_intent(InteractionIntent::Move(
                 InteractionMovement::Next,
-            )).propagation,
-            crate::Propagation::Continue(InteractionIntent::Move(
-                InteractionMovement::Next,
-            ))
+            )).routing,
+            crate::ActionRouting::Continue
         );
         let select = prompt.handle_interaction_intent(InteractionIntent::Select);
-        assert_eq!(select.propagation, crate::Propagation::Stop);
+        assert_eq!(select.routing, crate::ActionRouting::Handled);
         assert_eq!(select.effects, vec![super::PromptEffect::SubmitRequested]);
         let exit = prompt.handle_interaction_intent(InteractionIntent::Exit);
-        assert_eq!(exit.propagation, crate::Propagation::Stop);
+        assert_eq!(exit.routing, crate::ActionRouting::Handled);
         assert_eq!(exit.effects, vec![super::PromptEffect::CloseRequested]);
     }
 
@@ -445,8 +430,8 @@ mod tests {
         assert!(matches!(
             prompt.handle_interaction_intent(InteractionIntent::Move(
                 InteractionMovement::Previous,
-            )).propagation,
-            crate::Propagation::Continue(_)
+            )).routing,
+            crate::ActionRouting::Continue
         ));
     }
 

@@ -266,39 +266,62 @@ pub enum TuiEffect<V, O = (), M = ()> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionOutcome<V, O = (), M = ()> {
-    pub effects: Vec<TuiEffect<V, O, M>>,
+pub enum ActionRouting {
+    Handled,
+    Continue,
 }
 
-impl<V, O, M> Default for ActionOutcome<V, O, M> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoutingOutcome<E> {
+    pub routing: ActionRouting,
+    pub effects: Vec<E>,
+}
+
+impl<E> Default for RoutingOutcome<E> {
     fn default() -> Self {
         Self {
+            routing: ActionRouting::Handled,
             effects: Vec::new(),
         }
     }
 }
 
-impl<V, O, M> ActionOutcome<V, O, M> {
+impl<E> RoutingOutcome<E> {
     pub fn none() -> Self {
         Self::default()
     }
 
-    pub fn effect(effect: TuiEffect<V, O, M>) -> Self {
+    pub fn continue_routing() -> Self {
         Self {
+            routing: ActionRouting::Continue,
+            effects: Vec::new(),
+        }
+    }
+
+    pub fn effect(effect: E) -> Self {
+        Self {
+            routing: ActionRouting::Handled,
             effects: vec![effect],
         }
     }
 
-    pub fn effects(effects: impl IntoIterator<Item = TuiEffect<V, O, M>>) -> Self {
+    pub fn effects(effects: impl IntoIterator<Item = E>) -> Self {
         Self {
+            routing: ActionRouting::Handled,
             effects: effects.into_iter().collect(),
         }
     }
 
-    pub fn push(&mut self, effect: TuiEffect<V, O, M>) {
+    pub fn push(&mut self, effect: E) {
         self.effects.push(effect);
     }
+
+    pub fn is_handled(&self) -> bool {
+        self.routing == ActionRouting::Handled
+    }
 }
+
+pub type ActionOutcome<V, O = (), M = ()> = RoutingOutcome<TuiEffect<V, O, M>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionContext<V, O = ()> {

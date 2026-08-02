@@ -2,9 +2,10 @@
 
 use std::{cell::RefCell, ops::Range};
 use canvas::{
-    ChoiceEffect, ChoiceSurface, InteractionController, InteractionIntent, InteractionMovement,
-    InteractionResponse, Rows, RowsBoundaryBehavior, RowsSelectionAfterChange, RowsViewport,
+    ChoiceOutcome, ChoiceSurface, InteractionIntent, InteractionMovement, Rows,
+    RowsBoundaryBehavior, RowsSelectionAfterChange, RowsViewport,
 };
+use crate::{RoutingOutcome, interaction::route_choice};
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,8 +88,8 @@ impl CompletionMenuData {
         self.choices.rows().selected()
     }
 
-    pub fn handle(&mut self, intent: InteractionIntent) -> InteractionResponse<ChoiceEffect> {
-        self.choices.interact(intent)
+    pub fn handle(&mut self, intent: InteractionIntent) -> RoutingOutcome<ChoiceOutcome> {
+        route_choice(&mut self.choices, intent)
     }
 
     pub fn select_next(&mut self) {

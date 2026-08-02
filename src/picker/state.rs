@@ -18,9 +18,10 @@ use nucleo::{
     pattern::{CaseMatching, Normalization, Pattern},
 };
 use canvas::{
-    InteractionController, InteractionIntent, InteractionMovement, InteractionResponse,
-    Propagation, RowSelection, Rows, RowsOutcome, RowsSelectionAfterChange, StateChange,
+    InteractionIntent, InteractionMovement, RowSelection, Rows, RowsOutcome,
+    RowsSelectionAfterChange,
 };
+use crate::{ActionRouting, RoutingOutcome, interaction::route_rows};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
@@ -32,6 +33,7 @@ pub struct PickerField {
 pub enum PickerEffect {
     Activate(RowSelection),
     QueryChanged,
+    SelectionChanged,
 }
 
 impl PickerField {
@@ -696,33 +698,32 @@ impl<M> PickerData<M> {
     pub fn handle_interaction_intent(
         &mut self,
         intent: InteractionIntent,
-    ) -> InteractionResponse<PickerEffect> {
+    ) -> RoutingOutcome<PickerEffect> {
         if self.input.is_suggestions_active() {
-            let response = self.input.handle_interaction_intent(intent);
-            let mut result = response.map_effect(|_| PickerEffect::QueryChanged);
-            if matches!(intent, InteractionIntent::Select)
-                && result.change == StateChange::Changed
-            {
-                self.refresh_filter();
-                result.effects.push(PickerEffect::QueryChanged);
+            if !self.input.handle_interaction_intent(intent) {
+                return RoutingOutcome::continue_routing();
             }
-            return result;
+            if matches!(intent, InteractionIntent::Select) {
+                self.refresh_filter();
+                return RoutingOutcome::effect(PickerEffect::QueryChanged);
+            }
+            return RoutingOutcome::none();
         }
 
-        let outcome = self.rows.handle(intent);
+        let mut routed = route_rows(&mut self.rows, intent);
+        let outcome = routed.effects.pop().expect("row routing always reports its outcome");
         match outcome {
             RowsOutcome::Moved { .. } => {
                 self.apply_selection_change();
-                InteractionResponse::stop(StateChange::Changed)
+                RoutingOutcome::effect(PickerEffect::SelectionChanged)
             }
-            RowsOutcome::Selected { selection } => InteractionResponse {
-                propagation: Propagation::Continue(intent),
-                change: StateChange::Unchanged,
+            RowsOutcome::Selected { selection } => RoutingOutcome {
+                routing: ActionRouting::Continue,
                 effects: vec![PickerEffect::Activate(selection)],
             },
             RowsOutcome::BoundaryReached { .. }
             | RowsOutcome::ExitRequested
-            | RowsOutcome::Unchanged { .. } => InteractionResponse::continue_with(intent),
+            | RowsOutcome::Unchanged { .. } => RoutingOutcome::continue_routing(),
         }
     }
 
@@ -904,17 +905,6 @@ impl<M> Default for PickerData<M> {
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
         }
-    }
-}
-
-impl<M> InteractionController for PickerData<M> {
-    type Effect = PickerEffect;
-
-    fn interact(
-        &mut self,
-        intent: InteractionIntent,
-    ) -> InteractionResponse<Self::Effect> {
-        self.handle_interaction_intent(intent)
     }
 }
 
@@ -1826,13 +1816,13 @@ mod tests {
         picker.refresh_filter();
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Exit).propagation,
-            Propagation::Stop
+            picker.handle_interaction_intent(InteractionIntent::Exit).routing,
+            ActionRouting::Handled
         );
         assert!(!picker.input.is_suggestions_active());
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Exit).propagation,
-            Propagation::Continue(InteractionIntent::Exit)
+            picker.handle_interaction_intent(InteractionIntent::Exit).routing,
+            ActionRouting::Continue
         );
     }
 
@@ -1850,8 +1840,8 @@ mod tests {
         assert!(picker.input.is_suggestions_active());
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Select).propagation,
-            Propagation::Stop
+            picker.handle_interaction_intent(InteractionIntent::Select).routing,
+            ActionRouting::Handled
         );
         assert!(picker.input.current_text().starts_with("%profile"));
         assert!(!picker.input.is_suggestions_active());
@@ -1904,10 +1894,8 @@ mod tests {
         assert_eq!(
             picker.handle_interaction_intent(InteractionIntent::Move(
                 InteractionMovement::Next,
-            )).propagation,
-            Propagation::Continue(InteractionIntent::Move(
-                InteractionMovement::Next,
-            ))
+            )).routing,
+            ActionRouting::Continue
         );
     }
 
@@ -1919,8 +1907,8 @@ mod tests {
         assert!(picker.selected_entry().is_none());
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Select).propagation,
-            Propagation::Continue(InteractionIntent::Select)
+            picker.handle_interaction_intent(InteractionIntent::Select).routing,
+            ActionRouting::Continue
         );
     }
 

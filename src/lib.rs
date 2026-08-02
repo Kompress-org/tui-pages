@@ -18,6 +18,8 @@ pub mod completion_menu;
 pub mod dialog;
 pub mod focus;
 pub mod input;
+#[cfg(feature = "canvas")]
+pub mod interaction;
 #[cfg(feature = "tui")]
 pub mod key_menu;
 pub mod keybindings;
@@ -84,10 +86,9 @@ pub use crate::canvas::{
 };
 #[cfg(feature = "canvas")]
 pub use ::canvas::{
-    ChoiceEffect, ChoiceLifecycle, ChoiceSurface, History, HistoryOutcome,
-    InteractionController, InteractionIntent, InteractionMovement, InteractionResponse,
-    Propagation, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
-    RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport, StateChange,
+    ChoiceLifecycle, ChoiceOutcome, ChoiceSurface, History, HistoryOutcome, InteractionIntent,
+    InteractionMovement, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
+    RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport,
 };
 #[cfg(feature = "canvas")]
 pub use crate::canvas::{
@@ -131,9 +132,9 @@ pub use navigation::{
 #[cfg(feature = "command-line")]
 pub use runtime::CommandLineAreas;
 pub use runtime::{
-    ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
+    ActionContext, ActionOutcome, ActionRouting, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
     PageSpec, RuntimeContext, TuiActionHandler, TuiApp, TuiEffect, TuiPages, TuiPagesBuilder,
-    TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, modes,
+    TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, RoutingOutcome, modes,
 };
 #[cfg(feature = "canvas")]
 pub use runtime::CanvasHooks;
@@ -181,10 +182,9 @@ pub mod prelude {
     };
     #[cfg(feature = "canvas")]
     pub use crate::{
-        ChoiceEffect, ChoiceLifecycle, ChoiceSurface, History, HistoryOutcome,
-        InteractionController, InteractionIntent, InteractionMovement, InteractionResponse,
-        Propagation, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
-        RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport, StateChange,
+        ChoiceLifecycle, ChoiceOutcome, ChoiceSurface, History, HistoryOutcome, InteractionIntent,
+        InteractionMovement, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
+        RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport,
     };
     #[cfg(feature = "tui")]
     pub use crate::dialog::{
