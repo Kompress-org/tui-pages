@@ -624,8 +624,9 @@ pub(crate) enum LayerResult<A> {
     /// The layer fully handled the key; nothing else should see it.
     Handled(TuiPagesOutput<A>),
     /// The layer declined the key; try the next layer. Carries the typed chord
-    /// when the keymap produced one, so the final text fallback can use it.
-    Ignored(Option<KeyChord>),
+    /// when the keymap produced one, so the final text fallback can use it, and
+    /// whether effects applied by the layer requested shutdown.
+    Ignored(Option<KeyChord>, bool),
 }
 
 #[derive(Debug, Clone)]
@@ -1036,6 +1037,9 @@ where
         let order = self.layer_order(focused_hook, page_accepts_text_input);
 
         // A sequence in flight routes its continuation straight to its owner.
+        let mut quit_requested = false;
+        let mut text_chord = None;
+        let mut released_owner = None;
         if let Some(owner) = self.active_owner {
             match self.run_layer(
                 owner,
@@ -1046,19 +1050,29 @@ where
                 focus_accepts_mapped_text,
                 state,
             )? {
-                LayerResult::Pending(status) => return Ok(TuiPagesOutput::new(status, false)),
-                LayerResult::Handled(output) => {
+                LayerResult::Pending(status) => {
+                    return Ok(TuiPagesOutput::new(status, quit_requested));
+                }
+                LayerResult::Handled(mut output) => {
                     self.active_owner = None;
+                    output.quit_requested |= quit_requested;
                     return Ok(output);
                 }
-                // The owner unexpectedly let go of the key; clear it and fall
-                // through to a fresh arbitration below.
-                LayerResult::Ignored(_) => self.active_owner = None,
+                // The owner let go of the key; clear it and offer the event to
+                // the other layers without processing it twice in this owner.
+                LayerResult::Ignored(chord, layer_quit_requested) => {
+                    self.active_owner = None;
+                    released_owner = Some(owner);
+                    text_chord = chord;
+                    quit_requested |= layer_quit_requested;
+                }
             }
         }
 
-        let mut text_chord = None;
         for owner in order {
+            if released_owner == Some(owner) {
+                continue;
+            }
             match self.run_layer(
                 owner,
                 key,
@@ -1070,20 +1084,24 @@ where
             )? {
                 LayerResult::Pending(status) => {
                     self.active_owner = Some(owner);
-                    return Ok(TuiPagesOutput::new(status, false));
+                    return Ok(TuiPagesOutput::new(status, quit_requested));
                 }
-                LayerResult::Handled(output) => return Ok(output),
-                LayerResult::Ignored(chord) => {
+                LayerResult::Handled(mut output) => {
+                    output.quit_requested |= quit_requested;
+                    return Ok(output);
+                }
+                LayerResult::Ignored(chord, layer_quit_requested) => {
                     if chord.is_some() {
                         text_chord = chord;
                     }
+                    quit_requested |= layer_quit_requested;
                 }
             }
         }
 
         // No layer claimed the key: it is plain text for the focused widget.
         let chord = text_chord.unwrap_or_else(|| KeyChord::from_event(&key));
-        let quit_requested = self.dispatch_text(chord, state)?;
+        quit_requested |= self.dispatch_text(chord, state)?;
         Ok(TuiPagesOutput::new(
             TuiPagesStatus::TextHandled,
             quit_requested,
@@ -1159,7 +1177,7 @@ where
                 let response =
                     Hooks::dispatch_hook(&mut self.key_hooks[index], key, ctx.clone(), state);
                 match response {
-                    None => Ok(LayerResult::Ignored(None)),
+                    None => Ok(LayerResult::Ignored(None, false)),
                     Some(response) => {
                         let status = response.status;
                         let outcome = response.outcome;
@@ -1205,7 +1223,7 @@ where
                     crate::input::PipelineResponse::Execute(action) => {
                         let (routing, quit_requested) = self.dispatch_action(action, state)?;
                         if routing == ActionRouting::Continue {
-                            Ok(LayerResult::Ignored(None))
+                            Ok(LayerResult::Ignored(None, quit_requested))
                         } else {
                             Ok(LayerResult::Handled(TuiPagesOutput::new(
                                 TuiPagesStatus::ActionHandled,
@@ -1220,7 +1238,7 @@ where
                         TuiPagesOutput::new(TuiPagesStatus::Cancelled, false),
                     )),
                     crate::input::PipelineResponse::Type(chord) => {
-                        Ok(LayerResult::Ignored(Some(chord)))
+                        Ok(LayerResult::Ignored(Some(chord), false))
                     }
                 }
             }

@@ -16,6 +16,8 @@ enum Action {
     Next,
     Settings,
     Quit,
+    Continue,
+    ContinueQuit,
     Nav(NavigationAction),
 }
 
@@ -50,6 +52,12 @@ impl TuiActionHandler<View, Action, State> for Handler {
             Action::Next => ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Next)),
             Action::Settings => ActionOutcome::effect(TuiEffect::Navigate(View::Settings)),
             Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
+            Action::Continue => ActionOutcome::continue_routing(),
+            Action::ContinueQuit => {
+                let mut outcome = ActionOutcome::continue_routing();
+                outcome.push(TuiEffect::Quit);
+                outcome
+            }
             Action::Nav(nav) => navigation_action_outcome(nav),
         })
     }
@@ -147,6 +155,51 @@ fn runtime_maps_user_actions_to_library_effects() {
         state.handled,
         vec![Action::Next, Action::Settings, Action::Quit]
     );
+}
+
+#[test]
+fn continued_actions_preserve_quit_requests_across_input_layers() {
+    let pages = |_view: &View, _state: &State, _focus: Option<&FocusTarget>| PageSpec::new();
+    let mut tui = TuiPages::<View, Action>::builder(View::Home)
+        .pages(pages)
+        .handler(Handler)
+        .bind(modes::GLOBAL, "x", Action::ContinueQuit)
+        .build();
+    let mut state = State::default();
+
+    let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+
+    assert_eq!(state.handled, vec![Action::ContinueQuit]);
+    assert_eq!(
+        state.typed,
+        vec![KeyChord::new(KeyCode::Char('x'), KeyModifiers::empty())]
+    );
+    assert_eq!(output.status, TuiPagesStatus::TextHandled);
+    assert!(output.quit_requested);
+}
+
+#[test]
+fn continued_sequence_action_is_not_reprocessed_by_its_keymap() {
+    let pages = |_view: &View, _state: &State, _focus: Option<&FocusTarget>| PageSpec::new();
+    let mut tui = TuiPages::<View, Action>::builder(View::Home)
+        .pages(pages)
+        .handler(Handler)
+        .bind(modes::GLOBAL, "g x", Action::Continue)
+        .bind(modes::GLOBAL, "x", Action::Quit)
+        .build();
+    let mut state = State::default();
+
+    let pending = tui.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    assert!(matches!(pending.status, TuiPagesStatus::Waiting(_)));
+
+    let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+
+    assert_eq!(state.handled, vec![Action::Continue]);
+    assert_eq!(
+        state.typed,
+        vec![KeyChord::new(KeyCode::Char('x'), KeyModifiers::empty())]
+    );
+    assert_eq!(output.status, TuiPagesStatus::TextHandled);
 }
 
 #[test]
