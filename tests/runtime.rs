@@ -1,8 +1,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
-    ActionContext, ActionOutcome, FocusIntent, FocusTarget, KeyChord, NavigationAction, PageSpec,
-    RuntimeContext, TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus, modes,
-    navigation_action_outcome,
+    ActionContext, ActionLayerIndex, ActionLayerRegistry, ActionOutcome, FocusIntent, FocusTarget,
+    KeyChord, NavigationAction, PageSpec, RuntimeContext, TuiActionHandler, TuiEffect, TuiPages,
+    TuiPagesStatus, modes, navigation_action_outcome,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,4 +241,212 @@ fn command_line_area_is_absent_when_not_reserved() {
 
     assert_eq!(areas.page, Rect::new(0, 0, 80, 24));
     assert_eq!(areas.command_line, None);
+}
+
+// --- Semantic action-layer routing invariants. ---
+//
+// The runtime owns traversal: it offers each dispatched action to the
+// registered layers in order, stops on Handled, and only reaches the default
+// handler after every registered layer returned Continue.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LayerAction {
+    Nav(NavigationAction),
+    Unhandled,
+}
+
+#[derive(Default)]
+struct TraceState {
+    trace: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layer {
+    Choice,
+    Page,
+    Application,
+}
+
+struct LayeredHandler {
+    layers: ActionLayerRegistry<Layer>,
+    none_first: bool,
+}
+
+impl LayeredHandler {
+    fn new(none_first: bool) -> Self {
+        Self {
+            layers: ActionLayerRegistry::new([Layer::Choice, Layer::Page, Layer::Application]),
+            none_first,
+        }
+    }
+}
+
+impl TuiActionHandler<View, LayerAction, TraceState> for LayeredHandler {
+    type Error = std::convert::Infallible;
+
+    fn action_layer_count(&self) -> usize {
+        self.layers.len()
+    }
+
+    fn begin_action(
+        &mut self,
+        _action: &LayerAction,
+        _ctx: &ActionContext<View>,
+        state: &mut TraceState,
+        _runtime: RuntimeContext<'_, LayerAction>,
+    ) -> Result<(), Self::Error> {
+        state.trace.push("begin");
+        Ok(())
+    }
+
+    fn handle_action_layer(
+        &mut self,
+        layer: ActionLayerIndex,
+        action: &LayerAction,
+        _ctx: &ActionContext<View>,
+        state: &mut TraceState,
+        _runtime: RuntimeContext<'_, LayerAction>,
+    ) -> Result<ActionOutcome<View>, Self::Error> {
+        let layer = self.layers.get(layer).copied().expect("registered layer index");
+        state.trace.push(match layer {
+            Layer::Choice => "choice",
+            Layer::Page => "page",
+            Layer::Application => "application",
+        });
+        if self.none_first && layer == Layer::Choice {
+            // Handled with no effect: bubbling must stop here.
+            return Ok(ActionOutcome::none());
+        }
+        if layer == Layer::Page && matches!(action, LayerAction::Nav(_)) {
+            return Ok(ActionOutcome::none());
+        }
+        Ok(ActionOutcome::continue_routing())
+    }
+
+    fn handle_action(
+        &mut self,
+        _action: LayerAction,
+        _ctx: ActionContext<View>,
+        state: &mut TraceState,
+        _runtime: RuntimeContext<'_, LayerAction>,
+    ) -> Result<ActionOutcome<View>, Self::Error> {
+        state.trace.push("default");
+        Ok(ActionOutcome::none())
+    }
+}
+
+/// A handler that registers zero layers and therefore relies on the legacy
+/// `handle_action` path unchanged.
+struct LegacyHandler;
+
+impl TuiActionHandler<View, LayerAction, TraceState> for LegacyHandler {
+    type Error = std::convert::Infallible;
+
+    fn handle_action(
+        &mut self,
+        _action: LayerAction,
+        _ctx: ActionContext<View>,
+        state: &mut TraceState,
+        _runtime: RuntimeContext<'_, LayerAction>,
+    ) -> Result<ActionOutcome<View>, Self::Error> {
+        state.trace.push("legacy-handle-action");
+        Ok(ActionOutcome::none())
+    }
+
+    fn handle_text(
+        &mut self,
+        _chord: KeyChord,
+        _ctx: ActionContext<View>,
+        state: &mut TraceState,
+        _runtime: RuntimeContext<'_, LayerAction>,
+    ) -> Result<ActionOutcome<View>, Self::Error> {
+        state.trace.push("legacy-handle-text");
+        Ok(ActionOutcome::none())
+    }
+}
+
+fn layered_page_spec(
+    _view: &View,
+    _state: &TraceState,
+    _focus: Option<&FocusTarget>,
+) -> PageSpec {
+    PageSpec::new()
+}
+
+#[test]
+fn registered_layers_run_in_declared_order_and_handled_stops_bubbling() {
+    let mut tui = TuiPages::<View, LayerAction>::builder(View::Home)
+        .page_fn(layered_page_spec)
+        .handler(LayeredHandler::new(false))
+        .bind(modes::GLOBAL, "x", LayerAction::Nav(NavigationAction::Quit))
+        .build();
+    let mut state = TraceState::default();
+
+    let output = tui
+        .handle_key(key(KeyCode::Char('x')), &mut state)
+        .unwrap();
+
+    // Choice continues, Page handles: the later layer and the default handler
+    // must never run, and `begin_action` ran exactly once.
+    assert_eq!(state.trace, vec!["begin", "choice", "page"]);
+    assert_eq!(output.status, TuiPagesStatus::ActionHandled);
+}
+
+#[test]
+fn all_layers_continuing_reaches_the_default_handler_exactly_once() {
+    let mut tui = TuiPages::<View, LayerAction>::builder(View::Home)
+        .page_fn(layered_page_spec)
+        .handler(LayeredHandler::new(false))
+        .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
+        .build();
+    let mut state = TraceState::default();
+
+    let output = tui
+        .handle_key(key(KeyCode::Char('x')), &mut state)
+        .unwrap();
+
+    assert_eq!(
+        state.trace,
+        vec!["begin", "choice", "page", "application", "default"]
+    );
+    assert_eq!(output.status, TuiPagesStatus::ActionHandled);
+}
+
+#[test]
+fn none_outcome_is_handled_and_stops_bubbling_without_effects() {
+    let mut tui = TuiPages::<View, LayerAction>::builder(View::Home)
+        .page_fn(layered_page_spec)
+        .handler(LayeredHandler::new(true))
+        .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
+        .build();
+    let mut state = TraceState::default();
+
+    let output = tui
+        .handle_key(key(KeyCode::Char('x')), &mut state)
+        .unwrap();
+
+    // `none()` is handled even though no effect was produced: neither the
+    // remaining layers nor the default handler are consulted.
+    assert_eq!(state.trace, vec!["begin", "choice"]);
+    assert_eq!(output.status, TuiPagesStatus::ActionHandled);
+}
+
+#[test]
+fn legacy_zero_layer_handler_runs_handle_action_exactly_as_before() {
+    let mut tui = TuiPages::<View, LayerAction>::builder(View::Home)
+        .page_fn(layered_page_spec)
+        .handler(LegacyHandler)
+        .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
+        .build();
+    let mut state = TraceState::default();
+
+    let output = tui
+        .handle_key(key(KeyCode::Char('x')), &mut state)
+        .unwrap();
+
+    // Zero registered layers means no begin_action / handle_action_layer calls
+    // at all; the legacy handle_action path runs unchanged and its `none()`
+    // result is treated as handled.
+    assert_eq!(state.trace, vec!["legacy-handle-action"]);
+    assert_eq!(output.status, TuiPagesStatus::ActionHandled);
 }
