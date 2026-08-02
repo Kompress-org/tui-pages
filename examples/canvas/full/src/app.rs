@@ -218,7 +218,7 @@ pub struct Handler;
 
 impl TuiActionHandler<View, Action, AppState, Overlay, DialogData<Purpose>> for Handler {
     type Error = std::convert::Infallible;
-    type ActionLayer = ();
+    type Layer = ();
 
     fn handle_action(
         &mut self,

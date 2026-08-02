@@ -1,8 +1,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
-    ActionContext, ActionLayerRegistry, ActionOutcome, FocusIntent, FocusTarget,
-    KeyChord, NavigationAction, PageSpec, RuntimeContext, TuiActionHandler, TuiEffect, TuiPages,
-    TuiPagesStatus, modes, navigation_action_outcome,
+    ActionContext, ActionOutcome, FocusIntent, FocusTarget, KeyChord, NavigationAction, PageSpec,
+    RuntimeContext, TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus, modes,
+    navigation_action_outcome,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,7 @@ struct Handler;
 
 impl TuiActionHandler<View, Action, State> for Handler {
     type Error = std::convert::Infallible;
-    type ActionLayer = ();
+    type Layer = ();
 
     fn handle_action(
         &mut self,
@@ -269,25 +269,21 @@ enum Layer {
 }
 
 struct LayeredHandler {
-    layers: ActionLayerRegistry<Layer>,
     none_first: bool,
 }
 
 impl LayeredHandler {
     fn new(none_first: bool) -> Self {
-        Self {
-            layers: ActionLayerRegistry::new([Layer::Choice, Layer::Page, Layer::Application]),
-            none_first,
-        }
+        Self { none_first }
     }
 }
 
 impl TuiActionHandler<View, LayerAction, TraceState> for LayeredHandler {
     type Error = std::convert::Infallible;
-    type ActionLayer = Layer;
+    type Layer = Layer;
 
-    fn action_layers(&self) -> Option<&ActionLayerRegistry<Self::ActionLayer>> {
-        Some(&self.layers)
+    fn action_layers() -> &'static [Self::Layer] {
+        &[Layer::Choice, Layer::Page, Layer::Application]
     }
 
     fn begin_action(
@@ -303,7 +299,7 @@ impl TuiActionHandler<View, LayerAction, TraceState> for LayeredHandler {
 
     fn handle_action_layer(
         &mut self,
-        layer: Self::ActionLayer,
+        layer: Self::Layer,
         action: &LayerAction,
         _ctx: &ActionContext<View>,
         state: &mut TraceState,
@@ -342,7 +338,7 @@ struct LegacyHandler;
 
 impl TuiActionHandler<View, LayerAction, TraceState> for LegacyHandler {
     type Error = std::convert::Infallible;
-    type ActionLayer = ();
+    type Layer = ();
 
     fn handle_action(
         &mut self,
