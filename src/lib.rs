@@ -135,7 +135,7 @@ pub use runtime::{
     PageSpec, RuntimeContext, TuiActionHandler, TuiApp, TuiEffect, TuiPages, TuiPagesBuilder,
     TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, modes,
 };
-pub use interaction::{ActionRouting, InteractionRouter, RoutingOutcome};
+pub use interaction::{ActionLayers, ActionRouting, RoutingOutcome};
 #[cfg(feature = "canvas")]
 pub use runtime::CanvasHooks;
 pub use terminal::{TerminalGuard, enter as enter_terminal};
@@ -160,7 +160,7 @@ pub mod prelude {
         KeybindingReport, ModeId, NavigationAction, NavigationActionInfo, NavigationConflictPolicy,
         NavigationPreset, NavigationPresetError, NavigationPresetIssue, PageFn, PageFocusBuilder,
         NoCanvasHooks, PageProvider, PageSpec, ParseBuiltinNavigationPresetError, ParseKeyError,
-        InteractionRouter, RoutingOutcome, RuntimeContext, TerminalGuard, TuiActionHandler,
+        ActionLayers, RoutingOutcome, RuntimeContext, TerminalGuard, TuiActionHandler,
         TuiApp, TuiEffect, TuiPages,
         TuiPagesOutput, TuiPagesStatus, VimAction, SequenceTimeout, define_buttons, modes, parse_binding,
         try_parse_binding,
