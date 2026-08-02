@@ -562,7 +562,7 @@ fn suggestions_filter_select_escape_and_field_transition_work() {
     });
 
     editor.execute(CanvasAction::TriggerSuggestions);
-    assert!(editor.is_suggestions_active());
+    assert!(editor.is_suggestions_open());
     assert_eq!(editor.suggestions().len(), 2);
 
     editor.execute(CanvasAction::Intent(InteractionIntent::Move(
@@ -570,17 +570,17 @@ fn suggestions_filter_select_escape_and_field_transition_work() {
     )));
     editor.execute(CanvasAction::Intent(InteractionIntent::Select));
     assert_eq!(editor.current_text(), "atom");
-    assert!(!editor.is_suggestions_active());
+    assert!(!editor.is_suggestions_open());
 
     editor.execute(CanvasAction::TriggerSuggestions);
-    assert!(editor.is_suggestions_active());
+    assert!(editor.is_suggestions_open());
     editor.execute(CanvasAction::Intent(InteractionIntent::Exit));
-    assert!(!editor.is_suggestions_active());
+    assert!(!editor.is_suggestions_open());
 
     editor.execute(CanvasAction::TriggerSuggestions);
-    assert!(editor.is_suggestions_active());
+    assert!(editor.is_suggestions_open());
     editor.execute(CanvasAction::MoveDown);
-    assert!(!editor.is_suggestions_active());
+    assert!(!editor.is_suggestions_open());
     assert_eq!(editor.current_field(), 1);
 }
 

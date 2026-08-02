@@ -69,7 +69,7 @@ fn main() -> Result<()> {
         // When the Role field's suggestion list is open, make it selectable with
         // intuitive keys: Up/Down move the highlight, Enter/Tab accept it. (The
         // editor's own defaults only bind Ctrl+p / Ctrl+n / Ctrl+y for this.)
-        if state.view == app::View::Form && state.form.is_suggestions_active() {
+        if state.view == app::View::Form && state.form.is_suggestions_open() {
             match key.code {
                 KeyCode::Up => {
                     state.form.suggestions_prev();

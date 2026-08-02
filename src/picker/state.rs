@@ -699,7 +699,7 @@ impl<M> PickerData<M> {
         &mut self,
         intent: InteractionIntent,
     ) -> RoutingOutcome<PickerEffect> {
-        if self.input.is_suggestions_active() {
+        if self.input.is_suggestions_open() {
             if !self.input.handle_interaction_intent(intent) {
                 return RoutingOutcome::continue_routing();
             }
@@ -775,7 +775,7 @@ impl<M> PickerData<M> {
     }
 
     pub fn autocomplete_selected(&mut self) -> TextInputEventOutcome {
-        if self.input.is_suggestions_active() {
+        if self.input.is_suggestions_open() {
             if self.input.apply_suggestion().is_some() {
                 self.refresh_filter();
                 return TextInputEventOutcome::Handled;
@@ -1797,7 +1797,7 @@ mod tests {
         picker.input.set_text("%");
         picker.refresh_filter();
 
-        assert!(picker.input.is_suggestions_active());
+        assert!(picker.input.is_suggestions_open());
         assert_eq!(
             picker
                 .input
@@ -1819,7 +1819,7 @@ mod tests {
             picker.handle_interaction_intent(InteractionIntent::Exit).routing,
             ActionRouting::Handled
         );
-        assert!(!picker.input.is_suggestions_active());
+        assert!(!picker.input.is_suggestions_open());
         assert_eq!(
             picker.handle_interaction_intent(InteractionIntent::Exit).routing,
             ActionRouting::Continue
@@ -1828,7 +1828,7 @@ mod tests {
 
     // --- Characterization: picker row/suggestion layering. ---
     //
-    // The client used to spell this out inline: check `is_suggestions_active`,
+    // The client used to spell this out inline: check `is_suggestions_open`,
     // then either autocomplete or act on the selected row. That decision now
     // belongs to the picker, so it is pinned here.
 
@@ -1837,14 +1837,14 @@ mod tests {
         let mut picker = build_picker();
         picker.input.set_text("%p");
         picker.refresh_filter();
-        assert!(picker.input.is_suggestions_active());
+        assert!(picker.input.is_suggestions_open());
 
         assert_eq!(
             picker.handle_interaction_intent(InteractionIntent::Select).routing,
             ActionRouting::Handled
         );
         assert!(picker.input.current_text().starts_with("%profile"));
-        assert!(!picker.input.is_suggestions_active());
+        assert!(!picker.input.is_suggestions_open());
     }
 
     #[test]
@@ -1852,12 +1852,12 @@ mod tests {
         let mut picker = build_picker();
         picker.input.set_text("%");
         picker.refresh_filter();
-        assert!(picker.input.is_suggestions_active());
+        assert!(picker.input.is_suggestions_open());
 
         let selected_row = picker.rows.selected_visible_index();
         picker.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
 
-        assert!(picker.input.is_suggestions_active());
+        assert!(picker.input.is_suggestions_open());
         assert_eq!(
             picker.rows.selected_visible_index(),
             selected_row,
@@ -1869,7 +1869,7 @@ mod tests {
     fn move_intent_walks_rows_when_no_suggestions_are_open() {
         let mut picker = build_picker();
         picker.refresh_filter();
-        assert!(!picker.input.is_suggestions_active());
+        assert!(!picker.input.is_suggestions_open());
         assert_eq!(picker.rows.selected_visible_index(), Some(0));
 
         picker.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
@@ -1922,7 +1922,7 @@ mod tests {
 
         assert_eq!(outcome, TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%profile ");
-        assert!(!picker.input.is_suggestions_active());
+        assert!(!picker.input.is_suggestions_open());
     }
 
     #[test]
