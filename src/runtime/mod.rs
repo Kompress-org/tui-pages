@@ -3,6 +3,7 @@ use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, Focu
 use crate::input::{
     InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, SequenceTimeout, parse_binding,
 };
+use crate::interaction::{ActionRouting, RoutingOutcome};
 use crate::keybindings::{
     BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance, KeybindingReport,
     NavigationAction,
@@ -263,62 +264,6 @@ pub enum TuiEffect<V, O = (), M = ()> {
     PreviousPane,
     RefreshPage,
     Quit,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ActionRouting {
-    Handled,
-    Continue,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoutingOutcome<E> {
-    pub routing: ActionRouting,
-    pub effects: Vec<E>,
-}
-
-impl<E> Default for RoutingOutcome<E> {
-    fn default() -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            effects: Vec::new(),
-        }
-    }
-}
-
-impl<E> RoutingOutcome<E> {
-    pub fn none() -> Self {
-        Self::default()
-    }
-
-    pub fn continue_routing() -> Self {
-        Self {
-            routing: ActionRouting::Continue,
-            effects: Vec::new(),
-        }
-    }
-
-    pub fn effect(effect: E) -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            effects: vec![effect],
-        }
-    }
-
-    pub fn effects(effects: impl IntoIterator<Item = E>) -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            effects: effects.into_iter().collect(),
-        }
-    }
-
-    pub fn push(&mut self, effect: E) {
-        self.effects.push(effect);
-    }
-
-    pub fn is_handled(&self) -> bool {
-        self.routing == ActionRouting::Handled
-    }
 }
 
 pub type ActionOutcome<V, O = (), M = ()> = RoutingOutcome<TuiEffect<V, O, M>>;
@@ -1229,11 +1174,15 @@ where
                 };
                 match response {
                     crate::input::PipelineResponse::Execute(action) => {
-                        let quit_requested = self.dispatch_action(action, state)?;
-                        Ok(LayerResult::Handled(TuiPagesOutput::new(
-                            TuiPagesStatus::ActionHandled,
-                            quit_requested,
-                        )))
+                        let (routing, quit_requested) = self.dispatch_action(action, state)?;
+                        if routing == ActionRouting::Continue {
+                            Ok(LayerResult::Ignored(None))
+                        } else {
+                            Ok(LayerResult::Handled(TuiPagesOutput::new(
+                                TuiPagesStatus::ActionHandled,
+                                quit_requested,
+                            )))
+                        }
                     }
                     crate::input::PipelineResponse::Wait(hints) => {
                         Ok(LayerResult::Pending(TuiPagesStatus::Waiting(hints)))
@@ -1317,9 +1266,13 @@ where
     {
         match self.commands.process(input) {
             CommandResponse::Execute(action) => {
-                let quit_requested = self.dispatch_action(action, state)?;
+                let (routing, quit_requested) = self.dispatch_action(action, state)?;
                 Ok(TuiPagesOutput::new(
-                    TuiPagesStatus::ActionHandled,
+                    if routing == ActionRouting::Handled {
+                        TuiPagesStatus::ActionHandled
+                    } else {
+                        TuiPagesStatus::Cancelled
+                    },
                     quit_requested,
                 ))
             }
@@ -1410,7 +1363,7 @@ where
         &mut self,
         action: A,
         state: &mut S,
-    ) -> TuiPagesResult<bool, Handler::Error>
+    ) -> TuiPagesResult<(ActionRouting, bool), Handler::Error>
     where
         Pages: PageProvider<V, S, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
@@ -1429,7 +1382,8 @@ where
             .handler
             .handle_action(action, ctx, state, runtime)
             .map_err(TuiPagesError::Handler)?;
-        Ok(self.apply_outcome(outcome, state))
+        let routing = outcome.routing;
+        Ok((routing, self.apply_outcome(outcome, state)))
     }
 
     fn dispatch_text<S: ?Sized>(
@@ -2009,6 +1963,65 @@ mod tests {
 
     fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec {
         PageSpec::new()
+    }
+
+    struct ContinueHandler;
+
+    impl TuiActionHandler<View, Action, (usize, usize)> for ContinueHandler {
+        type Error = std::convert::Infallible;
+
+        fn handle_action(
+            &mut self,
+            _action: Action,
+            _ctx: ActionContext<View>,
+            state: &mut (usize, usize),
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.0 += 1;
+            Ok(ActionOutcome::continue_routing())
+        }
+
+        fn handle_text(
+            &mut self,
+            _chord: KeyChord,
+            _ctx: ActionContext<View>,
+            state: &mut (usize, usize),
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.1 += 1;
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn stateful_page_spec(
+        _view: &View,
+        _state: &(usize, usize),
+        _focus: Option<&FocusTarget>,
+    ) -> PageSpec {
+        PageSpec::new()
+    }
+
+    #[test]
+    fn continued_actions_automatically_reach_the_next_input_layer() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(stateful_page_spec)
+            .handler(ContinueHandler)
+            .bind(modes::GLOBAL, "x", Action::Nav(NavigationAction::Quit))
+            .build();
+        let mut state = (0, 0);
+
+        let output = app
+            .handle_key(
+                KeyEvent::new(
+                    crossterm::event::KeyCode::Char('x'),
+                    crossterm::event::KeyModifiers::NONE,
+                ),
+                &mut state,
+            )
+            .unwrap();
+
+        assert_eq!(state, (1, 1));
+        assert_eq!(output.status, TuiPagesStatus::TextHandled);
     }
 
     #[test]

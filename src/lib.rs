@@ -18,7 +18,6 @@ pub mod completion_menu;
 pub mod dialog;
 pub mod focus;
 pub mod input;
-#[cfg(feature = "canvas")]
 pub mod interaction;
 #[cfg(feature = "tui")]
 pub mod key_menu;
@@ -132,10 +131,11 @@ pub use navigation::{
 #[cfg(feature = "command-line")]
 pub use runtime::CommandLineAreas;
 pub use runtime::{
-    ActionContext, ActionOutcome, ActionRouting, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
+    ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
     PageSpec, RuntimeContext, TuiActionHandler, TuiApp, TuiEffect, TuiPages, TuiPagesBuilder,
-    TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, RoutingOutcome, modes,
+    TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, modes,
 };
+pub use interaction::{ActionRouting, InteractionRouter, RoutingOutcome};
 #[cfg(feature = "canvas")]
 pub use runtime::CanvasHooks;
 pub use terminal::{TerminalGuard, enter as enter_terminal};
@@ -154,13 +154,14 @@ pub use terminal::{TerminalGuard, enter as enter_terminal};
 pub mod prelude {
     pub use crate::terminal;
     pub use crate::{
-        ActionContext, ActionOutcome, ActionRegistry, BindableActionInfo, BindingNotice,
-        BindingStore, BuiltinNavigationPreset, FocusController, FocusIntent, FocusManager,
+        ActionContext, ActionOutcome, ActionRegistry, ActionRouting, BindableActionInfo,
+        BindingNotice, BindingStore, BuiltinNavigationPreset, FocusController, FocusIntent, FocusManager,
         FocusQuery, FocusTarget, FocusWrap, KeyChord, KeybindingConfig, KeybindingConfigError,
         KeybindingReport, ModeId, NavigationAction, NavigationActionInfo, NavigationConflictPolicy,
         NavigationPreset, NavigationPresetError, NavigationPresetIssue, PageFn, PageFocusBuilder,
         NoCanvasHooks, PageProvider, PageSpec, ParseBuiltinNavigationPresetError, ParseKeyError,
-        RuntimeContext, TerminalGuard, TuiActionHandler, TuiApp, TuiEffect, TuiPages,
+        InteractionRouter, RoutingOutcome, RuntimeContext, TerminalGuard, TuiActionHandler,
+        TuiApp, TuiEffect, TuiPages,
         TuiPagesOutput, TuiPagesStatus, VimAction, SequenceTimeout, define_buttons, modes, parse_binding,
         try_parse_binding,
     };
