@@ -47,6 +47,7 @@ struct Handler;
 
 impl TuiActionHandler<View, Action, State> for Handler {
     type Error = std::convert::Infallible;
+    type ActionLayer = ();
 
     fn handle_action(
         &mut self,
@@ -935,6 +936,7 @@ struct WidgetHandler;
 
 impl TuiActionHandler<View, WidgetAction, WidgetState> for WidgetHandler {
     type Error = std::convert::Infallible;
+    type ActionLayer = ();
 
     fn handle_action(
         &mut self,

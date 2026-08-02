@@ -1,6 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
-    ActionContext, ActionLayerIndex, ActionLayerRegistry, ActionOutcome, FocusIntent, FocusTarget,
+    ActionContext, ActionLayerRegistry, ActionOutcome, FocusIntent, FocusTarget,
     KeyChord, NavigationAction, PageSpec, RuntimeContext, TuiActionHandler, TuiEffect, TuiPages,
     TuiPagesStatus, modes, navigation_action_outcome,
 };
@@ -36,6 +36,7 @@ struct Handler;
 
 impl TuiActionHandler<View, Action, State> for Handler {
     type Error = std::convert::Infallible;
+    type ActionLayer = ();
 
     fn handle_action(
         &mut self,
@@ -283,9 +284,10 @@ impl LayeredHandler {
 
 impl TuiActionHandler<View, LayerAction, TraceState> for LayeredHandler {
     type Error = std::convert::Infallible;
+    type ActionLayer = Layer;
 
-    fn action_layer_count(&self) -> usize {
-        self.layers.len()
+    fn action_layers(&self) -> Option<&ActionLayerRegistry<Self::ActionLayer>> {
+        Some(&self.layers)
     }
 
     fn begin_action(
@@ -301,13 +303,12 @@ impl TuiActionHandler<View, LayerAction, TraceState> for LayeredHandler {
 
     fn handle_action_layer(
         &mut self,
-        layer: ActionLayerIndex,
+        layer: Self::ActionLayer,
         action: &LayerAction,
         _ctx: &ActionContext<View>,
         state: &mut TraceState,
         _runtime: RuntimeContext<'_, LayerAction>,
     ) -> Result<ActionOutcome<View>, Self::Error> {
-        let layer = self.layers.get(layer).copied().expect("registered layer index");
         state.trace.push(match layer {
             Layer::Choice => "choice",
             Layer::Page => "page",
@@ -341,6 +342,7 @@ struct LegacyHandler;
 
 impl TuiActionHandler<View, LayerAction, TraceState> for LegacyHandler {
     type Error = std::convert::Infallible;
+    type ActionLayer = ();
 
     fn handle_action(
         &mut self,

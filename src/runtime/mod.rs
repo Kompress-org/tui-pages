@@ -3,7 +3,7 @@ use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, Focu
 use crate::input::{
     InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, SequenceTimeout, parse_binding,
 };
-use crate::interaction::{ActionLayerIndex, ActionRouting, RoutingOutcome};
+use crate::interaction::{ActionLayerRegistry, ActionRouting, RoutingOutcome};
 use crate::keybindings::{
     BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance, KeybindingReport,
     NavigationAction,
@@ -282,11 +282,11 @@ pub struct RuntimeContext<'a, A, O = (), M = ()> {
 
 pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
     type Error;
+    type ActionLayer: Copy;
 
-    /// Number of application-owned semantic layers offered before the default
-    /// handler. Existing handlers register zero layers by default.
-    fn action_layer_count(&self) -> usize {
-        0
+    /// Application-owned semantic layers offered before the default handler.
+    fn action_layers(&self) -> Option<&ActionLayerRegistry<Self::ActionLayer>> {
+        None
     }
 
     /// Prepare application routing state once before any registered layer runs.
@@ -303,7 +303,7 @@ pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
     /// Offer an action to one application-owned layer selected by the runtime.
     fn handle_action_layer(
         &mut self,
-        _layer: ActionLayerIndex,
+        _layer: Self::ActionLayer,
         _action: &A,
         _ctx: &ActionContext<V, O>,
         _state: &mut S,
@@ -1413,8 +1413,17 @@ where
             .begin_action(&action, &ctx, state, runtime)
             .map_err(TuiPagesError::Handler)?;
 
-        let layer_count = self.handler.action_layer_count();
+        let layer_count = self
+            .handler
+            .action_layers()
+            .map_or(0, ActionLayerRegistry::len);
         for position in 0..layer_count {
+            let layer = *self
+                .handler
+                .action_layers()
+                .expect("registered action layer registry")
+                .get(position)
+                .expect("registered action layer position");
             let runtime = RuntimeContext {
                 focus: &mut self.focus,
                 commands: &mut self.commands,
@@ -1422,7 +1431,7 @@ where
             let outcome = self
                 .handler
                 .handle_action_layer(
-                    ActionLayerIndex::new(position),
+                    layer,
                     &action,
                     &ctx,
                     state,
@@ -2013,6 +2022,7 @@ mod tests {
 
     impl TuiActionHandler<View, Action, ()> for Handler {
         type Error = std::convert::Infallible;
+        type ActionLayer = ();
 
         fn handle_action(
             &mut self,
@@ -2033,6 +2043,7 @@ mod tests {
 
     impl TuiActionHandler<View, Action, (usize, usize)> for ContinueHandler {
         type Error = std::convert::Infallible;
+        type ActionLayer = ();
 
         fn handle_action(
             &mut self,
@@ -2090,9 +2101,10 @@ mod tests {
 
     impl TuiActionHandler<View, Action, Vec<&'static str>> for LayeredHandler {
         type Error = std::convert::Infallible;
+        type ActionLayer = TestActionLayer;
 
-        fn action_layer_count(&self) -> usize {
-            self.layers.len()
+        fn action_layers(&self) -> Option<&crate::ActionLayerRegistry<Self::ActionLayer>> {
+            Some(&self.layers)
         }
 
         fn begin_action(
@@ -2108,13 +2120,12 @@ mod tests {
 
         fn handle_action_layer(
             &mut self,
-            layer: ActionLayerIndex,
+            layer: Self::ActionLayer,
             action: &Action,
             _ctx: &ActionContext<View>,
             state: &mut Vec<&'static str>,
             _runtime: RuntimeContext<'_, Action>,
         ) -> Result<ActionOutcome<View>, Self::Error> {
-            let layer = self.layers.get(layer).copied().expect("registered layer index");
             state.push(match layer {
                 TestActionLayer::Choice => "choice",
                 TestActionLayer::Page => "page",

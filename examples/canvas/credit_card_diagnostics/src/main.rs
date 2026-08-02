@@ -80,6 +80,7 @@ struct Handler;
 
 impl TuiActionHandler<(), NavigationAction, State> for Handler {
     type Error = std::convert::Infallible;
+    type ActionLayer = ();
 
     fn handle_action(
         &mut self,

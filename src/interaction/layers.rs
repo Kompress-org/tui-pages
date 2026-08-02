@@ -1,16 +1,3 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ActionLayerIndex(usize);
-
-impl ActionLayerIndex {
-    pub(crate) const fn new(index: usize) -> Self {
-        Self(index)
-    }
-
-    pub const fn position(self) -> usize {
-        self.0
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionLayerRegistry<L> {
     layers: Vec<L>,
@@ -31,8 +18,8 @@ impl<L> ActionLayerRegistry<L> {
         self.layers.is_empty()
     }
 
-    pub fn get(&self, index: ActionLayerIndex) -> Option<&L> {
-        self.layers.get(index.position())
+    pub fn get(&self, index: usize) -> Option<&L> {
+        self.layers.get(index)
     }
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &L> {
