@@ -1,9 +1,9 @@
 //! Generic completion entries and selection state.
 
-use std::ops::Range;
+use std::{cell::RefCell, ops::Range};
 use canvas::{
-    InteractionIntent, InteractionMovement, Rows, RowsBoundaryBehavior, RowsOutcome,
-    RowsSelectionAfterChange,
+    ChoiceEffect, ChoiceSurface, InteractionController, InteractionIntent, InteractionMovement,
+    InteractionResponse, Rows, RowsBoundaryBehavior, RowsSelectionAfterChange, RowsViewport,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -32,7 +32,8 @@ impl CompletionEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CompletionMenuData {
-    rows: Rows<CompletionEntry>,
+    choices: ChoiceSurface<CompletionEntry>,
+    viewport: RefCell<RowsViewport>,
     preferred_value_width: usize,
 }
 
@@ -44,11 +45,11 @@ impl CompletionMenuData {
     }
 
     pub fn entries(&self) -> &[CompletionEntry] {
-        self.rows.entries()
+        self.choices.rows().entries()
     }
 
     pub fn rows(&self) -> &Rows<CompletionEntry> {
-        &self.rows
+        self.choices.rows()
     }
 
     pub fn set_entries(&mut self, entries: impl IntoIterator<Item = CompletionEntry>) {
@@ -60,9 +61,18 @@ impl CompletionMenuData {
                 .max()
                 .unwrap_or(0),
         );
-        self.rows
+        self.choices
+            .rows_mut()
             .replace(entries, RowsSelectionAfterChange::First);
-        self.rows.set_boundary(RowsBoundaryBehavior::Wrap);
+        self.choices
+            .rows_mut()
+            .set_boundary(RowsBoundaryBehavior::Wrap);
+        if self.choices.rows().is_empty() {
+            self.choices.deactivate();
+        } else {
+            self.choices.activate();
+        }
+        self.viewport.borrow_mut().reset();
     }
 
     pub fn preferred_value_width(&self) -> usize {
@@ -70,15 +80,15 @@ impl CompletionMenuData {
     }
 
     pub fn selected_index(&self) -> Option<usize> {
-        self.rows.selected_visible_index()
+        self.choices.rows().selected_visible_index()
     }
 
     pub fn selected_entry(&self) -> Option<&CompletionEntry> {
-        self.rows.selected()
+        self.choices.rows().selected()
     }
 
-    pub fn handle(&mut self, intent: InteractionIntent) -> RowsOutcome {
-        self.rows.handle(intent)
+    pub fn handle(&mut self, intent: InteractionIntent) -> InteractionResponse<ChoiceEffect> {
+        self.choices.interact(intent)
     }
 
     pub fn select_next(&mut self) {
@@ -90,20 +100,26 @@ impl CompletionMenuData {
     }
 
     pub fn visible_range(&self, max_rows: usize) -> Range<usize> {
-        self.rows.visible_range(max_rows)
+        self.viewport.borrow_mut().ensure_visible(
+            self.choices.rows().visible_len(),
+            self.choices.rows().selected_visible_index(),
+            max_rows,
+        )
     }
 
     pub fn clear(&mut self) {
-        self.rows.clear();
+        self.choices.rows_mut().clear();
+        self.choices.deactivate();
+        self.viewport.borrow_mut().reset();
         self.preferred_value_width = 0;
     }
 
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.choices.rows().is_empty()
     }
 
     pub fn len(&self) -> usize {
-        self.rows.visible_len()
+        self.choices.rows().visible_len()
     }
 }
 

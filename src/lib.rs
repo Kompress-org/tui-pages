@@ -84,8 +84,10 @@ pub use crate::canvas::{
 };
 #[cfg(feature = "canvas")]
 pub use ::canvas::{
-    InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsBoundaryBehavior,
-    RowsOutcome, RowsSelectionAfterChange,
+    ChoiceEffect, ChoiceLifecycle, ChoiceSurface, History, HistoryOutcome,
+    InteractionController, InteractionIntent, InteractionMovement, InteractionResponse,
+    Propagation, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
+    RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport, StateChange,
 };
 #[cfg(feature = "canvas")]
 pub use crate::canvas::{
@@ -93,6 +95,10 @@ pub use crate::canvas::{
     canvas_default_binding_catalog, canvas_interaction_default_bindings,
 };
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
+#[cfg(feature = "canvas")]
+pub use prompt::PromptEffect;
+#[cfg(feature = "tui")]
+pub use picker::PickerEffect;
 pub use focus::{
     FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap, Focusable,
     OverlayFocus, PageFocusBuilder,
@@ -175,8 +181,10 @@ pub mod prelude {
     };
     #[cfg(feature = "canvas")]
     pub use crate::{
-        InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsBoundaryBehavior,
-        RowsOutcome, RowsSelectionAfterChange,
+        ChoiceEffect, ChoiceLifecycle, ChoiceSurface, History, HistoryOutcome,
+        InteractionController, InteractionIntent, InteractionMovement, InteractionResponse,
+        Propagation, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
+        RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport, StateChange,
     };
     #[cfg(feature = "tui")]
     pub use crate::dialog::{

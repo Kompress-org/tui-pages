@@ -6,13 +6,20 @@ use crate::input::{KeyMap, try_parse_binding};
 use std::fmt;
 use std::str::FromStr;
 use canvas::{
-    InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsSelectionAfterChange,
+    History, HistoryOutcome, InteractionController, InteractionIntent, InteractionMovement,
+    InteractionResponse, StateChange,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PromptAction {
     CompletionNext,
     CompletionPrevious,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptEffect {
+    SubmitRequested,
+    CloseRequested,
 }
 
 impl PromptAction {
@@ -103,8 +110,7 @@ pub struct PromptData {
     input: TextInputState,
     completions: CompletionMenuData,
     completion_cycle_active: bool,
-    history: Rows<String>,
-    history_draft: String,
+    history: History<String>,
 }
 
 impl PromptData {
@@ -151,19 +157,9 @@ impl PromptData {
     }
 
     pub fn history_previous(&mut self) -> bool {
-        if self.history.is_empty() {
-            return false;
-        }
-
-        if self.history.selected_visible_index().is_some() {
-            self.history
-                .handle(InteractionIntent::Move(InteractionMovement::Previous));
-        } else {
-            self.history_draft = self.text().to_string();
-            self.history
-                .set_selected_visible_index(Some(self.history.visible_len() - 1));
-        }
-        let Some(command) = self.history.selected().cloned() else {
+        let HistoryOutcome::Recalled(command) =
+            self.history.previous(self.text().to_string())
+        else {
             return false;
         };
         self.input.set_text(command);
@@ -173,21 +169,11 @@ impl PromptData {
     }
 
     pub fn history_next(&mut self) -> bool {
-        let Some(index) = self.history.selected_visible_index() else {
-            return false;
-        };
-
-        if index + 1 < self.history.visible_len() {
-            self.history
-                .handle(InteractionIntent::Move(InteractionMovement::Next));
-            let Some(command) = self.history.selected().cloned() else {
-                return false;
-            };
-            self.input.set_text(command);
-        } else {
-            self.history.set_selected_visible_index(None);
-            self.input.set_text(self.history_draft.clone());
-            self.history_draft.clear();
+        match self.history.next() {
+            HistoryOutcome::Recalled(command) | HistoryOutcome::RestoredDraft(command) => {
+                self.input.set_text(command);
+            }
+            HistoryOutcome::Unchanged => return false,
         }
         self.input.enter_edit_mode();
         self.completion_cycle_active = false;
@@ -209,36 +195,44 @@ impl PromptData {
     pub fn handle_interaction_intent(
         &mut self,
         intent: InteractionIntent,
-    ) -> IntentOutcome {
+    ) -> InteractionResponse<PromptEffect> {
         match intent {
             InteractionIntent::Move(InteractionMovement::Next) => {
-                if self.completion_cycle_active {
-                    self.completion_next();
+                let changed = if self.completion_cycle_active {
+                    self.completion_next()
                 } else {
-                    self.history_next();
+                    self.history_next()
+                };
+                if changed {
+                    InteractionResponse::stop(StateChange::Changed)
+                } else {
+                    InteractionResponse::continue_with(intent)
                 }
-                IntentOutcome::Consumed
             }
             InteractionIntent::Move(InteractionMovement::Previous) => {
-                if self.completion_cycle_active {
-                    self.completion_previous();
+                let changed = if self.completion_cycle_active {
+                    self.completion_previous()
                 } else {
-                    self.history_previous();
+                    self.history_previous()
+                };
+                if changed {
+                    InteractionResponse::stop(StateChange::Changed)
+                } else {
+                    InteractionResponse::continue_with(intent)
                 }
-                IntentOutcome::Consumed
             }
-            InteractionIntent::Move(_) => IntentOutcome::Consumed,
-            InteractionIntent::Select | InteractionIntent::Exit => IntentOutcome::Bubble,
+            InteractionIntent::Move(_) => InteractionResponse::continue_with(intent),
+            InteractionIntent::Select => InteractionResponse::stop(StateChange::Unchanged)
+                .with_effect(PromptEffect::SubmitRequested),
+            InteractionIntent::Exit => InteractionResponse::stop(StateChange::Unchanged)
+                .with_effect(PromptEffect::CloseRequested),
         }
     }
 
     pub fn submit(&mut self) -> String {
         let command = self.text().trim().to_string();
-        if !command.is_empty() && self.history.entries().last() != Some(&command) {
-            let mut entries = self.history.entries().to_vec();
-            entries.push(command.clone());
-            self.history
-                .replace(entries, RowsSelectionAfterChange::None);
+        if !command.is_empty() {
+            self.history.push(command.clone());
         }
         self.reset_history_navigation();
         command
@@ -260,8 +254,7 @@ impl PromptData {
     }
 
     fn reset_history_navigation(&mut self) {
-        self.history.set_selected_visible_index(None);
-        self.history_draft.clear();
+        self.history.reset_navigation();
     }
 }
 
@@ -273,9 +266,19 @@ impl Default for PromptData {
             input,
             completions: CompletionMenuData::default(),
             completion_cycle_active: false,
-            history: Rows::default(),
-            history_draft: String::new(),
+            history: History::new(),
         }
+    }
+}
+
+impl InteractionController for PromptData {
+    type Effect = PromptEffect;
+
+    fn interact(
+        &mut self,
+        intent: InteractionIntent,
+    ) -> InteractionResponse<Self::Effect> {
+        self.handle_interaction_intent(intent)
     }
 }
 
@@ -342,23 +345,23 @@ mod tests {
     }
 
     #[test]
-    fn prompt_children_consume_movement_but_owner_handles_select_and_exit() {
+    fn prompt_reports_unhandled_movement_and_typed_owner_effects() {
         let mut prompt = PromptData::default();
 
         assert_eq!(
             prompt.handle_interaction_intent(InteractionIntent::Move(
                 InteractionMovement::Next,
-            )),
-            crate::IntentOutcome::Consumed
+            )).propagation,
+            crate::Propagation::Continue(InteractionIntent::Move(
+                InteractionMovement::Next,
+            ))
         );
-        assert_eq!(
-            prompt.handle_interaction_intent(InteractionIntent::Select),
-            crate::IntentOutcome::Bubble
-        );
-        assert_eq!(
-            prompt.handle_interaction_intent(InteractionIntent::Exit),
-            crate::IntentOutcome::Bubble
-        );
+        let select = prompt.handle_interaction_intent(InteractionIntent::Select);
+        assert_eq!(select.propagation, crate::Propagation::Stop);
+        assert_eq!(select.effects, vec![super::PromptEffect::SubmitRequested]);
+        let exit = prompt.handle_interaction_intent(InteractionIntent::Exit);
+        assert_eq!(exit.propagation, crate::Propagation::Stop);
+        assert_eq!(exit.effects, vec![super::PromptEffect::CloseRequested]);
     }
 
     // --- Characterization: behaviour the pre-generalization command bar had. ---
@@ -439,13 +442,12 @@ mod tests {
         let mut prompt = PromptData::default();
 
         assert!(!prompt.history_previous());
-        assert_ne!(
+        assert!(matches!(
             prompt.handle_interaction_intent(InteractionIntent::Move(
                 InteractionMovement::Previous,
-            )),
-            crate::IntentOutcome::Consumed,
-            "a movement that changed nothing must not report Consumed"
-        );
+            )).propagation,
+            crate::Propagation::Continue(_)
+        ));
     }
 
     #[test]

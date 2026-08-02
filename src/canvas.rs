@@ -1917,7 +1917,7 @@ pub fn canvas_action_name(action: &CanvasAction) -> Option<&'static str> {
         CanvasAction::DeleteForward => "delete_char_forward",
         CanvasAction::Undo => "undo",
         CanvasAction::Redo => "redo",
-        CanvasAction::TriggerSuggestions => "trigger_suggestions",
+        CanvasAction::TriggerSuggestions => "open_suggestions",
         CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::Previous)) => {
             "move_previous"
         }

@@ -18,14 +18,20 @@ use nucleo::{
     pattern::{CaseMatching, Normalization, Pattern},
 };
 use canvas::{
-    InteractionIntent, InteractionMovement, IntentOutcome, Rows, RowsOutcome,
-    RowsSelectionAfterChange,
+    InteractionController, InteractionIntent, InteractionMovement, InteractionResponse,
+    Propagation, RowSelection, Rows, RowsOutcome, RowsSelectionAfterChange, StateChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
     pub key: String,
     pub value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerEffect {
+    Activate(RowSelection),
+    QueryChanged,
 }
 
 impl PickerField {
@@ -687,35 +693,37 @@ impl<M> PickerData<M> {
         self.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
     }
 
-    pub fn handle_interaction_intent(&mut self, intent: InteractionIntent) -> IntentOutcome {
+    pub fn handle_interaction_intent(
+        &mut self,
+        intent: InteractionIntent,
+    ) -> InteractionResponse<PickerEffect> {
         if self.input.is_suggestions_active() {
-            match intent {
-                InteractionIntent::Move(InteractionMovement::Previous) => {
-                    self.input.suggestions_prev();
-                }
-                InteractionIntent::Move(InteractionMovement::Next) => {
-                    self.input.suggestions_next();
-                }
-                InteractionIntent::Select => {
-                    let _ = self.autocomplete_selected();
-                }
-                InteractionIntent::Exit => {
-                    self.input.dismiss_suggestions();
-                }
-                InteractionIntent::Move(_) => {}
+            let response = self.input.handle_interaction_intent(intent);
+            let mut result = response.map_effect(|_| PickerEffect::QueryChanged);
+            if matches!(intent, InteractionIntent::Select)
+                && result.change == StateChange::Changed
+            {
+                self.refresh_filter();
+                result.effects.push(PickerEffect::QueryChanged);
             }
-            return IntentOutcome::Consumed;
-        }
-
-        if matches!(intent, InteractionIntent::Exit) {
-            return IntentOutcome::Bubble;
+            return result;
         }
 
         let outcome = self.rows.handle(intent);
-        if matches!(outcome, RowsOutcome::Moved { .. }) {
-            self.apply_selection_change();
+        match outcome {
+            RowsOutcome::Moved { .. } => {
+                self.apply_selection_change();
+                InteractionResponse::stop(StateChange::Changed)
+            }
+            RowsOutcome::Selected { selection } => InteractionResponse {
+                propagation: Propagation::Continue(intent),
+                change: StateChange::Unchanged,
+                effects: vec![PickerEffect::Activate(selection)],
+            },
+            RowsOutcome::BoundaryReached { .. }
+            | RowsOutcome::ExitRequested
+            | RowsOutcome::Unchanged { .. } => InteractionResponse::continue_with(intent),
         }
-        IntentOutcome::Consumed
     }
 
     pub fn filtered_len(&self) -> usize {
@@ -837,10 +845,12 @@ impl<M> PickerData<M> {
             .into_iter()
             .map(|entry| entry.source_index)
             .collect::<Vec<_>>();
-        self.rows.set_visible_indices(
-            filtered_indices,
-            RowsSelectionAfterChange::KeepVisibleIndex,
-        );
+        self.rows
+            .set_visible_indices(
+                filtered_indices,
+                RowsSelectionAfterChange::KeepVisibleIndex,
+            )
+            .expect("picker filtering produces unique in-bounds source indices");
     }
 
     fn recompute_inline_suggestion(&mut self) {
@@ -894,6 +904,17 @@ impl<M> Default for PickerData<M> {
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
         }
+    }
+}
+
+impl<M> InteractionController for PickerData<M> {
+    type Effect = PickerEffect;
+
+    fn interact(
+        &mut self,
+        intent: InteractionIntent,
+    ) -> InteractionResponse<Self::Effect> {
+        self.handle_interaction_intent(intent)
     }
 }
 
@@ -1805,13 +1826,13 @@ mod tests {
         picker.refresh_filter();
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Exit),
-            IntentOutcome::Consumed
+            picker.handle_interaction_intent(InteractionIntent::Exit).propagation,
+            Propagation::Stop
         );
         assert!(!picker.input.is_suggestions_active());
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Exit),
-            IntentOutcome::Bubble
+            picker.handle_interaction_intent(InteractionIntent::Exit).propagation,
+            Propagation::Continue(InteractionIntent::Exit)
         );
     }
 
@@ -1829,8 +1850,8 @@ mod tests {
         assert!(picker.input.is_suggestions_active());
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Select),
-            IntentOutcome::Consumed
+            picker.handle_interaction_intent(InteractionIntent::Select).propagation,
+            Propagation::Stop
         );
         assert!(picker.input.current_text().starts_with("%profile"));
         assert!(!picker.input.is_suggestions_active());
@@ -1869,9 +1890,7 @@ mod tests {
         assert_eq!(picker.rows.selected_visible_index(), Some(0));
     }
 
-    // --- Desired behaviour: currently unimplemented, kept failing on purpose. ---
-    //
-    // A picker that has nothing to move through or select must let the intent
+    // A picker that has nothing to move through or select lets the intent
     // out so the focus manager can act on it — otherwise Tab and Enter are
     // swallowed by an empty picker and focus can never leave it.
 
@@ -1885,8 +1904,10 @@ mod tests {
         assert_eq!(
             picker.handle_interaction_intent(InteractionIntent::Move(
                 InteractionMovement::Next,
-            )),
-            IntentOutcome::Bubble
+            )).propagation,
+            Propagation::Continue(InteractionIntent::Move(
+                InteractionMovement::Next,
+            ))
         );
     }
 
@@ -1898,8 +1919,8 @@ mod tests {
         assert!(picker.selected_entry().is_none());
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Select),
-            IntentOutcome::Bubble
+            picker.handle_interaction_intent(InteractionIntent::Select).propagation,
+            Propagation::Continue(InteractionIntent::Select)
         );
     }
 
