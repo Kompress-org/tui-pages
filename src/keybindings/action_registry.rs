@@ -16,12 +16,16 @@ use crate::keybindings::NavigationAction;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ActionRegistry<A> {
     entries: Vec<BindableActionInfo<A>>,
+    dynamic_entries: Vec<(String, A)>,
 }
 
 impl<A> ActionRegistry<A> {
     /// Build a registry from explicit entries.
     pub fn from_entries(entries: Vec<BindableActionInfo<A>>) -> Self {
-        Self { entries }
+        Self {
+            entries,
+            dynamic_entries: Vec::new(),
+        }
     }
 
     /// The registered entries (e.g. for a remap UI).
@@ -34,6 +38,30 @@ impl<A> ActionRegistry<A> {
     /// overrides before the defaults if names collide.
     pub fn extend(&mut self, more: impl IntoIterator<Item = BindableActionInfo<A>>) {
         self.entries.extend(more);
+    }
+
+    pub(crate) fn insert_named(&mut self, name: impl Into<String>, action: A) {
+        self.dynamic_entries.push((name.into(), action));
+    }
+
+    pub(crate) fn map<B>(self, mut map_action: impl FnMut(A) -> B) -> ActionRegistry<B> {
+        ActionRegistry {
+            entries: self
+                .entries
+                .into_iter()
+                .map(|entry| BindableActionInfo {
+                    action: map_action(entry.action),
+                    name: entry.name,
+                    description: entry.description,
+                    modes: entry.modes,
+                })
+                .collect(),
+            dynamic_entries: self
+                .dynamic_entries
+                .into_iter()
+                .map(|(name, action)| (name, map_action(action)))
+                .collect(),
+        }
     }
 }
 
@@ -63,15 +91,27 @@ impl<A: Clone> ActionRegistry<A> {
             .iter()
             .find(|entry| entry.name == name)
             .map(|entry| entry.action.clone())
+            .or_else(|| {
+                self.dynamic_entries
+                    .iter()
+                    .find(|(entry_name, _)| entry_name == name)
+                    .map(|(_, action)| action.clone())
+            })
     }
 }
 
 impl<A: PartialEq> ActionRegistry<A> {
     /// The config name for an action, for serializing bindings back to TOML.
-    pub fn name_of(&self, action: &A) -> Option<&'static str> {
+    pub fn name_of(&self, action: &A) -> Option<&str> {
         self.entries
             .iter()
             .find(|entry| &entry.action == action)
             .map(|entry| entry.name)
+            .or_else(|| {
+                self.dynamic_entries
+                    .iter()
+                    .find(|(_, entry_action)| entry_action == action)
+                    .map(|(name, _)| name.as_str())
+            })
     }
 }

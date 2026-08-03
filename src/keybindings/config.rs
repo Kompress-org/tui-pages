@@ -835,10 +835,10 @@ where
     use std::collections::{BTreeMap, BTreeSet};
 
     // mode -> action_name -> key strings.
-    let mut keymap: BTreeMap<String, BTreeMap<&'static str, Vec<String>>> = BTreeMap::new();
+    let mut keymap: BTreeMap<String, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     // (mode, name) pairs a runtime rebind owns, so the stale user binding for the
     // same action is dropped rather than emitted alongside the new one.
-    let mut runtime_owned: BTreeSet<(String, &'static str)> = BTreeSet::new();
+    let mut runtime_owned: BTreeSet<(String, String)> = BTreeSet::new();
 
     let mut record = |binding: &BindingInfo<A>| {
         let Some(name) = actions.name_of(&binding.action) else {
@@ -853,7 +853,7 @@ where
         keymap
             .entry(binding.mode.clone())
             .or_default()
-            .entry(name)
+            .entry(name.to_string())
             .or_default()
             .push(sequence);
     };
@@ -862,14 +862,14 @@ where
         if actions.name_of(&binding.action).is_some() {
             runtime_owned.insert((
                 binding.mode.clone(),
-                actions.name_of(&binding.action).unwrap(),
+                actions.name_of(&binding.action).unwrap().to_string(),
             ));
         }
         record(binding);
     }
     for binding in &store.user_keymap.bindings {
         if let Some(name) = actions.name_of(&binding.action) {
-            if runtime_owned.contains(&(binding.mode.clone(), name)) {
+            if runtime_owned.contains(&(binding.mode.clone(), name.to_string())) {
                 continue;
             }
         }

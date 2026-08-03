@@ -1868,6 +1868,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             keybinding_report: self.keybinding_report,
             keybinding_inheritances: self.keybinding_inheritances,
             action_registry: self.action_registry,
+            action_macros: self.action_macros,
             canvas_keybinding_profile: self.canvas_keybinding_profile,
             pages: self.pages,
             handler: self.handler,

@@ -6,4 +6,4 @@ mod outcome;
 
 #[cfg(feature = "canvas")]
 pub use choice::{route_choice, route_rows};
-pub use outcome::{ActionRouting, RoutingOutcome};
+pub use outcome::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};

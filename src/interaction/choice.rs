@@ -15,6 +15,7 @@ pub fn route_choice<T>(
         | ChoiceOutcome::Unchanged { .. } => RoutingOutcome {
             routing: ActionRouting::Continue,
             effects: vec![outcome],
+            execution: crate::ActionExecution::Completed,
         },
     }
 }
@@ -31,6 +32,7 @@ pub fn route_rows<T>(
         RowsOutcome::BoundaryReached { .. } | RowsOutcome::Unchanged { .. } => RoutingOutcome {
             routing: ActionRouting::Continue,
             effects: vec![outcome],
+            execution: crate::ActionExecution::Completed,
         },
     }
 }

@@ -111,7 +111,8 @@ pub use input::{
     try_parse_binding, try_parse_key,
 };
 pub use keybindings::{
-    ActionRegistry, BindingNotice, BindingStore, BuiltinNavigationPreset, KeybindingConfig,
+    ActionMacroError, ActionMacroRegistry, ActionMacroResume, ActionRegistry, BindingNotice,
+    BindingStore, BindingTarget, BuiltinNavigationPreset, KeybindingConfig,
     KeybindingConfigError, KeybindingReport, NavigationAction, NavigationActionInfo,
     NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,
     NavigationPresetIssue, NavigationPresetSection, ParseBuiltinNavigationPresetError,
@@ -135,7 +136,7 @@ pub use runtime::{
     PageSpec, RuntimeContext, TuiActionHandler, TuiApp, TuiEffect, TuiPages, TuiPagesBuilder,
     TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, modes,
 };
-pub use interaction::{ActionRouting, RoutingOutcome};
+pub use interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
 #[cfg(feature = "canvas")]
 pub use runtime::CanvasHooks;
 pub use terminal::{TerminalGuard, enter as enter_terminal};

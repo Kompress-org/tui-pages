@@ -13,12 +13,16 @@
 //! ```
 
 mod action;
+mod action_macro;
 mod action_registry;
 mod builtin;
 mod config;
 mod preset;
 
 pub use action_registry::ActionRegistry;
+pub use action_macro::{
+    ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingTarget,
+};
 pub(crate) use config::export_to_toml;
 
 pub use action::{

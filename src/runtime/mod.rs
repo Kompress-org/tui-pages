@@ -3,9 +3,10 @@ use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, Focu
 use crate::input::{
     InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, SequenceTimeout, parse_binding,
 };
-use crate::interaction::{ActionRouting, RoutingOutcome};
+use crate::interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
 use crate::keybindings::{
-    BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance, KeybindingReport,
+    ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingStore, BindingTarget,
+    KeybindingConfig, KeybindingConfigError, KeybindingInheritance, KeybindingReport,
     NavigationAction,
 };
 use crate::navigation::{BufferState, PaneSplit};
@@ -15,6 +16,7 @@ use crossterm::event::{Event, KeyEvent};
 #[cfg(feature = "command-line")]
 use ratatui::layout::{Constraint, Layout, Rect};
 use std::borrow::Cow;
+use std::collections::{HashMap, VecDeque};
 #[cfg(feature = "canvas")]
 use std::cell::RefCell;
 use std::error::Error;
@@ -278,6 +280,7 @@ pub struct ActionContext<V, O = ()> {
 pub struct RuntimeContext<'a, A, O = (), M = ()> {
     pub focus: &'a mut FocusManager<O, M>,
     pub commands: &'a mut CommandResolver<A>,
+    pub action_ticket: ActionTicket,
 }
 
 pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
@@ -629,9 +632,21 @@ pub(crate) enum LayerResult<A> {
     Ignored(Option<KeyChord>, bool),
 }
 
+fn binding_target_registry<A>(actions: InputRegistry<A>) -> InputRegistry<BindingTarget<A>> {
+    let mut registry = InputRegistry::empty();
+    for map in actions.maps.into_values() {
+        for (sequence, action) in map.bindings {
+            registry
+                .map_mut(map.id.as_str())
+                .bind(sequence, BindingTarget::Action(action));
+        }
+    }
+    registry
+}
+
 #[derive(Debug, Clone)]
 pub struct TuiPages<V, A, Pages = (), Handler = (), O = (), M = (), Hooks = NoCanvasHooks> {
-    pub input: InputPipeline<A>,
+    pub input: InputPipeline<BindingTarget<A>>,
     pub commands: CommandResolver<A>,
     pub focus: FocusManager<O, M>,
     pub buffer: BufferState<V>,
@@ -645,10 +660,12 @@ pub struct TuiPages<V, A, Pages = (), Handler = (), O = (), M = (), Hooks = NoCa
     /// layer returns [`LayerResult::Pending`]; subsequent keys route straight to
     /// it until it resolves. `None` means the next key is freshly arbitrated.
     pub(crate) active_owner: Option<LayerOwner>,
-    keybinding_store: Option<BindingStore<A>>,
-    keybinding_report: Option<KeybindingReport<A>>,
-    keybinding_inheritances: Vec<KeybindingInheritance<A>>,
-    action_registry: Option<crate::keybindings::ActionRegistry<A>>,
+    keybinding_store: Option<BindingStore<BindingTarget<A>>>,
+    keybinding_report: Option<KeybindingReport<BindingTarget<A>>>,
+    keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<A>>>,
+    action_registry: Option<crate::keybindings::ActionRegistry<BindingTarget<A>>>,
+    pending_action_macros: HashMap<ActionTicket, VecDeque<A>>,
+    next_action_ticket: u64,
     #[cfg(feature = "canvas")]
     canvas_keybinding_profile: CanvasKeybindingProfileHandle,
     _hooks: PhantomData<Hooks>,
@@ -708,23 +725,26 @@ where
         self.sync_focus_to_spec(spec);
     }
 
-    /// Drop all in-flight input-routing state in one place: the keymap's
-    /// partial sequence *and* the sticky [`active_owner`](Self) that a canvas
-    /// hook (or the keymap) may hold. Call this whenever the world shifts out
-    /// from under a pending sequence — page navigation, buffer switch, or after
-    /// remapping bindings at runtime — so a half-typed chord can't resolve
-    /// against the new context or be delivered to a layer that no longer owns
-    /// the focus.
+    /// Drop all in-flight input-routing state in one place: partial sequences,
+    /// pending action macros, and the sticky [`active_owner`](Self) that a
+    /// canvas hook or keymap may hold. Call this whenever the world shifts out
+    /// from under pending input — page navigation, buffer switch, or runtime
+    /// remapping — so work cannot resume against a different context.
     pub fn reset_input_routing(&mut self) {
         self.input.reset();
         self.active_owner = None;
+        self.pending_action_macros.clear();
     }
 
-    pub fn take_keybinding_report(&mut self) -> Option<KeybindingReport<A>> {
+    pub fn input_prefix(&self) -> &[KeyChord] {
+        self.input.tracker.get()
+    }
+
+    pub fn take_keybinding_report(&mut self) -> Option<KeybindingReport<BindingTarget<A>>> {
         self.keybinding_report.take()
     }
 
-    pub fn keybinding_store(&self) -> Option<&BindingStore<A>> {
+    pub fn keybinding_store(&self) -> Option<&BindingStore<BindingTarget<A>>> {
         self.keybinding_store.as_ref()
     }
 
@@ -758,7 +778,12 @@ where
             .registry
             .maps
             .values()
-            .flat_map(|map| map.bindings_for(action))
+            .flat_map(|map| {
+                map.bindings.iter().filter_map(|(sequence, target)| {
+                    matches!(target, BindingTarget::Action(bound) if bound == action)
+                        .then_some(sequence.as_slice())
+                })
+            })
             .map(|sequence| {
                 sequence
                     .iter()
@@ -772,7 +797,7 @@ where
         keys
     }
 
-    fn keybinding_builtin_registry(&self) -> InputRegistry<A>
+    fn keybinding_builtin_registry(&self) -> InputRegistry<BindingTarget<A>>
     where
         A: Clone + PartialEq,
     {
@@ -784,8 +809,8 @@ where
 
     fn set_keybinding_store_and_registry(
         &mut self,
-        store: BindingStore<A>,
-        report: KeybindingReport<A>,
+        store: BindingStore<BindingTarget<A>>,
+        report: KeybindingReport<BindingTarget<A>>,
     ) where
         A: Clone + PartialEq,
     {
@@ -798,7 +823,7 @@ where
     pub fn apply_keybindings_toml(
         &mut self,
         source: &str,
-    ) -> Result<KeybindingReport<A>, KeybindingConfigError>
+    ) -> Result<KeybindingReport<BindingTarget<A>>, KeybindingConfigError>
     where
         A: Clone + PartialEq + From<NavigationAction>,
     {
@@ -853,7 +878,7 @@ where
         mode: impl Into<String>,
         sequence: &str,
         action: A,
-    ) -> Result<KeybindingReport<A>, KeybindingConfigError>
+    ) -> Result<KeybindingReport<BindingTarget<A>>, KeybindingConfigError>
     where
         A: Clone + PartialEq,
     {
@@ -871,12 +896,14 @@ where
         store
             .runtime_keymap
             .bindings
-            .retain(|binding| !(binding.mode == mode && binding.action == action));
+            .retain(|binding| {
+                !(binding.mode == mode && binding.action == BindingTarget::Action(action.clone()))
+            });
         store.runtime_keymap.push(crate::input::BindingInfo {
             layer: crate::input::BindingLayer::Keymap,
             mode,
             sequence,
-            action,
+            action: BindingTarget::Action(action),
             source: crate::input::BindingSource::Runtime,
         });
         let report = store.report(&["global", "general", "nor", "ins", "sel"]);
@@ -920,7 +947,7 @@ where
         mode: crate::canvas::AppMode,
         action_name: &str,
         sequences: Vec<String>,
-    ) -> Result<KeybindingReport<A>, KeybindingConfigError>
+    ) -> Result<KeybindingReport<BindingTarget<A>>, KeybindingConfigError>
     where
         A: Clone + PartialEq,
     {
@@ -1214,14 +1241,26 @@ where
                     crate::input::PipelineResponse::Type(chord) if focus_accepts_mapped_text => {
                         self.text_input_mapper
                             .and_then(|mapper| mapper(chord))
+                            .map(BindingTarget::Action)
                             .map(crate::input::PipelineResponse::Execute)
                             .unwrap_or(crate::input::PipelineResponse::Type(chord))
                     }
                     response => response,
                 };
                 match response {
-                    crate::input::PipelineResponse::Execute(action) => {
-                        let (routing, quit_requested) = self.dispatch_action(action, state)?;
+                    crate::input::PipelineResponse::Execute(target) => {
+                        let (routing, quit_requested) = match target {
+                            BindingTarget::Action(action) => {
+                                let (routing, quit_requested, _) =
+                                    self.dispatch_action(action, state)?;
+                                (routing, quit_requested)
+                            }
+                            BindingTarget::Macro { actions, .. } => {
+                                let (routing, quit_requested, _) =
+                                    self.dispatch_action_macro(actions.into(), state)?;
+                                (routing, quit_requested)
+                            }
+                        };
                         if routing == ActionRouting::Continue {
                             Ok(LayerResult::Ignored(None, quit_requested))
                         } else {
@@ -1232,6 +1271,13 @@ where
                         }
                     }
                     crate::input::PipelineResponse::Wait(hints) => {
+                        let hints = hints
+                            .into_iter()
+                            .map(|hint| InputHint {
+                                key: hint.key,
+                                action: hint.action.first_action().clone(),
+                            })
+                            .collect();
                         Ok(LayerResult::Pending(TuiPagesStatus::Waiting(hints)))
                     }
                     crate::input::PipelineResponse::Cancel => Ok(LayerResult::Handled(
@@ -1313,7 +1359,7 @@ where
     {
         match self.commands.process(input) {
             CommandResponse::Execute(action) => {
-                let (routing, quit_requested) = self.dispatch_action(action, state)?;
+                let (routing, quit_requested, _) = self.dispatch_action(action, state)?;
                 Ok(TuiPagesOutput::new(
                     if routing == ActionRouting::Handled {
                         TuiPagesStatus::ActionHandled
@@ -1410,12 +1456,13 @@ where
         &mut self,
         action: A,
         state: &mut S,
-    ) -> TuiPagesResult<(ActionRouting, bool), Handler::Error>
+    ) -> TuiPagesResult<(ActionRouting, bool, ActionExecution), Handler::Error>
     where
         Pages: PageProvider<V, S, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
+        let action_ticket = self.allocate_action_ticket();
         let ctx = ActionContext {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
@@ -1426,6 +1473,7 @@ where
         let runtime = RuntimeContext {
             focus: &mut self.focus,
             commands: &mut self.commands,
+            action_ticket,
         };
         self.handler
             .begin_action(&action, &ctx, state, runtime)
@@ -1435,6 +1483,7 @@ where
             let runtime = RuntimeContext {
                 focus: &mut self.focus,
                 commands: &mut self.commands,
+                action_ticket,
             };
             let outcome = self
                 .handler
@@ -1447,23 +1496,98 @@ where
                 )
                 .map_err(TuiPagesError::Handler)?;
             let routing = outcome.routing;
+            let execution = outcome.execution;
             quit_requested |= self.apply_outcome(outcome, state);
             if routing == ActionRouting::Handled {
-                return Ok((routing, quit_requested));
+                return Ok((routing, quit_requested, execution));
             }
         }
 
         let runtime = RuntimeContext {
             focus: &mut self.focus,
             commands: &mut self.commands,
+            action_ticket,
         };
         let outcome = self
             .handler
             .handle_action(action, ctx, state, runtime)
             .map_err(TuiPagesError::Handler)?;
         let routing = outcome.routing;
+        let execution = outcome.execution;
         quit_requested |= self.apply_outcome(outcome, state);
-        Ok((routing, quit_requested))
+        Ok((routing, quit_requested, execution))
+    }
+
+    fn allocate_action_ticket(&mut self) -> ActionTicket {
+        let ticket = ActionTicket(self.next_action_ticket);
+        self.next_action_ticket = self.next_action_ticket.wrapping_add(1).max(1);
+        ticket
+    }
+
+    fn dispatch_action_macro<S: ?Sized>(
+        &mut self,
+        mut actions: VecDeque<A>,
+        state: &mut S,
+    ) -> TuiPagesResult<(ActionRouting, bool, Option<ActionTicket>), Handler::Error>
+    where
+        Pages: PageProvider<V, S, O>,
+        Handler: TuiActionHandler<V, A, S, O, M>,
+        Hooks: HookDispatch<S, V, A, O, M>,
+    {
+        let mut quit_requested = false;
+        while let Some(action) = actions.pop_front() {
+            let (routing, action_quit_requested, execution) =
+                self.dispatch_action(action, state)?;
+            quit_requested |= action_quit_requested;
+            if routing == ActionRouting::Continue {
+                return Ok((ActionRouting::Handled, quit_requested, None));
+            }
+            match execution {
+                ActionExecution::Completed => {}
+                ActionExecution::Failed => {
+                    return Ok((ActionRouting::Handled, quit_requested, None));
+                }
+                ActionExecution::Pending(ticket) => {
+                    if !actions.is_empty() {
+                        self.pending_action_macros.insert(ticket, actions);
+                    }
+                    return Ok((ActionRouting::Handled, quit_requested, Some(ticket)));
+                }
+            }
+            if quit_requested {
+                return Ok((ActionRouting::Handled, true, None));
+            }
+        }
+        Ok((ActionRouting::Handled, quit_requested, None))
+    }
+
+    #[allow(private_bounds)]
+    pub fn resume_action_macro<S: ?Sized>(
+        &mut self,
+        ticket: ActionTicket,
+        succeeded: bool,
+        state: &mut S,
+    ) -> TuiPagesResult<ActionMacroResume, Handler::Error>
+    where
+        Pages: PageProvider<V, S, O>,
+        Handler: TuiActionHandler<V, A, S, O, M>,
+        Hooks: HookDispatch<S, V, A, O, M>,
+    {
+        let Some(actions) = self.pending_action_macros.remove(&ticket) else {
+            return Ok(ActionMacroResume::NotFound);
+        };
+        if !succeeded {
+            return Ok(ActionMacroResume::Cancelled);
+        }
+
+        let (routing, quit_requested, pending) = self.dispatch_action_macro(actions, state)?;
+        if routing == ActionRouting::Continue {
+            return Ok(ActionMacroResume::Cancelled);
+        }
+        if let Some(ticket) = pending {
+            return Ok(ActionMacroResume::Pending { ticket });
+        }
+        Ok(ActionMacroResume::Completed { quit_requested })
     }
 
     fn dispatch_text<S: ?Sized>(
@@ -1476,6 +1600,7 @@ where
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
+        let action_ticket = self.allocate_action_ticket();
         let ctx = ActionContext {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
@@ -1484,6 +1609,7 @@ where
         let runtime = RuntimeContext {
             focus: &mut self.focus,
             commands: &mut self.commands,
+            action_ticket,
         };
         let outcome = self
             .handler
@@ -1691,7 +1817,7 @@ pub struct TuiPagesBuilder<
 > {
     pub(crate) initial_view: V,
     pub(crate) fallback_view: Option<V>,
-    pub(crate) input_registry: InputRegistry<A>,
+    pub(crate) input_registry: InputRegistry<BindingTarget<A>>,
     pub(crate) command_registry: CommandRegistry<A>,
     pub(crate) input_timeout: SequenceTimeout,
     pub(crate) command_timeout_ms: u64,
@@ -1699,10 +1825,11 @@ pub struct TuiPagesBuilder<
     pub(crate) reserve_command_line: bool,
     pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<A>>,
     pub(crate) key_hooks: Vec<KeyHook>,
-    pub(crate) keybinding_store: Option<BindingStore<A>>,
-    pub(crate) keybinding_report: Option<KeybindingReport<A>>,
-    pub(crate) keybinding_inheritances: Vec<KeybindingInheritance<A>>,
+    pub(crate) keybinding_store: Option<BindingStore<BindingTarget<A>>>,
+    pub(crate) keybinding_report: Option<KeybindingReport<BindingTarget<A>>>,
+    pub(crate) keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<A>>>,
     pub(crate) action_registry: Option<crate::keybindings::ActionRegistry<A>>,
+    pub(crate) action_macros: ActionMacroRegistry<A>,
     #[cfg(feature = "canvas")]
     pub(crate) canvas_keybinding_profile: CanvasKeybindingProfileHandle,
     pub(crate) pages: Pages,
@@ -1729,6 +1856,7 @@ impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
             keybinding_report: None,
             keybinding_inheritances: Vec::new(),
             action_registry: None,
+            action_macros: ActionMacroRegistry::default(),
             #[cfg(feature = "canvas")]
             canvas_keybinding_profile: Rc::new(RefCell::new(CanvasKeybindingProfileState::new(
                 crate::canvas::BuiltinCanvasKeybindingPreset::Vim.profile(),
@@ -1753,6 +1881,21 @@ impl<V, A, O, M, Pages, Handler, Hooks>
     pub fn action_registry(mut self, registry: crate::keybindings::ActionRegistry<A>) -> Self {
         self.action_registry = Some(registry);
         self
+    }
+
+    /// Load ordered action aliases. Call this after [`Self::action_registry`]
+    /// and before [`Self::keybindings_toml`] so alias names can be bound like
+    /// ordinary actions in the keymap configuration.
+    pub fn action_macros_toml(mut self, source: &str) -> Result<Self, ActionMacroError>
+    where
+        A: Clone,
+    {
+        let actions = self
+            .action_registry
+            .as_ref()
+            .ok_or(ActionMacroError::MissingActionRegistry)?;
+        self.action_macros = ActionMacroRegistry::from_toml(source, actions)?;
+        Ok(self)
     }
 
     pub fn fallback_view(mut self, fallback_view: V) -> Self {
@@ -1794,6 +1937,7 @@ impl<V, A, O, M, Pages, Handler, Hooks>
             keybinding_report: self.keybinding_report,
             keybinding_inheritances: self.keybinding_inheritances,
             action_registry: self.action_registry,
+            action_macros: self.action_macros,
             #[cfg(feature = "canvas")]
             canvas_keybinding_profile: self.canvas_keybinding_profile,
             pages,
@@ -1840,6 +1984,7 @@ impl<V, A, O, M, Pages, Handler, Hooks>
             keybinding_report: self.keybinding_report,
             keybinding_inheritances: self.keybinding_inheritances,
             action_registry: self.action_registry,
+            action_macros: self.action_macros,
             #[cfg(feature = "canvas")]
             canvas_keybinding_profile: self.canvas_keybinding_profile,
             pages: self.pages,
@@ -1879,7 +2024,13 @@ impl<V, A, O, M, Pages, Handler, Hooks>
         configure: impl FnOnce(&mut KeyMap<A>),
     ) -> Self {
         let mode = mode.into();
-        configure(self.input_registry.map_mut(mode.as_str()));
+        let mut map = KeyMap::new(mode.as_str());
+        configure(&mut map);
+        for (sequence, action) in map.bindings {
+            self.input_registry
+                .map_mut(mode.as_str())
+                .bind(sequence, BindingTarget::Action(action));
+        }
         self
     }
 
@@ -1887,7 +2038,7 @@ impl<V, A, O, M, Pages, Handler, Hooks>
         let mode = mode.into();
         self.input_registry
             .map_mut(mode.as_str())
-            .bind(parse_binding(binding), action);
+            .bind(parse_binding(binding), BindingTarget::Action(action));
         self
     }
 
@@ -1897,7 +2048,7 @@ impl<V, A, O, M, Pages, Handler, Hooks>
     /// [`InputRegistry`] rather than one `.bind()` at a time; call it before
     /// [`keybindings_toml`](Self::keybindings_toml) so the config layers on top.
     pub fn input_registry(mut self, registry: InputRegistry<A>) -> Self {
-        self.input_registry = registry;
+        self.input_registry = binding_target_registry(registry);
         self
     }
 
@@ -1911,9 +2062,9 @@ impl<V, A, O, M, Pages, Handler, Hooks>
         self.keybinding_inheritances
             .push(KeybindingInheritance::new(
                 target_mode,
-                target_action,
+                BindingTarget::Action(target_action),
                 source_mode,
-                source_action,
+                BindingTarget::Action(source_action),
             ));
         self
     }
@@ -1937,6 +2088,7 @@ impl<V, A, O, M, Pages, Handler, Hooks>
     pub fn build(self) -> TuiPages<V, A, Pages, Handler, O, M, Hooks>
     where
         V: Clone + PartialEq,
+        A: Clone,
     {
         let fallback_view = self
             .fallback_view
@@ -1960,7 +2112,13 @@ impl<V, A, O, M, Pages, Handler, Hooks>
             keybinding_store: self.keybinding_store,
             keybinding_report: self.keybinding_report,
             keybinding_inheritances: self.keybinding_inheritances,
-            action_registry: self.action_registry,
+            action_registry: self.action_registry.map(|registry| {
+                let mut registry = registry.map(BindingTarget::Action);
+                self.action_macros.extend_action_registry(&mut registry);
+                registry
+            }),
+            pending_action_macros: HashMap::new(),
+            next_action_ticket: 1,
             #[cfg(feature = "canvas")]
             canvas_keybinding_profile: self.canvas_keybinding_profile,
             _hooks: PhantomData,
@@ -1982,10 +2140,12 @@ where
         mut self,
         config: KeybindingConfig,
     ) -> Result<Self, KeybindingConfigError> {
-        let actions = self
+        let mut actions = self
             .action_registry
             .clone()
-            .unwrap_or_else(crate::keybindings::ActionRegistry::navigation);
+            .unwrap_or_else(crate::keybindings::ActionRegistry::navigation)
+            .map(BindingTarget::Action);
+        self.action_macros.extend_action_registry(&mut actions);
         let (store, registry, report) = BindingStore::with_user_config_and_inheritances(
             &self.input_registry,
             &config,
@@ -2307,5 +2467,163 @@ mod tests {
 
         // Re-exporting the reloaded state yields the identical document.
         assert_eq!(reloaded.export_keybindings_toml().unwrap(), exported);
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum MacroAction {
+        Nav(NavigationAction),
+        Save,
+        Exit,
+    }
+
+    impl From<NavigationAction> for MacroAction {
+        fn from(value: NavigationAction) -> Self {
+            Self::Nav(value)
+        }
+    }
+
+    #[derive(Default)]
+    struct MacroState {
+        handled: Vec<MacroAction>,
+        pending_ticket: Option<ActionTicket>,
+        fail_save: bool,
+    }
+
+    struct MacroHandler;
+
+    impl TuiActionHandler<View, MacroAction, MacroState> for MacroHandler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            action: MacroAction,
+            _ctx: ActionContext<View>,
+            state: &mut MacroState,
+            runtime: RuntimeContext<'_, MacroAction>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.handled.push(action);
+            if action == MacroAction::Save {
+                let execution = if state.fail_save {
+                    ActionExecution::Failed
+                } else {
+                    state.pending_ticket = Some(runtime.action_ticket);
+                    ActionExecution::Pending(runtime.action_ticket)
+                };
+                return Ok(ActionOutcome::none().with_execution(execution));
+            }
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn macro_page_spec(
+        _view: &View,
+        _state: &MacroState,
+        _focus: Option<&FocusTarget>,
+    ) -> PageSpec {
+        PageSpec::new()
+    }
+
+    fn macro_app() -> TuiPages<
+        View,
+        MacroAction,
+        PageFn<View, MacroState>,
+        MacroHandler,
+    > {
+        let registry = crate::keybindings::ActionRegistry::from_entries(vec![
+            crate::input::BindableActionInfo::new(MacroAction::Save, "save", "Save"),
+            crate::input::BindableActionInfo::new(MacroAction::Exit, "exit", "Exit"),
+        ]);
+        TuiPages::<View, MacroAction>::builder(View::Main)
+            .page_fn(macro_page_spec)
+            .handler(MacroHandler)
+            .action_registry(registry)
+            .action_macros_toml("[aliases]\nsaveandexit = [\"save\", \"exit\"]\n")
+            .unwrap()
+            .keybindings_toml("[keymap.global]\nsaveandexit = [\"x\"]\n")
+            .unwrap()
+            .build()
+    }
+
+    #[test]
+    fn action_macro_waits_for_pending_action_before_continuing() {
+        let mut app = macro_app();
+        let mut state = MacroState::default();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+        assert_eq!(state.handled, vec![MacroAction::Save]);
+
+        let ticket = state.pending_ticket.take().unwrap();
+        let result = app
+            .resume_action_macro(ticket, true, &mut state)
+            .unwrap();
+        assert_eq!(
+            result,
+            ActionMacroResume::Completed {
+                quit_requested: false
+            }
+        );
+        assert_eq!(
+            state.handled,
+            vec![MacroAction::Save, MacroAction::Exit]
+        );
+    }
+
+    #[test]
+    fn action_macro_exports_through_the_normal_keybinding_store() {
+        let app = macro_app();
+
+        let exported = app.export_keybindings_toml().unwrap();
+
+        assert!(exported.contains("saveandexit = [\"x\"]"));
+    }
+
+    #[test]
+    fn failed_pending_action_cancels_remaining_macro_actions() {
+        let mut app = macro_app();
+        let mut state = MacroState::default();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+        let ticket = state.pending_ticket.take().unwrap();
+        let result = app
+            .resume_action_macro(ticket, false, &mut state)
+            .unwrap();
+
+        assert_eq!(result, ActionMacroResume::Cancelled);
+        assert_eq!(state.handled, vec![MacroAction::Save]);
+    }
+
+    #[test]
+    fn synchronous_action_failure_cancels_remaining_macro_actions() {
+        let mut app = macro_app();
+        let mut state = MacroState {
+            fail_save: true,
+            ..MacroState::default()
+        };
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(state.handled, vec![MacroAction::Save]);
     }
 }

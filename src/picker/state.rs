@@ -720,6 +720,7 @@ impl<M> PickerData<M> {
             RowsOutcome::Selected { selection } => RoutingOutcome {
                 routing: ActionRouting::Continue,
                 effects: vec![PickerEffect::Activate(selection)],
+                execution: crate::ActionExecution::Completed,
             },
             RowsOutcome::BoundaryReached { .. }
             | RowsOutcome::ExitRequested

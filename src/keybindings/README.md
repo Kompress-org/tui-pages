@@ -46,6 +46,22 @@ quit = ["ctrl+c"]
 For runtime end-user settings, call `tui.remap_navigation_preset_toml(...)`
 after reading the user's config. The method validates before mutating the live
 keymap and resets any in-progress multi-key sequence after a successful remap.
+
+## Ordered action aliases
+
+Applications can load ordered aliases after supplying their action registry:
+
+```toml
+[aliases]
+saveandexit = ["save", "exit"]
+```
+
+Call `action_macros_toml` before `keybindings_toml`; the alias name can then be
+used as an action in any keymap section. Synchronous actions run in order.
+Actions that return `ActionExecution::Pending(ticket)` pause the alias until the
+application calls `resume_action_macro(ticket, succeeded, state)`. A failure
+cancels the remaining actions.
+
 If you use the built-in dialog helper, keep a `dialog::DialogKeyBindings` in
 your app state and rebuild/remap it from the same TOML; dialogs reuse the
 `[general]` focus, activate, and leave-section bindings.
