@@ -92,7 +92,7 @@ fn runtime_remap_navigation_preset_toml_changes_live_keymap_and_resets_sequence(
 
     let output = tui.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
     assert!(matches!(output.status, TuiPagesStatus::Waiting(_)));
-    assert!(tui.input.active());
+    assert!(tui.input_active());
 
     let remap = r#"
 [general]
@@ -100,7 +100,7 @@ mode = "general"
 next_buffer = ["n"]
 "#;
     tui.remap_navigation_preset_toml(remap).unwrap();
-    assert!(!tui.input.active());
+    assert!(!tui.input_active());
 
     let output = tui.handle_key(key(KeyCode::Char('n')), &mut state).unwrap();
     assert_eq!(output.status, TuiPagesStatus::ActionHandled);

@@ -7,7 +7,7 @@ use super::ActionRegistry;
 use crate::interaction::ActionTicket;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionMacro<A> {
+pub(crate) struct ActionMacro<A> {
     name: String,
     first: A,
     remaining: Vec<A>,
@@ -41,8 +41,8 @@ impl<A> ActionMacro<A> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BindingTarget<A> {
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum BindingTarget<A> {
     Action(A),
     Macro(ActionMacro<A>),
 }
@@ -52,6 +52,19 @@ impl<A> BindingTarget<A> {
         match self {
             Self::Action(action) => action,
             Self::Macro(action_macro) => action_macro.first_action(),
+        }
+    }
+}
+
+/// Targets appear inside keybinding notices, which format actions with `{:?}`.
+/// Deriving `Debug` there would dump a macro's whole expanded action list into
+/// every diagnostic, so a macro reports its name and an ordinary action
+/// forwards to the application's own `Debug`.
+impl<A: fmt::Debug> fmt::Debug for BindingTarget<A> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Action(action) => fmt::Debug::fmt(action, formatter),
+            Self::Macro(action_macro) => write!(formatter, "macro {:?}", action_macro.name()),
         }
     }
 }

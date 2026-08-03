@@ -586,8 +586,7 @@ where
         source: &str,
     ) -> Result<(), NavigationPresetError> {
         apply_navigation_preset_toml(&mut self.input.registry, source)?;
-        self.input.reset();
-        self.active_owner = None;
+        self.clear_input_routing();
         Ok(())
     }
 }
@@ -601,8 +600,7 @@ where
         source: &str,
     ) -> Result<(), NavigationPresetError> {
         remap_navigation_preset_toml(&mut self.input.registry, source)?;
-        self.input.reset();
-        self.active_owner = None;
+        self.clear_input_routing();
         Ok(())
     }
 }

@@ -1,3 +1,7 @@
+mod report;
+
+pub use report::{RuntimeBindingNotice, RuntimeKeybindingReport};
+
 use crate::command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, FocusWrap};
 use crate::input::{
@@ -646,7 +650,7 @@ fn binding_target_registry<A>(actions: InputRegistry<A>) -> InputRegistry<Bindin
 
 #[derive(Debug, Clone)]
 pub struct TuiPages<V, A, Pages = (), Handler = (), O = (), M = (), Hooks = NoCanvasHooks> {
-    pub input: InputPipeline<BindingTarget<A>>,
+    pub(crate) input: InputPipeline<BindingTarget<A>>,
     pub commands: CommandResolver<A>,
     pub focus: FocusManager<O, M>,
     pub buffer: BufferState<V>,
@@ -677,6 +681,17 @@ where
 {
     pub fn builder(initial_view: V) -> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
         TuiPagesBuilder::new(initial_view)
+    }
+}
+
+impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hooks> {
+    /// The body of [`reset_input_routing`](Self::reset_input_routing), free of
+    /// that method's `impl` bounds so the keybinding-preset remaps can reach it
+    /// too.
+    pub(crate) fn clear_input_routing(&mut self) {
+        self.input.reset();
+        self.active_owner = None;
+        self.pending_action_macros.clear();
     }
 }
 
@@ -731,21 +746,27 @@ where
     /// from under pending input — page navigation, buffer switch, or runtime
     /// remapping — so work cannot resume against a different context.
     pub fn reset_input_routing(&mut self) {
-        self.input.reset();
-        self.active_owner = None;
-        self.pending_action_macros.clear();
+        self.clear_input_routing();
     }
 
+    /// The multi-key sequence typed so far, empty when no sequence is pending.
+    /// Feed it to a which-key style menu to show what the next key could do.
     pub fn input_prefix(&self) -> &[KeyChord] {
         self.input.tracker.get()
     }
 
-    pub fn take_keybinding_report(&mut self) -> Option<KeybindingReport<BindingTarget<A>>> {
-        self.keybinding_report.take()
+    /// Whether a multi-key sequence is part-way typed and waiting for more
+    /// keys. Equivalent to `!self.input_prefix().is_empty()`.
+    pub fn input_active(&self) -> bool {
+        !self.input_prefix().is_empty()
     }
 
-    pub fn keybinding_store(&self) -> Option<&BindingStore<BindingTarget<A>>> {
-        self.keybinding_store.as_ref()
+    /// Take the diagnostics from the most recent keymap load or rebind, if any
+    /// are still unread. See [`RuntimeKeybindingReport`].
+    pub fn take_keybinding_report(&mut self) -> Option<RuntimeKeybindingReport<A>> {
+        self.keybinding_report
+            .take()
+            .map(RuntimeKeybindingReport::new)
     }
 
     /// The key currently bound to `action`, formatted for display (e.g.
@@ -754,6 +775,10 @@ where
     ///
     /// If the action is bound to several sequences, the lexicographically first
     /// is returned; use [`keys_for`](Self::keys_for) to get them all.
+    ///
+    /// Only keys bound *directly* to `action` count. A key bound to an action
+    /// macro that happens to contain `action` is reported by
+    /// [`keys_for_macro`](Self::keys_for_macro) instead.
     ///
     /// ```ignore
     /// let hint = app.key_for(&Action::ToggleSidebar).unwrap_or_else(|| "(unbound)".into());
@@ -773,6 +798,32 @@ where
     where
         A: PartialEq,
     {
+        self.keys_matching(
+            |target| matches!(target, BindingTarget::Action(bound) if bound == action),
+        )
+    }
+
+    /// The key currently bound to the action macro `name`, formatted for
+    /// display, or `None` if that macro is unbound. The macro counterpart of
+    /// [`key_for`](Self::key_for).
+    pub fn key_for_macro(&self, name: &str) -> Option<String> {
+        self.keys_for_macro(name).into_iter().next()
+    }
+
+    /// Every key sequence bound to the action macro `name`, each formatted for
+    /// display and sorted for stable output.
+    ///
+    /// Kept separate from [`keys_for`](Self::keys_for) on purpose: a macro's
+    /// key runs the whole macro, not the individual actions inside it, so
+    /// folding these into the per-action lookup would report a key that does
+    /// considerably more than the action asked about.
+    pub fn keys_for_macro(&self, name: &str) -> Vec<String> {
+        self.keys_matching(
+            |target| matches!(target, BindingTarget::Macro(bound) if bound.name() == name),
+        )
+    }
+
+    fn keys_matching(&self, matches_target: impl Fn(&BindingTarget<A>) -> bool) -> Vec<String> {
         let mut keys: Vec<String> = self
             .input
             .registry
@@ -780,8 +831,7 @@ where
             .values()
             .flat_map(|map| {
                 map.bindings.iter().filter_map(|(sequence, target)| {
-                    matches!(target, BindingTarget::Action(bound) if bound == action)
-                        .then_some(sequence.as_slice())
+                    matches_target(target).then_some(sequence.as_slice())
                 })
             })
             .map(|sequence| {
@@ -823,7 +873,7 @@ where
     pub fn apply_keybindings_toml(
         &mut self,
         source: &str,
-    ) -> Result<KeybindingReport<BindingTarget<A>>, KeybindingConfigError>
+    ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
     where
         A: Clone + PartialEq + From<NavigationAction>,
     {
@@ -845,7 +895,7 @@ where
             self.canvas_keybinding_profile.borrow_mut().replace(profile);
         }
         self.set_keybinding_store_and_registry(store, report.clone());
-        Ok(report)
+        Ok(RuntimeKeybindingReport::new(report))
     }
 
     /// Serialize the current live keybindings (config + runtime rebinds) to the
@@ -878,7 +928,7 @@ where
         mode: impl Into<String>,
         sequence: &str,
         action: A,
-    ) -> Result<KeybindingReport<BindingTarget<A>>, KeybindingConfigError>
+    ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
     where
         A: Clone + PartialEq,
     {
@@ -908,7 +958,7 @@ where
         });
         let report = store.report(&["global", "general", "nor", "ins", "sel"]);
         self.set_keybinding_store_and_registry(store, report.clone());
-        Ok(report)
+        Ok(RuntimeKeybindingReport::new(report))
     }
 
     pub fn reset_keybindings_to_defaults(&mut self)
@@ -947,7 +997,7 @@ where
         mode: crate::canvas::AppMode,
         action_name: &str,
         sequences: Vec<String>,
-    ) -> Result<KeybindingReport<BindingTarget<A>>, KeybindingConfigError>
+    ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
     where
         A: Clone + PartialEq,
     {
@@ -1003,7 +1053,7 @@ where
         self.keybinding_store = Some(store);
         self.keybinding_report = Some(report.clone());
         self.reset_input_routing();
-        Ok(report)
+        Ok(RuntimeKeybindingReport::new(report))
     }
 
     /// Register a page spec's focus targets and section item counts. Targets
@@ -2398,7 +2448,7 @@ mod tests {
         let report = app
             .rebind_keymap("global", "ctrl+q", Action::Nav(NavigationAction::Quit))
             .unwrap();
-        assert!(report.notices.is_empty());
+        assert!(report.is_empty());
         let global = app.input.registry.maps.get("global").unwrap();
         assert!(
             global
@@ -2544,6 +2594,11 @@ mod tests {
             .page_fn(macro_page_spec)
             .handler(MacroHandler)
             .action_registry(registry)
+            // A builtin default on `x`, which the config below rebinds to the
+            // `saveandexit` macro. Mirrors a real app (defaults underneath, user
+            // config on top) and makes the keymap emit an override notice whose
+            // new action is a macro.
+            .bind(modes::GLOBAL, "x", MacroAction::Save)
             .action_macros_toml(
                 "[macros]\nsaveandexit = [\"save\", \"exit\"]\nskipandexit = [\"unhandled\", \"exit\"]\n",
             )
@@ -2584,6 +2639,90 @@ mod tests {
             state.handled,
             vec![MacroAction::Save, MacroAction::Exit]
         );
+    }
+
+    #[test]
+    fn keymap_resolves_a_macro_name_to_its_expanded_target() {
+        let app = macro_app();
+
+        let target = app
+            .input
+            .registry
+            .match_action(&parse_binding("x"), &["global"])
+            .expect("the configured macro binding resolves");
+
+        match target {
+            BindingTarget::Macro(action_macro) => {
+                assert_eq!(action_macro.name(), "saveandexit");
+                assert_eq!(
+                    action_macro.actions().copied().collect::<Vec<_>>(),
+                    vec![MacroAction::Save, MacroAction::Exit]
+                );
+            }
+            BindingTarget::Action(action) => {
+                panic!("expected a macro target, got the single action {action:?}")
+            }
+        }
+    }
+
+    #[test]
+    fn macro_keys_are_looked_up_by_name_not_by_contained_action() {
+        let app = macro_app();
+
+        assert_eq!(app.keys_for_macro("saveandexit"), vec!["x".to_string()]);
+        assert_eq!(app.key_for_macro("saveandexit").as_deref(), Some("x"));
+        assert!(app.keys_for_macro("nonexistent").is_empty());
+        // `Save` only runs as part of the macro, so it has no key of its own.
+        assert!(app.keys_for(&MacroAction::Save).is_empty());
+    }
+
+    #[test]
+    fn macro_targets_report_their_name_rather_than_their_expansion() {
+        let app = macro_app();
+        let target = app
+            .input
+            .registry
+            .match_action(&parse_binding("x"), &["global"])
+            .expect("the configured macro binding resolves");
+
+        // Notices format actions with `{:?}`; a macro must not dump its whole
+        // expanded action list into every diagnostic line.
+        assert_eq!(format!("{target:?}"), "macro \"saveandexit\"");
+        assert_eq!(
+            format!("{:?}", BindingTarget::Action(MacroAction::Save)),
+            "Save"
+        );
+    }
+
+    /// The whole public reporting path in one go: the keymap produces a notice
+    /// whose new action is a macro, the runtime facade hands it out, and the
+    /// rendered text names the macro instead of dumping its expansion.
+    ///
+    /// Asserts the complete message rather than substrings on purpose. The
+    /// macro is called `saveandexit` and one of its actions is `Exit`, so a
+    /// `contains`-style check could pass or fail for reasons unrelated to the
+    /// leak it is meant to catch.
+    #[test]
+    fn macro_override_notice_reports_the_macro_by_name() {
+        let mut app = macro_app();
+
+        let report = app
+            .take_keybinding_report()
+            .expect("building with a keymap config leaves a report to read");
+
+        assert!(!report.is_empty());
+        assert_eq!(report.len(), 1);
+        assert_eq!(report.notices().len(), 1);
+
+        let notice = report.notices().next().expect("the report has one notice");
+        assert_eq!(
+            notice.to_string(),
+            "user binding [KeyChord { code: Char('x'), modifiers: KeyModifiers(0x0) }] \
+             in mode \"global\" overrides default Save with macro \"saveandexit\"",
+        );
+
+        // Printing the whole report yields the same single line.
+        assert_eq!(report.to_string(), notice.to_string());
     }
 
     #[test]
