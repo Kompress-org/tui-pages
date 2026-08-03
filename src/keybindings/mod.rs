@@ -21,7 +21,7 @@ mod preset;
 
 pub use action_registry::ActionRegistry;
 pub use action_macro::{
-    ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingTarget,
+    ActionMacro, ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingTarget,
 };
 pub(crate) use config::export_to_toml;
 

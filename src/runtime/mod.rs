@@ -1255,9 +1255,12 @@ where
                                     self.dispatch_action(action, state)?;
                                 (routing, quit_requested)
                             }
-                            BindingTarget::Macro { actions, .. } => {
+                            BindingTarget::Macro(action_macro) => {
                                 let (quit_requested, _) =
-                                    self.dispatch_action_macro(actions.into(), state)?;
+                                    self.dispatch_action_macro(
+                                        action_macro.into_actions().collect(),
+                                        state,
+                                    )?;
                                 (ActionRouting::Handled, quit_requested)
                             }
                         };

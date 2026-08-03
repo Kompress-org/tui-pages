@@ -7,18 +7,51 @@ use super::ActionRegistry;
 use crate::interaction::ActionTicket;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionMacro<A> {
+    name: String,
+    first: A,
+    remaining: Vec<A>,
+}
+
+impl<A> ActionMacro<A> {
+    fn from_actions(name: String, actions: Vec<A>) -> Option<Self> {
+        let mut actions = actions.into_iter();
+        let first = actions.next()?;
+        Some(Self {
+            name,
+            first,
+            remaining: actions.collect(),
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn first_action(&self) -> &A {
+        &self.first
+    }
+
+    pub fn actions(&self) -> impl Iterator<Item = &A> {
+        std::iter::once(&self.first).chain(self.remaining.iter())
+    }
+
+    pub fn into_actions(self) -> impl Iterator<Item = A> {
+        std::iter::once(self.first).chain(self.remaining)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BindingTarget<A> {
     Action(A),
-    Macro { name: String, actions: Vec<A> },
+    Macro(ActionMacro<A>),
 }
 
 impl<A> BindingTarget<A> {
     pub fn first_action(&self) -> &A {
         match self {
             Self::Action(action) => action,
-            Self::Macro { actions, .. } => actions
-                .first()
-                .expect("action macro validation rejects empty action lists"),
+            Self::Macro(action_macro) => action_macro.first_action(),
         }
     }
 }
@@ -95,7 +128,7 @@ impl std::error::Error for ActionMacroError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionMacroRegistry<A> {
-    macros: HashMap<String, Vec<A>>,
+    macros: HashMap<String, ActionMacro<A>>,
 }
 
 impl<A> Default for ActionMacroRegistry<A> {
@@ -115,8 +148,8 @@ impl<A> ActionMacroRegistry<A> {
         self.macros.contains_key(name)
     }
 
-    pub fn actions(&self, name: &str) -> Option<&[A]> {
-        self.macros.get(name).map(Vec::as_slice)
+    pub fn actions(&self, name: &str) -> Option<impl Iterator<Item = &A>> {
+        self.macros.get(name).map(ActionMacro::actions)
     }
 }
 
@@ -125,14 +158,8 @@ impl<A: Clone> ActionMacroRegistry<A> {
         &self,
         registry: &mut ActionRegistry<BindingTarget<A>>,
     ) {
-        for (name, actions) in &self.macros {
-            registry.insert_named(
-                name.clone(),
-                BindingTarget::Macro {
-                    name: name.clone(),
-                    actions: actions.clone(),
-                },
-            );
+        for (name, action_macro) in &self.macros {
+            registry.insert_named(name.clone(), BindingTarget::Macro(action_macro.clone()));
         }
     }
 
@@ -183,7 +210,15 @@ impl<A: Clone> ActionMacroRegistry<A> {
             let mut visiting = Vec::new();
             resolve_macro(name, name, &raw, actions, &mut resolved, &mut visiting)?;
         }
-        Ok(Self { macros: resolved })
+        let macros = resolved
+            .into_iter()
+            .map(|(name, actions)| {
+                ActionMacro::from_actions(name.clone(), actions)
+                    .map(|action_macro| (name.clone(), action_macro))
+                    .ok_or(ActionMacroError::Empty { name })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { macros })
     }
 }
 
@@ -268,8 +303,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            macros.actions("twice"),
-            Some([Action::Save, Action::Exit, Action::Save].as_slice())
+            macros.actions("twice").unwrap().copied().collect::<Vec<_>>(),
+            vec![Action::Save, Action::Exit, Action::Save]
         );
     }
 
@@ -305,5 +340,10 @@ mod tests {
             error,
             ActionMacroError::NameConflictsWithAction { .. }
         ));
+    }
+
+    #[test]
+    fn empty_action_macro_cannot_be_constructed() {
+        assert!(ActionMacro::<Action>::from_actions("empty".to_string(), Vec::new()).is_none());
     }
 }

@@ -111,8 +111,8 @@ pub use input::{
     try_parse_binding, try_parse_key,
 };
 pub use keybindings::{
-    ActionMacroError, ActionMacroRegistry, ActionMacroResume, ActionRegistry, BindingNotice,
-    BindingStore, BindingTarget, BuiltinNavigationPreset, KeybindingConfig,
+    ActionMacro, ActionMacroError, ActionMacroRegistry, ActionMacroResume, ActionRegistry,
+    BindingNotice, BindingStore, BindingTarget, BuiltinNavigationPreset, KeybindingConfig,
     KeybindingConfigError, KeybindingReport, NavigationAction, NavigationActionInfo,
     NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,
     NavigationPresetIssue, NavigationPresetSection, ParseBuiltinNavigationPresetError,
