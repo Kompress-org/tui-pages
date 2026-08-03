@@ -1256,9 +1256,9 @@ where
                                 (routing, quit_requested)
                             }
                             BindingTarget::Macro { actions, .. } => {
-                                let (routing, quit_requested, _) =
+                                let (quit_requested, _) =
                                     self.dispatch_action_macro(actions.into(), state)?;
-                                (routing, quit_requested)
+                                (ActionRouting::Handled, quit_requested)
                             }
                         };
                         if routing == ActionRouting::Continue {
@@ -1528,7 +1528,7 @@ where
         &mut self,
         mut actions: VecDeque<A>,
         state: &mut S,
-    ) -> TuiPagesResult<(ActionRouting, bool, Option<ActionTicket>), Handler::Error>
+    ) -> TuiPagesResult<(bool, Option<ActionTicket>), Handler::Error>
     where
         Pages: PageProvider<V, S, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
@@ -1536,29 +1536,26 @@ where
     {
         let mut quit_requested = false;
         while let Some(action) = actions.pop_front() {
-            let (routing, action_quit_requested, execution) =
+            let (_, action_quit_requested, execution) =
                 self.dispatch_action(action, state)?;
             quit_requested |= action_quit_requested;
-            if routing == ActionRouting::Continue {
-                return Ok((ActionRouting::Handled, quit_requested, None));
-            }
             match execution {
                 ActionExecution::Completed => {}
                 ActionExecution::Failed => {
-                    return Ok((ActionRouting::Handled, quit_requested, None));
+                    return Ok((quit_requested, None));
                 }
                 ActionExecution::Pending(ticket) => {
                     if !actions.is_empty() {
                         self.pending_action_macros.insert(ticket, actions);
                     }
-                    return Ok((ActionRouting::Handled, quit_requested, Some(ticket)));
+                    return Ok((quit_requested, Some(ticket)));
                 }
             }
             if quit_requested {
-                return Ok((ActionRouting::Handled, true, None));
+                return Ok((true, None));
             }
         }
-        Ok((ActionRouting::Handled, quit_requested, None))
+        Ok((quit_requested, None))
     }
 
     #[allow(private_bounds)]
@@ -1580,10 +1577,7 @@ where
             return Ok(ActionMacroResume::Cancelled);
         }
 
-        let (routing, quit_requested, pending) = self.dispatch_action_macro(actions, state)?;
-        if routing == ActionRouting::Continue {
-            return Ok(ActionMacroResume::Cancelled);
-        }
+        let (quit_requested, pending) = self.dispatch_action_macro(actions, state)?;
         if let Some(ticket) = pending {
             return Ok(ActionMacroResume::Pending { ticket });
         }
@@ -2474,6 +2468,7 @@ mod tests {
         Nav(NavigationAction),
         Save,
         Exit,
+        Unhandled,
     }
 
     impl From<NavigationAction> for MacroAction {
@@ -2503,6 +2498,9 @@ mod tests {
             runtime: RuntimeContext<'_, MacroAction>,
         ) -> Result<ActionOutcome<View>, Self::Error> {
             state.handled.push(action);
+            if action == MacroAction::Unhandled {
+                return Ok(ActionOutcome::continue_routing());
+            }
             if action == MacroAction::Save {
                 let execution = if state.fail_save {
                     ActionExecution::Failed
@@ -2533,14 +2531,23 @@ mod tests {
         let registry = crate::keybindings::ActionRegistry::from_entries(vec![
             crate::input::BindableActionInfo::new(MacroAction::Save, "save", "Save"),
             crate::input::BindableActionInfo::new(MacroAction::Exit, "exit", "Exit"),
+            crate::input::BindableActionInfo::new(
+                MacroAction::Unhandled,
+                "unhandled",
+                "Unhandled",
+            ),
         ]);
         TuiPages::<View, MacroAction>::builder(View::Main)
             .page_fn(macro_page_spec)
             .handler(MacroHandler)
             .action_registry(registry)
-            .action_macros_toml("[aliases]\nsaveandexit = [\"save\", \"exit\"]\n")
+            .action_macros_toml(
+                "[aliases]\nsaveandexit = [\"save\", \"exit\"]\nskipandexit = [\"unhandled\", \"exit\"]\n",
+            )
             .unwrap()
-            .keybindings_toml("[keymap.global]\nsaveandexit = [\"x\"]\n")
+            .keybindings_toml(
+                "[keymap.global]\nsaveandexit = [\"x\"]\nskipandexit = [\"y\"]\n",
+            )
             .unwrap()
             .build()
     }
@@ -2583,6 +2590,26 @@ mod tests {
         let exported = app.export_keybindings_toml().unwrap();
 
         assert!(exported.contains("saveandexit = [\"x\"]"));
+    }
+
+    #[test]
+    fn unhandled_action_does_not_discard_remaining_macro_actions() {
+        let mut app = macro_app();
+        let mut state = MacroState::default();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('y'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(
+            state.handled,
+            vec![MacroAction::Unhandled, MacroAction::Exit]
+        );
     }
 
     #[test]

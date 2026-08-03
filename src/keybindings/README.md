@@ -60,7 +60,8 @@ Call `action_macros_toml` before `keybindings_toml`; the alias name can then be
 used as an action in any keymap section. Synchronous actions run in order.
 Actions that return `ActionExecution::Pending(ticket)` pause the alias until the
 application calls `resume_action_macro(ticket, succeeded, state)`. A failure
-cancels the remaining actions.
+cancels the remaining actions. An action that is not handled in the current
+context does not fail the alias; execution continues with the next action.
 
 If you use the built-in dialog helper, keep a `dialog::DialogKeyBindings` in
 your app state and rebuild/remap it from the same TOML; dialogs reuse the
