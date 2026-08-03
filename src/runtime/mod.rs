@@ -1877,8 +1877,8 @@ impl<V, A, O, M, Pages, Handler, Hooks>
         self
     }
 
-    /// Load ordered action aliases. Call this after [`Self::action_registry`]
-    /// and before [`Self::keybindings_toml`] so alias names can be bound like
+    /// Load ordered action macros. Call this after [`Self::action_registry`]
+    /// and before [`Self::keybindings_toml`] so macro names can be bound like
     /// ordinary actions in the keymap configuration.
     pub fn action_macros_toml(mut self, source: &str) -> Result<Self, ActionMacroError>
     where
@@ -2542,7 +2542,7 @@ mod tests {
             .handler(MacroHandler)
             .action_registry(registry)
             .action_macros_toml(
-                "[aliases]\nsaveandexit = [\"save\", \"exit\"]\nskipandexit = [\"unhandled\", \"exit\"]\n",
+                "[macros]\nsaveandexit = [\"save\", \"exit\"]\nskipandexit = [\"unhandled\", \"exit\"]\n",
             )
             .unwrap()
             .keybindings_toml(

@@ -46,39 +46,39 @@ where
 pub enum ActionMacroError {
     Toml(toml::de::Error),
     RootNotTable,
-    AliasesNotTable,
+    MacrosNotTable,
     MissingActionRegistry,
     InvalidActions { name: String },
     Empty { name: String },
     NameConflictsWithAction { name: String },
-    UnknownAction { alias: String, action: String },
-    Cycle { aliases: Vec<String> },
+    UnknownAction { macro_name: String, action: String },
+    Cycle { macros: Vec<String> },
 }
 
 impl fmt::Display for ActionMacroError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Toml(error) => write!(formatter, "invalid action alias TOML: {error}"),
-            Self::RootNotTable => formatter.write_str("action alias TOML root must be a table"),
-            Self::AliasesNotTable => formatter.write_str("[aliases] must be a table"),
+            Self::Toml(error) => write!(formatter, "invalid action macro TOML: {error}"),
+            Self::RootNotTable => formatter.write_str("action macro TOML root must be a table"),
+            Self::MacrosNotTable => formatter.write_str("[macros] must be a table"),
             Self::MissingActionRegistry => formatter.write_str(
                 "action_registry must be configured before action_macros_toml",
             ),
             Self::InvalidActions { name } => write!(
                 formatter,
-                "action alias {name:?} must be a string or a non-empty string list"
+                "action macro {name:?} must be a string or a non-empty string list"
             ),
-            Self::Empty { name } => write!(formatter, "action alias {name:?} has no actions"),
+            Self::Empty { name } => write!(formatter, "action macro {name:?} has no actions"),
             Self::NameConflictsWithAction { name } => write!(
                 formatter,
-                "action alias {name:?} conflicts with a registered action name"
+                "action macro {name:?} conflicts with a registered action name"
             ),
-            Self::UnknownAction { alias, action } => write!(
+            Self::UnknownAction { macro_name, action } => write!(
                 formatter,
-                "action alias {alias:?} references unknown action or alias {action:?}"
+                "action macro {macro_name:?} references unknown action or macro {action:?}"
             ),
-            Self::Cycle { aliases } => {
-                write!(formatter, "action alias cycle: {}", aliases.join(" -> "))
+            Self::Cycle { macros } => {
+                write!(formatter, "action macro cycle: {}", macros.join(" -> "))
             }
         }
     }
@@ -95,28 +95,28 @@ impl std::error::Error for ActionMacroError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionMacroRegistry<A> {
-    aliases: HashMap<String, Vec<A>>,
+    macros: HashMap<String, Vec<A>>,
 }
 
 impl<A> Default for ActionMacroRegistry<A> {
     fn default() -> Self {
         Self {
-            aliases: HashMap::new(),
+            macros: HashMap::new(),
         }
     }
 }
 
 impl<A> ActionMacroRegistry<A> {
     pub fn is_empty(&self) -> bool {
-        self.aliases.is_empty()
+        self.macros.is_empty()
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.aliases.contains_key(name)
+        self.macros.contains_key(name)
     }
 
     pub fn actions(&self, name: &str) -> Option<&[A]> {
-        self.aliases.get(name).map(Vec::as_slice)
+        self.macros.get(name).map(Vec::as_slice)
     }
 }
 
@@ -125,7 +125,7 @@ impl<A: Clone> ActionMacroRegistry<A> {
         &self,
         registry: &mut ActionRegistry<BindingTarget<A>>,
     ) {
-        for (name, actions) in &self.aliases {
+        for (name, actions) in &self.macros {
             registry.insert_named(
                 name.clone(),
                 BindingTarget::Macro {
@@ -146,15 +146,15 @@ impl<A: Clone> ActionMacroRegistry<A> {
             toml::from_str::<Value>(source).map_err(ActionMacroError::Toml)?
         };
         let root = value.as_table().ok_or(ActionMacroError::RootNotTable)?;
-        let Some(aliases_value) = root.get("aliases") else {
+        let Some(macros_value) = root.get("macros") else {
             return Ok(Self::default());
         };
-        let aliases_table = aliases_value
+        let macros_table = macros_value
             .as_table()
-            .ok_or(ActionMacroError::AliasesNotTable)?;
+            .ok_or(ActionMacroError::MacrosNotTable)?;
 
         let mut raw = HashMap::<String, Vec<String>>::new();
-        for (name, value) in aliases_table {
+        for (name, value) in macros_table {
             if actions.resolve(name).is_some() {
                 return Err(ActionMacroError::NameConflictsWithAction {
                     name: name.clone(),
@@ -181,14 +181,14 @@ impl<A: Clone> ActionMacroRegistry<A> {
         let mut resolved = HashMap::new();
         for name in raw.keys() {
             let mut visiting = Vec::new();
-            resolve_alias(name, name, &raw, actions, &mut resolved, &mut visiting)?;
+            resolve_macro(name, name, &raw, actions, &mut resolved, &mut visiting)?;
         }
-        Ok(Self { aliases: resolved })
+        Ok(Self { macros: resolved })
     }
 }
 
-fn resolve_alias<A: Clone>(
-    root_alias: &str,
+fn resolve_macro<A: Clone>(
+    root_macro: &str,
     name: &str,
     raw: &HashMap<String, Vec<String>>,
     actions: &ActionRegistry<A>,
@@ -199,20 +199,20 @@ fn resolve_alias<A: Clone>(
         return Ok(actions.clone());
     }
     if let Some(cycle_start) = visiting.iter().position(|visited| visited == name) {
-        let mut aliases = visiting[cycle_start..].to_vec();
-        aliases.push(name.to_string());
-        return Err(ActionMacroError::Cycle { aliases });
+        let mut macros = visiting[cycle_start..].to_vec();
+        macros.push(name.to_string());
+        return Err(ActionMacroError::Cycle { macros });
     }
 
     visiting.push(name.to_string());
     let mut expanded = Vec::new();
     let names = raw
         .get(name)
-        .expect("resolve_alias is only called for declared aliases");
+        .expect("resolve_macro is only called for declared macros");
     for action_name in names {
         if raw.contains_key(action_name) {
-            expanded.extend(resolve_alias(
-                root_alias,
+            expanded.extend(resolve_macro(
+                root_macro,
                 action_name,
                 raw,
                 actions,
@@ -223,7 +223,7 @@ fn resolve_alias<A: Clone>(
             expanded.push(action);
         } else {
             return Err(ActionMacroError::UnknownAction {
-                alias: root_alias.to_string(),
+                macro_name: root_macro.to_string(),
                 action: action_name.clone(),
             });
         }
@@ -260,15 +260,15 @@ mod tests {
     }
 
     #[test]
-    fn resolves_nested_aliases_in_order() {
-        let aliases = ActionMacroRegistry::from_toml(
-            "[aliases]\nsaveandexit = [\"save\", \"exit\"]\ntwice = [\"saveandexit\", \"save\"]\n",
+    fn resolves_nested_macros_in_order() {
+        let macros = ActionMacroRegistry::from_toml(
+            "[macros]\nsaveandexit = [\"save\", \"exit\"]\ntwice = [\"saveandexit\", \"save\"]\n",
             &actions(),
         )
         .unwrap();
 
         assert_eq!(
-            aliases.actions("twice"),
+            macros.actions("twice"),
             Some([Action::Save, Action::Exit, Action::Save].as_slice())
         );
     }
@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn rejects_cycles() {
         let error = ActionMacroRegistry::from_toml(
-            "[aliases]\none = [\"two\"]\ntwo = [\"one\"]\n",
+            "[macros]\none = [\"two\"]\ntwo = [\"one\"]\n",
             &actions(),
         )
         .unwrap_err();
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn rejects_unknown_actions() {
         let error = ActionMacroRegistry::from_toml(
-            "[aliases]\nbroken = [\"missing\"]\n",
+            "[macros]\nbroken = [\"missing\"]\n",
             &actions(),
         )
         .unwrap_err();
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn rejects_names_that_shadow_actions() {
         let error =
-            ActionMacroRegistry::from_toml("[aliases]\nsave = [\"exit\"]\n", &actions())
+            ActionMacroRegistry::from_toml("[macros]\nsave = [\"exit\"]\n", &actions())
                 .unwrap_err();
 
         assert!(matches!(
