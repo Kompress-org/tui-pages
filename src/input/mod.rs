@@ -18,4 +18,4 @@ pub use report::{
     navigation_bindable_actions,
 };
 pub use response::{HintTarget, InputHint, PipelineResponse};
-pub use sequence::{ChordSequenceTracker, SequenceTimeout};
+pub use sequence::ChordSequenceTracker;

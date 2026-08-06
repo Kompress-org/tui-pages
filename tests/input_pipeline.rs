@@ -98,7 +98,7 @@ fn resolves_single_key_action() {
 
     let mut registry = InputRegistry::empty();
     registry.add_map(map);
-    let mut pipeline = InputPipeline::new(registry, 400);
+    let mut pipeline = InputPipeline::new(registry);
 
     let response = pipeline.process(key(KeyCode::Char('s')), &["general"], false);
     assert_eq!(response, PipelineResponse::Execute(Action::Save));
@@ -117,7 +117,7 @@ fn waits_for_multi_key_sequence() {
 
     let mut registry = InputRegistry::empty();
     registry.add_map(map);
-    let mut pipeline = InputPipeline::new(registry, 400);
+    let mut pipeline = InputPipeline::new(registry);
 
     let response = pipeline.process(key(KeyCode::Char('g')), &["general"], false);
     assert!(matches!(response, PipelineResponse::Wait(_)));

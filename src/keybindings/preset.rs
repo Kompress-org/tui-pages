@@ -699,7 +699,7 @@ quit = "ctrl+c"
 "#;
         let mut registry = InputRegistry::empty();
         apply_navigation_preset_toml::<TestAction>(&mut registry, preset).unwrap();
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
 
         let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
         match pipeline.process(j, &[modes::GENERAL], false) {
@@ -814,7 +814,7 @@ mode = "general"
 focus_next = ["ctrl+n"]
 "#;
         remap_navigation_preset_toml::<TestAction>(&mut registry, preset).unwrap();
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
 
         let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
         match pipeline.process(j, &[modes::GENERAL], false) {
@@ -855,7 +855,7 @@ focus_next = ["ctrl+n"]
             ))
         );
 
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
         let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
         match pipeline.process(ctrl_n, &[modes::GENERAL], false) {
             crate::input::PipelineResponse::Execute(TestAction::Nav(

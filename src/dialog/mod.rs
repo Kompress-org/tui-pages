@@ -116,7 +116,7 @@ impl DialogKeyBindings {
         let mut registry = InputRegistry::empty();
         registry.add_map(map);
         Self {
-            input: InputPipeline::new(registry, 1000),
+            input: InputPipeline::new(registry),
         }
     }
 
@@ -128,7 +128,7 @@ impl DialogKeyBindings {
         let mut registry = InputRegistry::empty();
         registry.add_map(map);
         Ok(Self {
-            input: InputPipeline::new(registry, 1000),
+            input: InputPipeline::new(registry),
         })
     }
 

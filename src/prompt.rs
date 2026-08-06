@@ -439,7 +439,7 @@ mod tests {
         bind_helix_prompt_defaults(&mut map);
         let mut registry = crate::InputRegistry::empty();
         registry.maps.insert("command".to_string(), map);
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
 
         let cases = [
             (

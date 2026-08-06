@@ -316,7 +316,7 @@ mod tests {
         let mut registry = InputRegistry::empty();
         bind_vim_general_defaults(registry.map_mut(modes::GENERAL.as_str()));
         bind_vim_global_defaults(registry.map_mut(modes::GLOBAL.as_str()));
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
 
         let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
         match pipeline.process(j, &[modes::GENERAL], false) {
@@ -338,7 +338,7 @@ mod tests {
         let mut registry = InputRegistry::empty();
         bind_emacs_general_defaults(registry.map_mut(modes::GENERAL.as_str()));
         bind_emacs_global_defaults(registry.map_mut(modes::GLOBAL.as_str()));
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
 
         let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
         match pipeline.process(ctrl_n, &[modes::GENERAL], false) {
@@ -362,7 +362,7 @@ mod tests {
         let mut registry = InputRegistry::empty();
         bind_helix_general_defaults(registry.map_mut(modes::GENERAL.as_str()));
         bind_helix_navigation_defaults(registry.map_mut(modes::GENERAL.as_str()));
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
 
         let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
         match pipeline.process(j, &[modes::GENERAL], false) {

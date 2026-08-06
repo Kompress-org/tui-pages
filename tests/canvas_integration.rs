@@ -1754,3 +1754,49 @@ fn a_dead_sequence_swallows_its_final_key_even_when_only_one_layer_held_it() {
         "the aborted sequence's final key must not run as an editor command"
     );
 }
+
+#[test]
+fn a_prefix_waits_indefinitely_and_only_ends_by_resolving_or_cancelling() {
+    // A prefix has no clock. Nothing but a resolving key, a key that resolves
+    // nowhere, or an explicit reset can end it — so an arbitrary number of
+    // intervening no-op passes over the runtime must leave `g` still armed.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+
+    for _ in 0..100 {
+        app.refresh_page(&state);
+        assert!(app.input_active(), "the prefix must stay armed");
+    }
+
+    app.handle_key(key(KeyCode::Char('d')), &mut state).unwrap();
+    assert_eq!(
+        state.actions,
+        vec![WidgetAction::GoToDefinition],
+        "the sequence still resolves however long it was left waiting"
+    );
+    assert!(!app.input_active());
+}
+
+#[test]
+fn esc_cancels_a_pending_prefix_in_every_layer_holding_it() {
+    // Esc is bound to nothing under `g` in either layer, so it resolves nowhere
+    // and both layers drop the prefix. This is the deliberate way out of a
+    // chord now that no timeout can end one; any other unbound key does the
+    // same, Ctrl+G included.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    assert!(app.input_active());
+
+    let output = app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
+
+    assert_eq!(output.status, TuiPagesStatus::Cancelled);
+    assert!(app.input_prefix().is_empty());
+    assert!(!app.input_active());
+    assert!(state.actions.is_empty());
+
+    // The abandoned prefix must not survive into the next key: `h` is a plain
+    // leftward motion, not the `gh` it would be if the editor still held `g`.
+    let before = state.textarea.cursor_position();
+    app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+    assert_eq!(state.textarea.cursor_position(), before - 1);
+}

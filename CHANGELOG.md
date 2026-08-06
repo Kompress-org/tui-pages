@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Key sequences no longer expire.** `SequenceTimeout` is gone, along with
+  `TuiPagesBuilder::input_timeout`, `input_timeout_ms`, `canvas_sequence_timeout`,
+  and `canvas_sequence_timeout_ms`; `InputPipeline::new(registry)` and
+  `ChordSequenceTracker::new()` no longer take a timeout. Once a prefix starts it
+  waits indefinitely for the chord that resolves it; a sequence ends by matching a
+  binding, by matching nothing, or by being reset — never by elapsed time.
+  This mattered more once a prefix could be held by several layers at once: the
+  keymap and each canvas widget each ran their own independent clock over the
+  *same* `g`, so they could disagree about whether the sequence was still alive,
+  and `InputRouter` had no clock at all. One rule replaces three. Any key that
+  completes no binding (Esc, Ctrl+G, anything unbound) cancels the sequence and is
+  itself swallowed, and `reset_input_routing()` still drops everything wholesale.
+
 ### Fixed
 
 - **A multi-key prefix is no longer owned by a single input layer.** `g` can open

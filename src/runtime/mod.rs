@@ -8,7 +8,7 @@ use crate::canvas::CanvasMutation;
 use crate::command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, FocusWrap};
 use crate::input::{
-    InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, SequenceTimeout, parse_binding,
+    InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, parse_binding,
 };
 use crate::input::routing::{
     InputRouter, LayerOwner, LayerResult, RoutingResult, layer_order,
@@ -37,7 +37,6 @@ use std::rc::Rc;
 #[derive(Debug, Clone)]
 pub(crate) struct CanvasKeybindingProfileState {
     pub profile: crate::canvas::CanvasKeybindingProfile,
-    pub sequence_timeout: crate::canvas::CanvasSequenceTimeout,
     pub profile_configured: bool,
     pub generation: u64,
 }
@@ -47,9 +46,6 @@ impl CanvasKeybindingProfileState {
     pub fn new(profile: crate::canvas::CanvasKeybindingProfile) -> Self {
         Self {
             profile,
-            sequence_timeout: crate::canvas::CanvasSequenceTimeout::After(
-                std::time::Duration::from_millis(400),
-            ),
             profile_configured: false,
             generation: 0,
         }
@@ -1806,7 +1802,6 @@ pub struct TuiPagesBuilder<V, A, O = (), M = (), Pages = (), Handler = (), Hooks
     pub(crate) fallback_view: Option<V>,
     pub(crate) input_registry: InputRegistry<BindingTarget<A>>,
     pub(crate) command_registry: CommandRegistry<A>,
-    pub(crate) input_timeout: SequenceTimeout,
     pub(crate) command_timeout_ms: u64,
     pub(crate) focus_wrap: FocusWrap,
     pub(crate) reserve_command_line: bool,
@@ -1833,7 +1828,6 @@ impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
             fallback_view: None,
             input_registry: InputRegistry::empty(),
             command_registry: CommandRegistry::new(),
-            input_timeout: SequenceTimeout::After(std::time::Duration::from_millis(1000)),
             command_timeout_ms: 1000,
             focus_wrap: FocusWrap::default(),
             reserve_command_line: cfg!(feature = "command-line"),
@@ -1888,16 +1882,6 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         self
     }
 
-    pub fn input_timeout_ms(mut self, timeout_ms: u64) -> Self {
-        self.input_timeout = timeout_ms.into();
-        self
-    }
-
-    pub fn input_timeout(mut self, timeout: SequenceTimeout) -> Self {
-        self.input_timeout = timeout;
-        self
-    }
-
     pub fn command_timeout_ms(mut self, timeout_ms: u64) -> Self {
         self.command_timeout_ms = timeout_ms;
         self
@@ -1912,7 +1896,6 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             fallback_view: self.fallback_view,
             input_registry: self.input_registry,
             command_registry: self.command_registry,
-            input_timeout: self.input_timeout,
             command_timeout_ms: self.command_timeout_ms,
             focus_wrap: self.focus_wrap,
             reserve_command_line: self.reserve_command_line,
@@ -1959,7 +1942,6 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             fallback_view: self.fallback_view,
             input_registry: self.input_registry,
             command_registry: self.command_registry,
-            input_timeout: self.input_timeout,
             command_timeout_ms: self.command_timeout_ms,
             focus_wrap: self.focus_wrap,
             reserve_command_line: self.reserve_command_line,
@@ -2083,7 +2065,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         focus.set_focus_wrap(self.focus_wrap);
 
         TuiPages {
-            input: InputPipeline::new(self.input_registry, self.input_timeout),
+            input: InputPipeline::new(self.input_registry),
             commands: CommandResolver::new(self.command_registry, self.command_timeout_ms),
             focus,
             buffer: BufferState::new(self.initial_view),

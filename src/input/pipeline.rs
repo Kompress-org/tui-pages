@@ -1,7 +1,5 @@
 // src/input/pipeline.rs
-use crate::input::{
-    ChordSequenceTracker, InputRegistry, KeyChord, PipelineResponse, SequenceTimeout,
-};
+use crate::input::{ChordSequenceTracker, InputRegistry, KeyChord, PipelineResponse};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tracing::debug;
 
@@ -12,10 +10,10 @@ pub struct InputPipeline<A> {
 }
 
 impl<A> InputPipeline<A> {
-    pub fn new(registry: InputRegistry<A>, timeout: impl Into<SequenceTimeout>) -> Self {
+    pub fn new(registry: InputRegistry<A>) -> Self {
         Self {
             registry,
-            tracker: ChordSequenceTracker::new(timeout),
+            tracker: ChordSequenceTracker::new(),
         }
     }
 
@@ -55,24 +53,19 @@ impl<A: Clone> InputPipeline<A> {
         };
 
         let response = if !self.tracker.is_empty() {
-            self.tracker.maybe_expire();
-            if self.tracker.is_empty() {
-                PipelineResponse::Cancel
-            } else {
-                self.tracker.add(chord);
-                let current_sequence = self.tracker.get();
+            self.tracker.add(chord);
+            let current_sequence = self.tracker.get();
 
-                if let Some(action) = self.registry.match_action(current_sequence, &mode_refs) {
+            if let Some(action) = self.registry.match_action(current_sequence, &mode_refs) {
+                self.tracker.reset();
+                PipelineResponse::Execute(action)
+            } else {
+                let hints = self.registry.get_hints(current_sequence, &mode_refs);
+                if hints.is_empty() {
                     self.tracker.reset();
-                    PipelineResponse::Execute(action)
+                    PipelineResponse::Cancel
                 } else {
-                    let hints = self.registry.get_hints(current_sequence, &mode_refs);
-                    if hints.is_empty() {
-                        self.tracker.reset();
-                        PipelineResponse::Cancel
-                    } else {
-                        PipelineResponse::Wait(hints)
-                    }
+                    PipelineResponse::Wait(hints)
                 }
             }
         } else {
