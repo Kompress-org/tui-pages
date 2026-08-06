@@ -16,5 +16,5 @@ pub use report::{
     BindingLayer, BindingSource, CanvasRoutingPrecedence, analyze_keymap_bindings,
     navigation_bindable_actions,
 };
-pub use response::{InputHint, PipelineResponse};
+pub use response::{HintTarget, InputHint, PipelineResponse};
 pub use sequence::{ChordSequenceTracker, SequenceTimeout};

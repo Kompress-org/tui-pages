@@ -107,10 +107,7 @@ impl<A: Clone> InputRegistry<A> {
                         && sequence.starts_with(prefix)
                         && seen_keys.insert(sequence[prefix.len()])
                     {
-                        hints.push(InputHint {
-                            key: sequence[prefix.len()],
-                            action: action.clone(),
-                        });
+                        hints.push(InputHint::action(sequence[prefix.len()], action.clone()));
                     }
                 }
             }

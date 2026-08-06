@@ -99,7 +99,8 @@ pub use focus::{
 };
 pub use input::{
     BindableActionInfo, BindingAnalysis, BindingCatalog, BindingConflict, BindingInfo,
-    BindingLayer, BindingSource, CanvasRoutingPrecedence, ChordSequenceTracker, InputHint,
+    BindingLayer, BindingSource, CanvasRoutingPrecedence, ChordSequenceTracker, HintTarget,
+    InputHint,
     InputPipeline, InputRegistry, KeyChord, KeyMap, ParseKeyError, PipelineResponse,
     SequenceTimeout, analyze_keymap_bindings, navigation_bindable_actions, parse_binding,
     parse_key, try_parse_binding, try_parse_key,

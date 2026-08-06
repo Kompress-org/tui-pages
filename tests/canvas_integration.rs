@@ -15,6 +15,7 @@ use tui_pages::{
     InteractionIntent, InteractionMovement, PageFocusBuilder, PageSpec, RuntimeContext,
     TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus,
     canvas::{self, AppMode, DataProvider, FormEditor},
+    modes,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -819,9 +820,11 @@ fn textarea_dispatch_uses_default_commandline_when_enabled() {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum WidgetAction {
     Quit,
+    GoToDefinition,
 }
 
 struct WidgetState {
+    actions: Vec<WidgetAction>,
     editor: FormEditor<Provider>,
     textarea: canvas::TextAreaState<canvas::TextAreaProvider>,
     textinput: canvas::TextInputState<canvas::TextInputProvider>,
@@ -832,6 +835,7 @@ struct WidgetState {
 impl Default for WidgetState {
     fn default() -> Self {
         Self {
+            actions: Vec::new(),
             editor: FormEditor::new(Provider::new(&[""])),
             textarea: canvas::TextAreaState::from_text(""),
             textinput: canvas::TextInputState::from_text(""),
@@ -940,11 +944,13 @@ impl TuiActionHandler<View, WidgetAction, WidgetState> for WidgetHandler {
         &mut self,
         action: WidgetAction,
         _ctx: ActionContext<View>,
-        _state: &mut WidgetState,
+        state: &mut WidgetState,
         _runtime: RuntimeContext<'_, WidgetAction>,
     ) -> Result<ActionOutcome<View>, Self::Error> {
+        state.actions.push(action.clone());
         Ok(match action {
             WidgetAction::Quit => ActionOutcome::effect(TuiEffect::Quit),
+            WidgetAction::GoToDefinition => ActionOutcome::none(),
         })
     }
 }
@@ -1522,4 +1528,185 @@ cursorline = "light-gray"
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(0, 0)].fg, Color::Yellow);
     assert_eq!(buffer[(0, 1)].fg, Color::Blue);
+}
+
+// --- Shared prefixes across input layers --------------------------------------
+//
+// A multi-key prefix is not owned by one layer. `g` can open a host binding
+// (`g d`) and a Helix goto motion (`g h`) at the same time, so both layers hold
+// it and the key that follows decides which one resolves. These tests pin that
+// contract down from both directions.
+
+type WidgetApp = TuiPages<
+    View,
+    WidgetAction,
+    fn(&View, &WidgetState, Option<&FocusTarget>) -> PageSpec,
+    WidgetHandler,
+    (),
+    (),
+    tui_pages::CanvasHooks,
+>;
+
+/// A Helix textarea, entered and in normal mode, alongside a host binding whose
+/// sequence starts with the same key as the editor's goto motions.
+fn helix_textarea_app_with_host_g_binding(binding: &str) -> (WidgetApp, WidgetState) {
+    let page: fn(&View, &WidgetState, Option<&FocusTarget>) -> PageSpec = widget_page;
+    let mut app = TuiPages::<View, WidgetAction>::builder(View::Form)
+        .page_fn(page)
+        .handler(WidgetHandler)
+        .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
+        .bind(modes::GLOBAL, binding, WidgetAction::GoToDefinition)
+        .build();
+    let mut state = WidgetState::default();
+    state.textarea = canvas::TextAreaState::from_text("hello world");
+    app.refresh_page(&state);
+
+    // Enter the widget, then park the cursor away from the line start so a
+    // `gh` motion is observable.
+    app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+    assert_eq!(state.textarea.mode(), AppMode::Nor);
+    for _ in 0..4 {
+        app.handle_key(key(KeyCode::Char('l')), &mut state).unwrap();
+    }
+    assert_ne!(state.textarea.cursor_position(), 0);
+
+    (app, state)
+}
+
+#[test]
+fn shared_prefix_reports_hints_from_every_layer_holding_it() {
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+
+    let output = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+
+    let TuiPagesStatus::Waiting(hints) = output.status else {
+        panic!("expected a shared prefix to keep waiting");
+    };
+
+    let host: Vec<_> = hints
+        .iter()
+        .filter_map(|hint| hint.action.action().map(|action| (hint.key, action)))
+        .collect();
+    assert_eq!(
+        host,
+        vec![(
+            tui_pages::KeyChord::new(KeyCode::Char('d'), KeyModifiers::empty()),
+            &WidgetAction::GoToDefinition
+        )],
+        "the host's own binding must be listed"
+    );
+
+    let editor: Vec<_> = hints
+        .iter()
+        .filter_map(|hint| hint.action.layer_action())
+        .collect();
+    for expected in [
+        "move_line_start",
+        "move_line_end",
+        "move_first_line",
+        "move_last_line",
+        "goto_first_nonwhitespace",
+    ] {
+        assert!(
+            editor.contains(&expected),
+            "expected the Helix goto motions to be listed, got {editor:?}"
+        );
+    }
+}
+
+#[test]
+fn shared_prefix_dispatches_to_whichever_layer_binds_the_next_key() {
+    // The editor's continuation resolves in the editor.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+    assert_eq!(state.textarea.cursor_position(), 0, "gh moved to line start");
+    assert!(state.actions.is_empty(), "no host action should have fired");
+
+    // The host's continuation resolves in the host.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    let before = state.textarea.cursor_position();
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    app.handle_key(key(KeyCode::Char('d')), &mut state).unwrap();
+    assert_eq!(state.actions, vec![WidgetAction::GoToDefinition]);
+    assert_eq!(
+        state.textarea.cursor_position(),
+        before,
+        "the editor must not also act on the resolved sequence"
+    );
+}
+
+#[test]
+fn a_host_binding_overrides_the_editors_binding_for_the_same_sequence() {
+    // `g h` is bound both by the host and by the Helix preset. The host wins:
+    // layer order puts the keymap first in command contexts.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g h");
+    let before = state.textarea.cursor_position();
+
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    let output = app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+
+    assert_eq!(output.status, TuiPagesStatus::ActionHandled);
+    assert_eq!(state.actions, vec![WidgetAction::GoToDefinition]);
+    assert_eq!(
+        state.textarea.cursor_position(),
+        before,
+        "the editor's own gh must not also run"
+    );
+}
+
+#[test]
+fn the_losing_layer_does_not_keep_holding_the_abandoned_prefix() {
+    // `g d` resolves in the host while the editor is also holding `g`. If the
+    // editor kept that prefix, the next `h` would be read as `gh` instead of a
+    // plain leftward motion.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    app.handle_key(key(KeyCode::Char('d')), &mut state).unwrap();
+
+    let before = state.textarea.cursor_position();
+    app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+
+    assert_eq!(
+        state.textarea.cursor_position(),
+        before - 1,
+        "h must move one left, not jump to the line start"
+    );
+}
+
+#[test]
+fn a_shared_prefix_that_resolves_nowhere_is_cancelled_rather_than_typed() {
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    let text_before = state.textarea.text();
+
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    let output = app.handle_key(key(KeyCode::Char('q')), &mut state).unwrap();
+
+    assert_eq!(output.status, TuiPagesStatus::Cancelled);
+    assert_eq!(
+        state.textarea.text(),
+        text_before,
+        "a dead sequence's final key must not be typed as text"
+    );
+    assert!(state.actions.is_empty());
+}
+
+#[test]
+fn a_dead_sequence_swallows_its_final_key_even_when_only_one_layer_held_it() {
+    // `q` starts a host binding the editor knows nothing about, so the keymap is
+    // the only layer holding the prefix. `q x` is unbound: the sequence dies.
+    // The `x` must not then be re-offered to the editor as a fresh key — in a
+    // modal editor an aborted sequence swallows the key that aborted it.
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("q d");
+    let text_before = state.textarea.text();
+
+    app.handle_key(key(KeyCode::Char('q')), &mut state).unwrap();
+    let output = app.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+
+    assert_eq!(output.status, TuiPagesStatus::Cancelled);
+    assert_eq!(
+        state.textarea.text(),
+        text_before,
+        "the aborted sequence's final key must not run as an editor command"
+    );
 }

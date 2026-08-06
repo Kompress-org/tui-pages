@@ -10,7 +10,7 @@
 use crate::focus::{FocusIntent, FocusTarget};
 use crate::input::{
     BindableActionInfo, BindingCatalog, BindingConflict, BindingInfo, BindingLayer, BindingSource,
-    CanvasRoutingPrecedence, KeyChord, KeyMap,
+    CanvasRoutingPrecedence, InputHint, KeyChord, KeyMap,
 };
 use crate::runtime::{
     ActionContext, ActionOutcome, CanvasHooks, InputLayerContext, KeyHook, KeyHookKind,
@@ -290,6 +290,17 @@ pub trait CanvasFormEditorHost {
     fn is_sequence_pending(&self) -> bool {
         false
     }
+    /// The keys that may follow the in-flight sequence, each with the action it
+    /// leads to. Empty when nothing is pending, or when the widget is waiting on
+    /// something with no fixed menu (a count, an operator's motion, a literal
+    /// character). The runtime merges this with the global keymap's hints so a
+    /// which-key menu can show both layers under a shared prefix.
+    fn sequence_hints(&self) -> Vec<(KeyStroke, CanvasKeyAction)> {
+        Vec::new()
+    }
+    /// Drop the in-flight sequence without running anything, because a different
+    /// input layer resolved the keys this widget was still accumulating.
+    fn abandon_sequence(&mut self) {}
     fn current_field(&self) -> usize;
     fn canvas_status(&self) -> CanvasStatus;
     fn capture_content(&self) -> Vec<String>;
@@ -326,6 +337,14 @@ where
 
     fn is_sequence_pending(&self) -> bool {
         FormEditor::is_sequence_pending(self)
+    }
+
+    fn sequence_hints(&self) -> Vec<(KeyStroke, CanvasKeyAction)> {
+        FormEditor::sequence_hints(self)
+    }
+
+    fn abandon_sequence(&mut self) {
+        FormEditor::abandon_sequence(self);
     }
 
     fn current_field(&self) -> usize {
@@ -369,6 +388,12 @@ pub trait CanvasTextAreaHost {
     fn is_sequence_pending(&self) -> bool {
         false
     }
+    /// See [`CanvasFormEditorHost::sequence_hints`].
+    fn sequence_hints(&self) -> Vec<(KeyStroke, CanvasKeyAction)> {
+        Vec::new()
+    }
+    /// See [`CanvasFormEditorHost::abandon_sequence`].
+    fn abandon_sequence(&mut self) {}
     fn commandline_enabled(&self) -> bool {
         false
     }
@@ -407,6 +432,14 @@ where
 
     fn is_sequence_pending(&self) -> bool {
         TextAreaState::is_sequence_pending(self)
+    }
+
+    fn sequence_hints(&self) -> Vec<(KeyStroke, CanvasKeyAction)> {
+        TextAreaState::sequence_hints(self)
+    }
+
+    fn abandon_sequence(&mut self) {
+        TextAreaState::abandon_sequence(self);
     }
 
     fn commandline_enabled(&self) -> bool {
@@ -462,6 +495,12 @@ pub trait CanvasTextInputHost {
     fn is_sequence_pending(&self) -> bool {
         false
     }
+    /// See [`CanvasFormEditorHost::sequence_hints`].
+    fn sequence_hints(&self) -> Vec<(KeyStroke, CanvasKeyAction)> {
+        Vec::new()
+    }
+    /// See [`CanvasFormEditorHost::abandon_sequence`].
+    fn abandon_sequence(&mut self) {}
     fn input_key(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome;
     /// Accept the current inline-suggestion suffix (ghost text). Returns whether
     /// a non-empty suffix was inserted.
@@ -501,6 +540,14 @@ where
 
     fn is_sequence_pending(&self) -> bool {
         self.form().is_sequence_pending()
+    }
+
+    fn sequence_hints(&self) -> Vec<(KeyStroke, CanvasKeyAction)> {
+        self.form().sequence_hints()
+    }
+
+    fn abandon_sequence(&mut self) {
+        self.form_mut().abandon_sequence();
     }
 
     fn input_key(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome {
@@ -1214,6 +1261,28 @@ fn hook_pending_outcome<V, A, O, M>(
     hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Pending, None)
 }
 
+/// Report a widget as mid-sequence, describing what it is waiting for.
+///
+/// The hints name canvas actions rather than host actions: the editor owns
+/// motions the host's action type does not model, and naming them keeps every
+/// continuation visible instead of silently dropping the ones that do not
+/// convert. An empty hint list is normal — a pending count, operator, or
+/// literal-char capture has no fixed menu — and simply shows no menu.
+fn hook_waiting_outcome<V, A, O, M>(
+    hints: Vec<(KeyStroke, CanvasKeyAction)>,
+) -> Option<KeyHookOutcome<V, A, O, M>> {
+    let hints = hints
+        .into_iter()
+        .map(|(stroke, action)| {
+            InputHint::layer(
+                KeyChord::new(stroke.code, stroke.modifiers),
+                action.as_str(),
+            )
+        })
+        .collect();
+    hook_pending_outcome(TuiPagesStatus::Waiting(hints))
+}
+
 fn hook_status_outcome_with_mutation<V, A, O, M>(
     status: TuiPagesStatus<A>,
     canvas_mutation: Option<CanvasMutation>,
@@ -1431,18 +1500,18 @@ where
             // A consumed key that left the editor mid-sequence (operator/count
             // awaiting more input) is reported as Waiting so the orchestrator
             // keeps this hook as the sticky owner of the keys that follow.
-            let pending = state.canvas_form_editor(*id)?.is_sequence_pending();
+            let editor = state.canvas_form_editor(*id)?;
+            let pending = editor.is_sequence_pending();
+            // Empty unless a key sequence is genuinely in flight, so it is safe
+            // to compute up front and hand to whichever pending arm runs.
+            let hints = editor.sequence_hints();
             match outcome {
-                CanvasKeyDispatchOutcome::Consumed(_) if pending => {
-                    hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
-                }
+                CanvasKeyDispatchOutcome::Consumed(_) if pending => hook_waiting_outcome(hints),
                 CanvasKeyDispatchOutcome::Consumed(_) => hook_status_outcome_with_mutation(
                     TuiPagesStatus::ActionHandled,
                     canvas_mutation,
                 ),
-                CanvasKeyDispatchOutcome::PendingSequence => {
-                    hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
-                }
+                CanvasKeyDispatchOutcome::PendingSequence => hook_waiting_outcome(hints),
                 CanvasKeyDispatchOutcome::NotHandled => None,
                 CanvasKeyDispatchOutcome::Focus(FocusIntent::ExitCanvasForward) => {
                     hook_focus_outcome(FocusIntent::ExitCanvasForward)
@@ -1535,11 +1604,11 @@ where
             // A key the widget engine ignores is handed back (None) so the
             // orchestrator falls through to the keymap — the widget engine is the
             // single decoder for canvas keys.
-            let pending = state.canvas_textarea(*focus_index)?.is_sequence_pending();
+            let textarea = state.canvas_textarea(*focus_index)?;
+            let pending = textarea.is_sequence_pending();
+            let hints = textarea.sequence_hints();
             match outcome {
-                TextAreaEventOutcome::Handled if pending => {
-                    hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
-                }
+                TextAreaEventOutcome::Handled if pending => hook_waiting_outcome(hints),
                 TextAreaEventOutcome::Handled => hook_status_outcome(TuiPagesStatus::TextHandled),
                 TextAreaEventOutcome::Ignored => None,
             }
@@ -1624,18 +1693,16 @@ where
             let outcome = state
                 .canvas_textinput(*focus_index)?
                 .input_key(normalize_shift(key));
-            let pending = state.canvas_textinput(*focus_index)?.is_sequence_pending();
+            let input = state.canvas_textinput(*focus_index)?;
+            let pending = input.is_sequence_pending();
+            let hints = input.sequence_hints();
             match outcome {
-                CanvasKeyDispatchOutcome::Consumed(_) if pending => {
-                    hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
-                }
+                CanvasKeyDispatchOutcome::Consumed(_) if pending => hook_waiting_outcome(hints),
                 CanvasKeyDispatchOutcome::Consumed(_) => {
                     refresh_textinput_suggestion_suffix(state, *focus_index);
                     hook_status_outcome(TuiPagesStatus::TextHandled)
                 }
-                CanvasKeyDispatchOutcome::PendingSequence => {
-                    hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
-                }
+                CanvasKeyDispatchOutcome::PendingSequence => hook_waiting_outcome(hints),
                 CanvasKeyDispatchOutcome::NotHandled => None,
                 CanvasKeyDispatchOutcome::Focus(FocusIntent::ExitCanvasBackward) => {
                     if let Some(entered) = state.canvas_textinput_entered(*focus_index) {
@@ -1661,6 +1728,35 @@ where
 /// but only when that widget currently holds focus (and, for the text widgets,
 /// has been entered for editing). Mirrors the focus gating in
 /// [`dispatch_canvas_key_hook`] so paste routes exactly like typed input.
+/// Discard the partial key sequence this hook's widget is holding.
+///
+/// The runtime calls this when a competing input layer resolved the keys the
+/// widget was also accumulating. Unlike dispatching, this needs no focus check:
+/// a widget that lost focus mid-sequence is exactly one that must not keep the
+/// prefix.
+pub(crate) fn abandon_canvas_key_hook_sequence<S>(kind: &KeyHookKind, state: &mut S)
+where
+    S: CanvasWidgetState + ?Sized,
+{
+    match kind {
+        KeyHookKind::CanvasFormEditor { id, .. } => {
+            if let Some(editor) = state.canvas_form_editor(*id) {
+                editor.abandon_sequence();
+            }
+        }
+        KeyHookKind::CanvasTextArea { focus_index, .. } => {
+            if let Some(textarea) = state.canvas_textarea(*focus_index) {
+                textarea.abandon_sequence();
+            }
+        }
+        KeyHookKind::CanvasTextInput { focus_index, .. } => {
+            if let Some(input) = state.canvas_textinput(*focus_index) {
+                input.abandon_sequence();
+            }
+        }
+    }
+}
+
 pub(crate) fn dispatch_canvas_paste_hook<V, A, S, O, M>(
     kind: &mut KeyHookKind,
     text: &str,

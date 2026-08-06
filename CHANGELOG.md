@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A multi-key prefix is no longer owned by a single input layer.** `g` can open
+  a keymap binding (`g d`) and a canvas motion (`g h`) at the same time; both
+  layers now hold the prefix and the key that follows decides which resolves.
+  Previously the first layer to claim a prefix became the sticky owner, so a
+  host binding like `go_to_definition = ["g d"]` silently killed every `g…`
+  motion in the Helix and Vim presets — the editor never saw the key.
+  Losing layers are told to abandon the prefix, so it cannot leak into the next
+  keystroke, and a sequence that resolves nowhere reports `Cancelled` — its
+  final key is neither re-arbitrated as a fresh key nor typed as text.
+  Arbitration follows the rule both engines already apply internally: an exact
+  match beats a longer binding it prefixes, now across layers as well as within
+  one.
+
+### Changed
+
+- **`InputHint::action` is now `HintTarget<A>`** rather than a bare `A`, so hints
+  can come from layers whose actions the host's action type does not model.
+  `HintTarget::Action(A)` is a host binding; `HintTarget::Layer(String)` is a
+  foreign layer's action, named by that layer. Build them with
+  `InputHint::action(..)` / `InputHint::layer(..)`. Canvas motions with no
+  `CanvasAction` equivalent (`gs` → `goto_first_nonwhitespace`) are reported
+  intact instead of being dropped.
+- **Canvas hooks report what they are waiting for.** A mid-sequence widget used
+  to return `Waiting(vec![])`, which rendered no menu; it now returns the
+  editor's continuations. A pending count, operator, or literal-char capture
+  still reports no hints — those have no fixed menu — and shows no menu.
+
+### Added
+
+- **`CanvasFormEditorHost` / `CanvasTextAreaHost` / `CanvasTextInputHost` gained
+  `sequence_hints()` and `abandon_sequence()`**, both defaulted, so existing
+  host implementations keep compiling.
+
 ## [v0.8.37] — 2026-08-03
 
 ### Added
