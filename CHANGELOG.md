@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.8.37] — 2026-08-03
+
+### Added
+
+- **New `prompt` module** — reusable state and semantic actions for command
+  prompts. Exposes `PromptData` (text, input state, completion data, history and
+  completion navigation) plus `PromptAction` / `PromptEffect`, and a
+  `bind_helix_prompt_defaults` helper.
+- **New `interaction` module** — a shared vocabulary for routing actions and
+  bubbling: `ActionExecution`, `ActionRouting`, `ActionTicket`, `RoutingOutcome`,
+  and the `route_choice` / `route_rows` helpers.
+- **Ordered action macros** — keymaps can define named macro sequences
+  (e.g. `saveandexit = ["save", "exit"]`) via `action_macros_toml`. Synchronous
+  actions run in order; pending actions pause the macro until
+  `resume_action_macro` is called; a failure cancels the remaining actions.
+- **Keybinding reports** — a `RuntimeKeybindingReport` facade exposes notices
+  (default overrides, conflicts, skipped bindings) produced by keymap loads and
+  remaps, readable through `take_keybinding_report`.
+- **Helix prompt keymap section** — the Helix preset now ships a `[prompt]`
+  section binding `move_next`/`move_previous`, `completion_next`/`completion_previous`,
+  `select`, and `exit`.
+- **Interaction bubbling** — element interactions can bubble through a registered
+  set of layers/contexts, routed by page/enum context, with runtime tests covering
+  the bubbling behavior.
+
+### Changed
+
+- **Picker, suggestions, and command bar redesigned** — the picker, suggestion
+  input, and command bar were reworked on top of the shared `prompt` /
+  `interaction` architecture, generalizing movement handling across elements.
+- **Aliases are now macros** — keybinding aliases were replaced by the ordered
+  action-macro mechanism, and the runtime API was polished to hide the internal
+  routing-target distinction behind the report facade.
+- **Jiff local display** — local display of temporal values is now separated from
+  their stored/canonical form.
+- **Canvas keybindings moved** — canvas field-editing keybindings are now provided
+  by the canvas crate (with `canvas_interaction_default_bindings`) rather than
+  defined here.
+
+### Fixed
+
+- **Static typed-slice design** — the bubbling/runtime layering was refactored to
+  a typed-slice/page-enum design, with the prior in-code test scaffolding removed
+  and moved into `tests/runtime.rs`.
+
+---
+
 ## [v0.8.31] — 2026-07-21
 
 ### Added
