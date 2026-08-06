@@ -1,3 +1,4 @@
+// src/completion_menu/mod.rs
 //! Compact, selectable completions for inputs such as a command line.
 //!
 //! Applications own filtering and what accepting an entry means. This module

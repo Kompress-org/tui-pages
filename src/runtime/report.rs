@@ -1,3 +1,4 @@
+// src/runtime/report.rs
 //! Application-facing view of the diagnostics a keymap load or rebind produces.
 //!
 //! Internally the runtime keys its keymap on a routing target that can be

@@ -1,3 +1,4 @@
+// examples/canvas/full/src/ui.rs
 // Shared chrome: the tab bar, the status bar, the command palette overlay, and
 // the button helper every page reuses. Page bodies are drawn by the per-page
 // `ui::render` functions.

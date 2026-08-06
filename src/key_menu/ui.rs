@@ -1,3 +1,4 @@
+// src/key_menu/ui.rs
 //! Ratatui renderer for [`KeyMenuData`].
 
 use crate::key_menu::{KeyMenuData, KeyMenuEntry};

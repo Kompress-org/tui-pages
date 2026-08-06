@@ -1,3 +1,4 @@
+// tests/key_menu.rs
 #![cfg(feature = "tui")]
 
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};

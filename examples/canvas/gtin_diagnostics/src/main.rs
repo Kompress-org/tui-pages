@@ -1,3 +1,4 @@
+// examples/canvas/gtin_diagnostics/src/main.rs
 use anyhow::Result;
 use ratatui::{Terminal, backend::CrosstermBackend};
 use tui_pages::{canvas, canvas::DataProvider, prelude::*};

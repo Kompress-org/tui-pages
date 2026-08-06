@@ -1,3 +1,4 @@
+// src/lib.rs
 //! Coordination runtime for keyboard-driven, page-based TUI applications.
 //!
 //! The crate is intentionally domain-agnostic: applications own their action

@@ -1,3 +1,4 @@
+// examples/default/full/src/notes/page.rs
 use tui_pages::prelude::*;
 
 use super::logic;

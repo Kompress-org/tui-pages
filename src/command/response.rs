@@ -1,3 +1,4 @@
+// src/command/response.rs
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandHint {
     pub alias: String,

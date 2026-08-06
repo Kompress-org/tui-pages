@@ -1,3 +1,4 @@
+// src/key_menu/state.rs
 //! Generic label/value content types for a key menu.
 
 /// One label and its displayed value in a [`KeyMenuData`].

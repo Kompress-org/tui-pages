@@ -1,3 +1,4 @@
+// src/input/key_sequence.rs
 use crate::input::KeyChord;
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::fmt;

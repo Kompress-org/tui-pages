@@ -1,3 +1,4 @@
+// examples/canvas/full/src/editor/logic.rs
 use tui_pages::canvas;
 
 use crate::app::AppState;

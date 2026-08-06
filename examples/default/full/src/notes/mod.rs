@@ -1,3 +1,4 @@
+// examples/default/full/src/notes/mod.rs
 // Notes page: page.rs wires it to tui-pages, logic.rs holds the note list and
 // selection, ui.rs draws it.
 mod logic;

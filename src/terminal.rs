@@ -1,3 +1,4 @@
+// src/terminal.rs
 //! Panic-safe terminal lifecycle.
 //!
 //! Every example's `main` opened the alternate screen and enabled raw mode by

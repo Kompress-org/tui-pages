@@ -1,3 +1,4 @@
+// examples/canvas/minimal_suggestions_input/src/app.rs
 //! Everything that talks to `tui-pages`.
 //!
 //! A single-line `TextInput` is registered as a canvas widget. As you type, the

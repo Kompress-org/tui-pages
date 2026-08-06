@@ -1,3 +1,4 @@
+// src/keybindings/mod.rs
 //! Editor-style default keybinding presets (Vim, Emacs, Helix, …).
 //!
 //! All preset sources live in this module directory. See [`README.md`](README.md) in this folder.

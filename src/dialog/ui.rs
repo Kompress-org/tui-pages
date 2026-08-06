@@ -1,3 +1,4 @@
+// src/dialog/ui.rs
 //! Ratatui renderer for [`DialogData`].
 
 use crate::dialog::DialogData;

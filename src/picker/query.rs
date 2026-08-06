@@ -1,3 +1,4 @@
+// src/picker/query.rs
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerCommandQuery {
     tokens: Vec<String>,

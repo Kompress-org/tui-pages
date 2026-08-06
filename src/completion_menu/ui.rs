@@ -1,3 +1,4 @@
+// src/completion_menu/ui.rs
 //! Ratatui renderer for a compact completion list.
 
 use crate::completion_menu::CompletionMenuData;

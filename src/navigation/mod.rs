@@ -1,3 +1,4 @@
+// src/navigation/mod.rs
 mod buffer;
 mod coordinator;
 mod workspace;

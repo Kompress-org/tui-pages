@@ -1,3 +1,4 @@
+// src/navigation/buffer.rs
 use crate::focus::FocusWrap;
 use crate::navigation::{PaneId, PaneSession, PaneSplit, WorkspaceState};
 

@@ -1,3 +1,4 @@
+// src/keybindings/preset.rs
 use crate::input::{InputRegistry, KeyMap, ParseKeyError, try_parse_binding};
 use crate::runtime::{TuiPages, TuiPagesBuilder};
 use std::collections::{HashMap, HashSet};

@@ -1,3 +1,4 @@
+// examples/default/buffers/src/main.rs
 mod app;
 mod ui;
 

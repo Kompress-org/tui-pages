@@ -1,3 +1,4 @@
+// examples/canvas/textarea/src/main.rs
 //! Everything that is *not* the `tui-pages` contract: the textarea state, the
 //! side-effect functions the handler calls, the ratatui rendering, and the
 //! event loop.

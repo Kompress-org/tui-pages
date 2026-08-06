@@ -1,3 +1,4 @@
+// src/picker/ui.rs
 //! Ratatui renderer for [`PickerData`].
 
 use crate::canvas::{TextInput, render_suggestions_dropdown};

@@ -1,3 +1,4 @@
+// examples/canvas/iban_diagnostics/src/main.rs
 use anyhow::Result;
 use ratatui::{Terminal, backend::CrosstermBackend};
 use tui_pages::{canvas, canvas::DataProvider, prelude::*};

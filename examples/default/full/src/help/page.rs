@@ -1,3 +1,4 @@
+// examples/default/full/src/help/page.rs
 use tui_pages::prelude::*;
 
 use crate::app::{Action, AppState, Overlay, View};

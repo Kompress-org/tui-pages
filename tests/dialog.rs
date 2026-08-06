@@ -1,3 +1,4 @@
+// tests/dialog.rs
 #![cfg(feature = "tui")]
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

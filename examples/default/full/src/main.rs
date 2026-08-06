@@ -1,3 +1,4 @@
+// examples/default/full/src/main.rs
 mod app;
 mod help;
 mod home;

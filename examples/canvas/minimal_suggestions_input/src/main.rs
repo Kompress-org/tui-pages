@@ -1,3 +1,4 @@
+// examples/canvas/minimal_suggestions_input/src/main.rs
 //! Everything that is *not* the `tui-pages` contract: the text-input state, the
 //! word list that drives the inline suggestion, the side-effect function the
 //! handler calls, the ratatui rendering, and the event loop.

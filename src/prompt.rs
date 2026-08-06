@@ -1,3 +1,4 @@
+// src/prompt.rs
 //! Reusable state and semantic actions for command prompts.
 
 use crate::completion_menu::{CompletionEntry, CompletionMenuData};

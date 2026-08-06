@@ -1,3 +1,4 @@
+// examples/default/keybindings_config/src/main.rs
 //! An interactive demo of tui-pages owning keybinding load **and** save.
 //!
 //! Run with `cargo run` from this directory. The app:

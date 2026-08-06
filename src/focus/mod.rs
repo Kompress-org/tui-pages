@@ -1,3 +1,4 @@
+// src/focus/mod.rs
 mod button_macro;
 mod builder;
 mod focusable;

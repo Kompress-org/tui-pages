@@ -1,3 +1,4 @@
+// examples/canvas/minimal/src/main.rs
 //! Everything that is *not* the `tui-pages` contract
 
 mod app;

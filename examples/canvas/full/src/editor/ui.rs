@@ -1,3 +1,4 @@
+// examples/canvas/full/src/editor/ui.rs
 use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Style},

@@ -1,3 +1,4 @@
+// examples/default/full/src/app.rs
 // The wiring layer. Shared types, the key bindings, and two routers that fan
 // out to the per-page modules. No page logic lives here — each page owns that in
 // its own folder (home/, notes/, help/).

@@ -1,3 +1,4 @@
+// examples/default/full/src/home/logic.rs
 use crate::app::View;
 
 // Home's two buttons and where each one goes. Keeping this here means the page

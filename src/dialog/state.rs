@@ -1,3 +1,4 @@
+// src/dialog/state.rs
 //! Dialog content and result types.
 
 /// The content of a modal dialog.

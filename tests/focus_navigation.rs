@@ -1,3 +1,4 @@
+// tests/focus_navigation.rs
 use tui_pages::{
     BufferState, FocusController, FocusIntent, FocusManager, FocusTarget, FocusWrap,
     NavigationCoordinator, NavigationEvent, NavigationRouter, PaneSplit,

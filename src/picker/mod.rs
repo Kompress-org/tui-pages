@@ -1,3 +1,4 @@
+// src/picker/mod.rs
 //! Built-in fuzzy picker (feature = `tui`).
 //!
 //! A turnkey fuzzy-search overlay: a list of [`PickerEntry`] rows, a canvas

@@ -1,3 +1,4 @@
+// examples/canvas/full/src/app.rs
 // The wiring layer. Shared types, the form's backing data, the key bindings, and
 // the routers that fan out to the page modules (form/, editor/, help/). No page
 // rendering or page logic lives here — each page owns that in its own folder.

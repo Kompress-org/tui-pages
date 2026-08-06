@@ -1,3 +1,4 @@
+// examples/canvas/textarea/src/app.rs
 //! Everything that talks to `tui-pages`
 //!
 //! The textarea is a single top-level focus stop. By default `j`/`k` treat it

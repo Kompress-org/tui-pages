@@ -1,3 +1,4 @@
+// examples/canvas/full/src/editor/page.rs
 use tui_pages::prelude::*;
 
 use super::logic;

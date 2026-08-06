@@ -1,3 +1,4 @@
+// src/command/mod.rs
 mod registry;
 mod resolver;
 mod response;

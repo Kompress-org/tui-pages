@@ -1,3 +1,4 @@
+// examples/default/cursor/src/ui.rs
 use crate::app::View;
 use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},

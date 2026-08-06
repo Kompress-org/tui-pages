@@ -1,3 +1,4 @@
+// src/input/registry.rs
 use crate::input::{InputHint, KeyChord};
 use std::collections::{HashMap, HashSet};
 

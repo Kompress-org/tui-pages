@@ -1,3 +1,4 @@
+// src/keybindings/action.rs
 //! Shared navigation actions for all editor presets in this module.
 
 use std::{fmt, str::FromStr};

@@ -1,3 +1,4 @@
+// examples/default/full/src/notes/ui.rs
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},

@@ -1,3 +1,4 @@
+// src/focus/intent.rs
 use crate::focus::FocusTarget;
 
 /// `O` is the application's overlay type (see [`FocusTarget`]); `M` is the

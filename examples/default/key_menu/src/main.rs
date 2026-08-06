@@ -1,3 +1,4 @@
+// examples/default/key_menu/src/main.rs
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::{

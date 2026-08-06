@@ -1,3 +1,4 @@
+// examples/default/cursor/src/app.rs
 use tui_pages::prelude::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+// examples/default/full/src/notes/logic.rs
 use crate::app::AppState;
 
 pub const SECTION: usize = 0;

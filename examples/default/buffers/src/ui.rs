@@ -1,3 +1,4 @@
+// examples/default/buffers/src/ui.rs
 // Pure ratatui rendering. Reads the `BufferState` the runtime maintains and
 // draws (a) the buffer history strip and (b) the pane layout. It never mutates
 // anything — all buffer changes happen through effects in app.rs.

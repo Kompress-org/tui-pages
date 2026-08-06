@@ -1,3 +1,4 @@
+// src/input/sequence.rs
 use crate::input::KeyChord;
 use std::time::{Duration, Instant};
 

@@ -1,3 +1,4 @@
+// src/interaction/choice.rs
 use crate::{ActionRouting, RoutingOutcome};
 use canvas::{ChoiceOutcome, ChoiceSurface, InteractionIntent, Rows, RowsOutcome};
 

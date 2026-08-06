@@ -1,3 +1,4 @@
+// tests/input_pipeline.rs
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
     InputPipeline, InputRegistry, KeyChord, KeyMap, ParseKeyError, PipelineResponse, parse_binding,

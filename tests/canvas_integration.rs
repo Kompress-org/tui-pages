@@ -1,3 +1,4 @@
+// tests/canvas_integration.rs
 #![cfg(feature = "canvas")]
 
 //! Integration tests for canvas support in `tui-pages`.

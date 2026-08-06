@@ -1,3 +1,4 @@
+// examples/canvas/jiff_diagnostics/src/main.rs
 use anyhow::Result;
 use ratatui::{
     backend::CrosstermBackend,

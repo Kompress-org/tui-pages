@@ -1,3 +1,4 @@
+// src/runtime/mod.rs
 mod report;
 
 pub use report::{RuntimeBindingNotice, RuntimeKeybindingReport};

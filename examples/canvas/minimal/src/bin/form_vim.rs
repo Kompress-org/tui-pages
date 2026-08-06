@@ -1,3 +1,4 @@
+// examples/canvas/minimal/src/bin/form_vim.rs
 use anyhow::Result;
 use ratatui::{
     backend::CrosstermBackend,

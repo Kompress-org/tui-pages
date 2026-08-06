@@ -1,3 +1,4 @@
+// examples/default/full/src/help/ui.rs
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},

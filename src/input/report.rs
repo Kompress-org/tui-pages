@@ -1,3 +1,4 @@
+// src/input/report.rs
 //! Introspection over keybindings: where a binding came from, what an action
 //! is, and where bindings collide.
 //!

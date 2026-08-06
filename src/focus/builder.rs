@@ -1,3 +1,4 @@
+// src/focus/builder.rs
 use crate::focus::FocusTarget;
 
 #[derive(Debug, Clone)]

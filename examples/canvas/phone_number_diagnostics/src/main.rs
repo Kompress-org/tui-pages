@@ -1,3 +1,4 @@
+// examples/canvas/phone_number_diagnostics/src/main.rs
 use anyhow::Result;
 use ratatui::{Terminal, backend::CrosstermBackend};
 use tui_pages::{ThemeManager, canvas, canvas::DataProvider, prelude::*};

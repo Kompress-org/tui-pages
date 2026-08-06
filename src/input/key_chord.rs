@@ -1,3 +1,4 @@
+// src/input/key_chord.rs
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

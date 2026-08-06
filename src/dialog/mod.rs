@@ -1,3 +1,4 @@
+// src/dialog/mod.rs
 //! Built-in modal dialog system (feature = `tui`).
 //!
 //! The crate's focus manager already tracks an open dialog overlay, the active

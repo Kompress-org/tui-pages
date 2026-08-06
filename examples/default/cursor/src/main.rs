@@ -1,3 +1,4 @@
+// examples/default/cursor/src/main.rs
 //! Mouse-driven focus and a visible terminal cursor with `tui-pages`.
 //!
 //! Run from this directory with `cargo run`.

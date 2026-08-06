@@ -1,3 +1,4 @@
+// examples/default/full/src/ui.rs
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},

@@ -1,3 +1,4 @@
+// examples/default/minimal/src/main.rs
 mod app;
 mod ui;
 

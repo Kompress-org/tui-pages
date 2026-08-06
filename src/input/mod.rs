@@ -1,3 +1,4 @@
+// src/input/mod.rs
 mod key_chord;
 mod key_sequence;
 mod pipeline;

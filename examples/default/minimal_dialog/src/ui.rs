@@ -1,3 +1,4 @@
+// examples/default/minimal_dialog/src/ui.rs
 // Pure ratatui rendering. Reads runtime + app state to decide what to draw.
 
 use ratatui::{

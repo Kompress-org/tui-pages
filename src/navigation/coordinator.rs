@@ -1,3 +1,4 @@
+// src/navigation/coordinator.rs
 use crate::focus::{FocusIntent, FocusTarget, FocusWrap};
 use crate::navigation::BufferState;
 

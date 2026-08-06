@@ -1,3 +1,4 @@
+// examples/canvas/full/src/form/ui.rs
 use ratatui::{
     layout::{Constraint, Layout, Rect},
     widgets::{Block, Borders},

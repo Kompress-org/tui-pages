@@ -1,3 +1,4 @@
+// examples/canvas/minimal/src/app.rs
 //! Everything that talks to `tui-pages`
 
 use crate::{clear_form, State};

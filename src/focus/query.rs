@@ -1,3 +1,4 @@
+// src/focus/query.rs
 use crate::focus::FocusTarget;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

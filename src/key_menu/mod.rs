@@ -1,3 +1,4 @@
+// src/key_menu/mod.rs
 //! A bottom-right label/value popup, inspired by Helix's prefix-key menu.
 //!
 //! Build [`KeyMenuData`] from label/value pairs, open it with

@@ -1,3 +1,4 @@
+// src/navigation/workspace.rs
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PaneId(pub usize);
 

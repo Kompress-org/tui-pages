@@ -1,3 +1,4 @@
+// src/canvas.rs
 //! Integration helpers for using the `canvas` crate with `tui-pages`.
 //!
 //! Enable the `canvas` feature and make your application action type implement

@@ -1,3 +1,4 @@
+// src/picker/state.rs
 //! Picker content, fuzzy-search engine, and the scope-aware text-input
 //! provider.
 //!

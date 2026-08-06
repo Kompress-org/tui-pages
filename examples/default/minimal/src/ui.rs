@@ -1,3 +1,4 @@
+// examples/default/minimal/src/ui.rs
 // Pure ratatui rendering. Reads `View` and `FocusTarget` only to know what to draw.
 
 use ratatui::{

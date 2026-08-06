@@ -1,3 +1,4 @@
+// examples/default/minimal_dialog/src/app.rs
 // Demonstrates the built-in dialog system (feature = "tui").
 //
 // The runtime's modal payload type `M` is `DialogData<Purpose>`, so the focus

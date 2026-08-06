@@ -1,3 +1,4 @@
+// examples/default/minimal_dialog/src/main.rs
 mod app;
 mod ui;
 

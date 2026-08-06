@@ -1,3 +1,4 @@
+// examples/default/minimal/src/app.rs
 // Everything in this file talks to `tui-pages`. The UI layer (ui.rs) does not.
 
 use tui_pages::prelude::*;

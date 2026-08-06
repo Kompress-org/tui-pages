@@ -1,3 +1,4 @@
+// examples/default/buffers/src/app.rs
 // Demonstrates the buffer / pane API of `tui-pages`.
 //
 // Everything here talks to the library; ui.rs only *reads* the resulting

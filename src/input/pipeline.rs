@@ -1,3 +1,4 @@
+// src/input/pipeline.rs
 use crate::input::{
     ChordSequenceTracker, InputRegistry, KeyChord, PipelineResponse, SequenceTimeout,
 };

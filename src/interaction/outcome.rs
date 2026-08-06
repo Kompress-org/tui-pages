@@ -1,3 +1,4 @@
+// src/interaction/outcome.rs
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ActionTicket(pub(crate) u64);
 

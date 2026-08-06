@@ -1,3 +1,4 @@
+// src/keybindings/config.rs
 use std::fmt;
 
 use toml::{Value, map::Map};

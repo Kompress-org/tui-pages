@@ -1,3 +1,4 @@
+// src/keybindings/action_registry.rs
 //! An app-supplied table mapping config action *names* to the application's own
 //! action type `A`, in both directions.
 //!

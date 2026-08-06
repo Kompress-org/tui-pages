@@ -1,3 +1,4 @@
+// src/command/registry.rs
 use crate::command::CommandHint;
 use std::collections::HashMap;
 

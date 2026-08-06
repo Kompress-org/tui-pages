@@ -1,3 +1,4 @@
+// src/focus/manager.rs
 use crate::focus::{FocusIntent, FocusQuery, FocusTarget};
 
 /// How navigation behaves at the ends of a list — the single policy shared by

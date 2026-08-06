@@ -1,3 +1,4 @@
+// examples/canvas/full/src/main.rs
 //! A canvas demo built on the same project structure as `examples/full`: a thin
 //! `main.rs` event loop, an `app.rs` wiring layer, a shared `ui.rs`, and one
 //! folder per page (`form/`, `editor/`, `help/`).

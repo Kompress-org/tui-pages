@@ -1,3 +1,4 @@
+// src/keybindings/builtin.rs
 //! Built-in editor-style presets backed by TOML data files.
 
 use std::fmt;

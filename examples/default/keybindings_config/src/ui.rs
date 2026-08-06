@@ -1,3 +1,4 @@
+// examples/default/keybindings_config/src/ui.rs
 //! Pure rendering. Knows nothing about keybindings — it just draws the current
 //! state and shows which keys are bound (passed in from `main`).
 

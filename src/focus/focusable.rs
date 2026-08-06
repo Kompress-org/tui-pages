@@ -1,3 +1,4 @@
+// src/focus/focusable.rs
 use crate::focus::FocusTarget;
 
 pub trait Focusable<O = ()> {

@@ -1,3 +1,4 @@
+// src/theme.rs
 //! Helix-compatible theme loader.
 //!
 //! Reads Helix theme TOML files and exposes parsed [`ratatui::style::Style`]

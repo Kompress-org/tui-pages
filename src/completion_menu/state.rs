@@ -1,3 +1,4 @@
+// src/completion_menu/state.rs
 //! Generic completion entries and selection state.
 
 use std::{cell::RefCell, ops::Range};
