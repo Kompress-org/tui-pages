@@ -281,7 +281,7 @@ fn is_canvas_override_action(name: &str) -> bool {
     use crate::canvas::CanvasKeyAction as C;
     !matches!(
         C::from_name(name),
-        C::Unknown(_) | C::Exit | C::EnterDecider
+        None | Some(C::Exit) | Some(C::EnterDecider)
     )
 }
 

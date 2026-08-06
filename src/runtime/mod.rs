@@ -978,12 +978,11 @@ where
     where
         A: Clone + PartialEq,
     {
-        let action = crate::canvas::CanvasKeyAction::from_name(action_name);
-        if matches!(action, crate::canvas::CanvasKeyAction::Unknown(_)) {
+        let Some(action) = crate::canvas::CanvasKeyAction::from_name(action_name) else {
             return Err(KeybindingConfigError::CanvasAction {
                 action: action_name.to_string(),
             });
-        }
+        };
         // Parse every sequence with tui-pages' parser up front, before mutating
         // anything, so a parse error can't leave the live profile half-changed.
         let parsed_sequences = sequences

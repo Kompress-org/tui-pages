@@ -142,6 +142,9 @@ impl InputRouter {
                         quit_requested,
                     });
                 }
+                // Unreachable in practice: the keymap only reports a dead
+                // sequence from a non-empty tracker, and this loop runs only
+                // layers that were not already holding a prefix.
                 LayerResult::Dropped => {}
                 LayerResult::Ignored(layer_chord, layer_quit_requested) => {
                     text_chord = layer_chord.or(text_chord);

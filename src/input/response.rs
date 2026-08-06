@@ -14,7 +14,9 @@ pub enum HintTarget<A> {
     Action(A),
     /// An action owned by an input layer whose actions `A` does not cover,
     /// carrying that layer's own action name (for example `"move_line_start"`).
-    Layer(String),
+    /// A layer's action names are compile-time constants — an unrecognised name
+    /// is a config error caught at load, never a value that reaches a hint.
+    Layer(&'static str),
 }
 
 impl<A> HintTarget<A> {
@@ -30,7 +32,7 @@ impl<A> HintTarget<A> {
     pub fn layer_action(&self) -> Option<&str> {
         match self {
             Self::Action(_) => None,
-            Self::Layer(name) => Some(name.as_str()),
+            Self::Layer(name) => Some(name),
         }
     }
 }
@@ -51,10 +53,10 @@ impl<A> InputHint<A> {
     }
 
     /// A hint for an action owned by a foreign input layer, named by that layer.
-    pub fn layer(key: KeyChord, action_name: impl Into<String>) -> Self {
+    pub fn layer(key: KeyChord, action_name: &'static str) -> Self {
         Self {
             key,
-            action: HintTarget::Layer(action_name.into()),
+            action: HintTarget::Layer(action_name),
         }
     }
 }

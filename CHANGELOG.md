@@ -41,8 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`InputHint::action` is now `HintTarget<A>`** rather than a bare `A`, so hints
   can come from layers whose actions the host's action type does not model.
-  `HintTarget::Action(A)` is a host binding; `HintTarget::Layer(String)` is a
-  foreign layer's action, named by that layer. Build them with
+  `HintTarget::Action(A)` is a host binding; `HintTarget::Layer(&'static str)` is
+  a foreign layer's action, named by that layer. The name borrows because a
+  layer's action names are compile-time constants — an unrecognised one is a
+  config error caught at load, never a value that reaches a hint. Build them with
   `InputHint::action(..)` / `InputHint::layer(..)`. Canvas motions with no
   `CanvasAction` equivalent (`gs` → `goto_first_nonwhitespace`) are reported
   intact instead of being dropped.
@@ -50,6 +52,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to return `Waiting(vec![])`, which rendered no menu; it now returns the
   editor's continuations. A pending count, operator, or literal-char capture
   still reports no hints — those have no fixed menu — and shows no menu.
+- **A bracketed paste now cancels a pending key sequence.** `handle_paste`
+  resets input routing before dispatching, so a paste arriving mid-`g` drops the
+  prefix rather than being folded into it. Previously the sequence survived the
+  paste. This is easier to reach now that a prefix no longer expires on its own.
+- **Which layer wins an identical binding depends on the input context.** When
+  the keymap and a canvas widget bind the *same* sequence, `InputLayerContext`
+  decides: `Command` resolves in the keymap, `Select` and `Text` resolve in the
+  widget. (A binding that merely *prefixes* another is unaffected — there the
+  exact match wins regardless of layer.) `analyze_canvas_overlaps` already
+  reports these overlaps with the winning side for a given context; this simply
+  documents the rule it encodes.
 
 ### Added
 

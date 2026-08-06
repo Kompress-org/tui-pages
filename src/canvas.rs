@@ -1259,10 +1259,7 @@ fn hook_waiting_outcome<V, A, O, M>(
     let hints = hints
         .into_iter()
         .map(|(stroke, action)| {
-            InputHint::layer(
-                KeyChord::new(stroke.code, stroke.modifiers),
-                action.as_str(),
-            )
+            InputHint::layer(KeyChord::new(stroke.code, stroke.modifiers), action.as_str())
         })
         .collect();
     hook_pending_outcome(TuiPagesStatus::Waiting(hints))
@@ -2207,7 +2204,10 @@ mod report_tests {
         let mut lost = Vec::new();
 
         for info in &actions {
-            let parsed = CanvasKeyAction::from_name(info.name);
+            let Some(parsed) = CanvasKeyAction::from_name(info.name) else {
+                lost.push(format!("{} → (not a canvas key action)", info.name));
+                continue;
+            };
             match parsed.to_canvas_action() {
                 Some(action) if canvas_action_name(&action) == Some(info.name) => {}
                 Some(action) => lost.push(format!(
