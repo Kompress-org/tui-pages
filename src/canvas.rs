@@ -1499,7 +1499,7 @@ where
             });
             // A consumed key that left the editor mid-sequence (operator/count
             // awaiting more input) is reported as Waiting so the orchestrator
-            // keeps this hook as the sticky owner of the keys that follow.
+            // keeps this hook in the pending routing set for the keys that follow.
             let editor = state.canvas_form_editor(*id)?;
             let pending = editor.is_sequence_pending();
             // Empty unless a key sequence is genuinely in flight, so it is safe
@@ -1600,7 +1600,7 @@ where
                 .input_key(normalize_shift(key));
             // A consumed key that left the editor mid-sequence (operator/count or
             // an `f`/`r` literal-char capture) is reported as Waiting so the
-            // orchestrator keeps this hook as the sticky owner of the next keys.
+            // orchestrator keeps this hook in the pending routing set.
             // A key the widget engine ignores is handed back (None) so the
             // orchestrator falls through to the keymap — the widget engine is the
             // single decoder for canvas keys.
@@ -1724,10 +1724,6 @@ where
     }
 }
 
-/// Forward a bracketed-paste payload to whichever canvas widget this hook owns,
-/// but only when that widget currently holds focus (and, for the text widgets,
-/// has been entered for editing). Mirrors the focus gating in
-/// [`dispatch_canvas_key_hook`] so paste routes exactly like typed input.
 /// Discard the partial key sequence this hook's widget is holding.
 ///
 /// The runtime calls this when a competing input layer resolved the keys the
@@ -1757,6 +1753,10 @@ where
     }
 }
 
+/// Forward a bracketed-paste payload to whichever canvas widget this hook owns,
+/// but only when that widget currently holds focus (and, for the text widgets,
+/// has been entered for editing). Mirrors the focus gating in
+/// [`dispatch_canvas_key_hook`] so paste routes exactly like typed input.
 pub(crate) fn dispatch_canvas_paste_hook<V, A, S, O, M>(
     kind: &mut KeyHookKind,
     text: &str,
@@ -1894,6 +1894,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
                 profile: self.canvas_keybinding_profile.clone(),
                 installed_generation: None,
             },
+            reset_sequence: false,
         });
         self.into_canvas_hooks()
     }
@@ -1917,6 +1918,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
                 profile: self.canvas_keybinding_profile.clone(),
                 installed_generation: None,
             },
+            reset_sequence: false,
         });
         self.into_canvas_hooks()
     }
@@ -1940,6 +1942,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
                 profile: self.canvas_keybinding_profile.clone(),
                 installed_generation: None,
             },
+            reset_sequence: false,
         });
         self.into_canvas_hooks()
     }

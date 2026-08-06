@@ -5,6 +5,7 @@ mod pipeline;
 mod registry;
 mod report;
 mod response;
+pub(crate) mod routing;
 mod sequence;
 
 pub use key_chord::KeyChord;

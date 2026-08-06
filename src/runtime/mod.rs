@@ -10,6 +10,9 @@ use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, Focu
 use crate::input::{
     InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, SequenceTimeout, parse_binding,
 };
+use crate::input::routing::{
+    InputRouter, LayerOwner, LayerResult, RoutingResult, layer_order,
+};
 use crate::interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
 use crate::keybindings::{
     ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingStore, BindingTarget,
@@ -429,12 +432,7 @@ pub(crate) enum KeyHookRouting {
 /// routed to the global keymap first; `Text`-context keys flow to the canvas
 /// editing layer first. Exposed so [`crate::canvas::analyze_canvas_overlaps`]
 /// can explain which layer wins for an overlapping sequence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InputLayerContext {
-    Command,
-    Select,
-    Text,
-}
+pub use crate::input::routing::InputLayerContext;
 
 #[cfg(feature = "command-line")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -489,6 +487,9 @@ pub(crate) enum KeyHookKind {
 #[cfg_attr(not(feature = "canvas"), allow(dead_code))]
 pub(crate) struct KeyHook {
     pub kind: KeyHookKind,
+    /// Set when routing is reset without widget state. The next stateful event
+    /// flushes the widget's internal sequence before dispatching anything.
+    pub reset_sequence: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -619,59 +620,6 @@ where
     }
 }
 
-/// Identifies which input layer the orchestrator is talking to. The global
-/// keymap (`self.input`) and each registered canvas [`KeyHook`] are layers; the
-/// orchestrator in [`TuiPages::handle_key`] drives them as an ordered stack and
-/// remembers which one owns an in-flight multi-key sequence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LayerOwner {
-    /// The global keymap pipeline (`self.input`).
-    Keymap,
-    /// The canvas key hook at this index in `key_hooks`.
-    Hook(usize),
-}
-
-/// The result of offering a key to a single input layer. Unifies the keymap's
-/// `PipelineResponse` and a canvas hook's `KeyHookOutcome` so the orchestrator
-/// can treat every layer the same way.
-pub(crate) enum LayerResult<A> {
-    /// The layer began (or continued) a multi-key sequence and holds the keys
-    /// that follow until it resolves. Other layers may hold the same prefix at
-    /// the same time. Carries the status to report.
-    Pending(TuiPagesStatus<A>),
-    /// The layer fully handled the key; nothing else should see it.
-    Handled(TuiPagesOutput<A>),
-    /// The layer abandoned an in-flight sequence on this key: the prefix it was
-    /// holding has no continuation here. It does not claim the key, so other
-    /// layers holding the same prefix still get their turn — but the key was a
-    /// sequence continuation, not text, so it must never reach the text
-    /// fallback if nobody resolves it.
-    Dropped,
-    /// The layer declined the key; try the next layer. Carries the typed chord
-    /// when the keymap produced one, so the final text fallback can use it, and
-    /// whether effects applied by the layer requested shutdown.
-    Ignored(Option<KeyChord>, bool),
-}
-
-/// Merge one pending layer's hints into the running union, keeping the entry
-/// already there when two layers offer the same continuation key.
-///
-/// Layers are visited in [`layer_order`](TuiPages::layer_order), which puts the
-/// global keymap ahead of the canvas in command contexts. So a continuation
-/// bound in both places is described by the host's own binding — and dispatches
-/// there too, since resolution walks the same order.
-fn collect_hints<A>(status: TuiPagesStatus<A>, hints: &mut Vec<InputHint<A>>) {
-    let TuiPagesStatus::Waiting(layer_hints) = status else {
-        return;
-    };
-    for hint in layer_hints {
-        if hints.iter().any(|existing| existing.key == hint.key) {
-            continue;
-        }
-        hints.push(hint);
-    }
-}
-
 fn binding_target_registry<A>(actions: InputRegistry<A>) -> InputRegistry<BindingTarget<A>> {
     let mut registry = InputRegistry::empty();
     for map in actions.maps.into_values() {
@@ -696,15 +644,7 @@ pub struct TuiPages<V, A, Pages = (), Handler = (), O = (), M = (), Hooks = NoCa
     reserve_command_line: bool,
     pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<A>>,
     pub(crate) key_hooks: Vec<KeyHook>,
-    /// Every layer currently holding a partial match for the in-flight
-    /// multi-key sequence, in [`layer_order`](Self::layer_order) order. Empty
-    /// means the next key is freshly arbitrated.
-    ///
-    /// A prefix is not owned exclusively. `g` can begin a keymap binding (`g d`)
-    /// *and* a canvas motion (`g h`) at the same time, so both layers hold it
-    /// and the key that follows decides which one resolves. The layers that lose
-    /// are told to abandon their prefix.
-    pub(crate) pending_owners: Vec<LayerOwner>,
+    pub(crate) input_router: InputRouter,
     keybinding_store: Option<BindingStore<BindingTarget<A>>>,
     keybinding_report: Option<KeybindingReport<BindingTarget<A>>>,
     keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<A>>>,
@@ -731,7 +671,10 @@ impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hoo
     /// too.
     pub(crate) fn clear_input_routing(&mut self) {
         self.input.reset();
-        self.pending_owners.clear();
+        self.input_router.reset();
+        for hook in &mut self.key_hooks {
+            hook.reset_sequence = true;
+        }
         self.pending_action_macros.clear();
     }
 }
@@ -782,8 +725,8 @@ where
     }
 
     /// Drop all in-flight input-routing state in one place: partial sequences,
-    /// pending action macros, and the [`pending_owners`](Self) set that canvas
-    /// hooks and the keymap may hold. Call this whenever the world shifts out
+    /// pending action macros, and every canvas sequence held by a registered
+    /// hook. Call this whenever the world shifts out
     /// from under pending input — page navigation, buffer switch, or runtime
     /// remapping — so work cannot resume against a different context.
     pub fn reset_input_routing(&mut self) {
@@ -793,13 +736,13 @@ where
     /// The multi-key sequence typed so far, empty when no sequence is pending.
     /// Feed it to a which-key style menu to show what the next key could do.
     pub fn input_prefix(&self) -> &[KeyChord] {
-        self.input.tracker.get()
+        self.input_router.prefix()
     }
 
     /// Whether a multi-key sequence is part-way typed and waiting for more
     /// keys. Equivalent to `!self.input_prefix().is_empty()`.
     pub fn input_active(&self) -> bool {
-        !self.input_prefix().is_empty()
+        self.input_router.is_active()
     }
 
     /// Take the diagnostics from the most recent keymap load or rebind, if any
@@ -1121,6 +1064,7 @@ where
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
+        self.flush_hook_sequence_resets(state);
         let spec = self.current_page_spec(state);
         let modes = spec.modes.clone();
         let page_accepts_text_input = spec.accepts_text_input;
@@ -1144,143 +1088,61 @@ where
                     .map(FocusTarget::is_canvas)
                     .unwrap_or(false));
 
-        // The orchestrator drives the input layers as an ordered stack: the
-        // global keymap (`self.input`) and each canvas hook. A key that any
-        // layer can act on now is dispatched there and the walk stops. A key
-        // that only *starts* sequences is held by every layer it could belong
-        // to — see `pending_owners` — because a prefix like `g` may open a
-        // keymap binding and a canvas motion at the same time.
-        let order = self.layer_order(focused_hook, page_accepts_text_input);
-
-        let mut quit_requested = false;
-        let mut text_chord = None;
-
-        // A sequence in flight offers its continuation to each layer still
-        // holding the prefix, in the order they claimed it. The first that can
-        // resolve wins; the rest are told to drop what they were holding.
-        let mut offered = Vec::new();
-        if !self.pending_owners.is_empty() {
-            let mut sequence_died = false;
-            let owners = std::mem::take(&mut self.pending_owners);
-            let mut still_pending = Vec::new();
-            let mut hints = Vec::new();
-
-            for (position, owner) in owners.iter().copied().enumerate() {
-                offered.push(owner);
-                match self.run_layer(
-                    owner,
-                    key,
-                    &ctx,
-                    &modes,
-                    accepts_text_input,
-                    focus_accepts_mapped_text,
-                    state,
-                )? {
-                    LayerResult::Pending(status) => {
-                        still_pending.push(owner);
-                        collect_hints(status, &mut hints);
-                    }
-                    LayerResult::Handled(mut output) => {
-                        // Everyone else — those that stayed pending above and
-                        // those further down that never saw this key — is still
-                        // holding a prefix that just lost.
-                        self.abandon_sequences(&still_pending, state);
-                        self.abandon_sequences(&owners[position + 1..], state);
-                        output.quit_requested |= quit_requested;
-                        return Ok(output);
-                    }
-                    LayerResult::Dropped => sequence_died = true,
-                    LayerResult::Ignored(chord, layer_quit_requested) => {
-                        if chord.is_some() {
-                            text_chord = chord;
-                        }
-                        quit_requested |= layer_quit_requested;
-                    }
-                }
-            }
-
-            if !still_pending.is_empty() {
-                self.pending_owners = still_pending;
-                return Ok(TuiPagesOutput::new(
-                    TuiPagesStatus::Waiting(hints),
-                    quit_requested,
-                ));
-            }
-
-            // Every layer holding the sequence has now dropped it and none
-            // resolved. The key was a continuation attempt, so it dies with the
-            // sequence: it is neither re-arbitrated as a fresh key nor typed as
-            // text. Anything else would let `q x` run the editor's `x` once the
-            // host's `q d` failed to match.
-            if sequence_died {
-                return Ok(TuiPagesOutput::new(
-                    TuiPagesStatus::Cancelled,
-                    quit_requested,
-                ));
-            }
-        }
-
-        // Fresh arbitration. Layers that only start a sequence accumulate into
-        // the pending set rather than short-circuiting, so a shared prefix is
-        // held by all of them at once.
-        let mut pending = Vec::new();
-        let mut hints = Vec::new();
-        for owner in order {
-            if offered.contains(&owner) {
-                continue;
-            }
-            match self.run_layer(
-                owner,
+        let order = layer_order(self.key_hooks.len(), focused_hook, page_accepts_text_input);
+        let mut router = std::mem::take(&mut self.input_router);
+        let routed = {
+            let mut route_context = (&mut *self, &mut *state);
+            router.route(
                 key,
-                &ctx,
-                &modes,
-                accepts_text_input,
-                focus_accepts_mapped_text,
-                state,
-            )? {
-                LayerResult::Pending(status) => {
-                    pending.push(owner);
-                    collect_hints(status, &mut hints);
-                }
-                // A layer that can act on this key now beats layers merely
-                // waiting to see what follows it. This is the same rule each
-                // engine already applies internally — both the keymap pipeline
-                // and `CanvasKeyBindings::lookup_action` test for an exact match
-                // before testing for a prefix — so a short binding shadows a
-                // longer one it prefixes, across layers exactly as within one.
-                LayerResult::Handled(mut output) => {
-                    self.abandon_sequences(&pending, state);
-                    output.quit_requested |= quit_requested;
-                    return Ok(output);
-                }
-                // Unreachable here: a layer only drops a sequence it was
-                // already holding, and every such layer was consulted in the
-                // continuation phase above.
-                LayerResult::Dropped => {}
-                LayerResult::Ignored(chord, layer_quit_requested) => {
-                    if chord.is_some() {
-                        text_chord = chord;
-                    }
-                    quit_requested |= layer_quit_requested;
-                }
-            }
-        }
+                order,
+                &mut route_context,
+                |(runtime, state), owner| {
+                    runtime.run_layer(
+                        owner,
+                        key,
+                        &ctx,
+                        &modes,
+                        accepts_text_input,
+                        focus_accepts_mapped_text,
+                        &mut **state,
+                    )
+                },
+                |(runtime, state), owners| runtime.abandon_sequences(owners, &mut **state),
+            )
+        };
+        self.input_router = router;
 
-        if !pending.is_empty() {
-            self.pending_owners = pending;
-            return Ok(TuiPagesOutput::new(
+        match routed? {
+            RoutingResult::Waiting {
+                hints,
+                quit_requested,
+            } => Ok(TuiPagesOutput::new(
                 TuiPagesStatus::Waiting(hints),
                 quit_requested,
-            ));
+            )),
+            RoutingResult::Handled {
+                mut output,
+                quit_requested,
+            } => {
+                output.quit_requested |= quit_requested;
+                Ok(output)
+            }
+            RoutingResult::Cancelled { quit_requested } => Ok(TuiPagesOutput::new(
+                TuiPagesStatus::Cancelled,
+                quit_requested,
+            )),
+            RoutingResult::Unclaimed {
+                text_chord,
+                mut quit_requested,
+            } => {
+                let chord = text_chord.unwrap_or_else(|| KeyChord::from_event(&key));
+                quit_requested |= self.dispatch_text(chord, state)?;
+                Ok(TuiPagesOutput::new(
+                    TuiPagesStatus::TextHandled,
+                    quit_requested,
+                ))
+            }
         }
-
-        // No layer claimed the key: it is plain text for the focused widget.
-        let chord = text_chord.unwrap_or_else(|| KeyChord::from_event(&key));
-        quit_requested |= self.dispatch_text(chord, state)?;
-        Ok(TuiPagesOutput::new(
-            TuiPagesStatus::TextHandled,
-            quit_requested,
-        ))
     }
 
     /// Tell each layer to discard the prefix it is holding, because a competing
@@ -1295,8 +1157,21 @@ where
                 LayerOwner::Hook(index) => {
                     if let Some(hook) = self.key_hooks.get_mut(*index) {
                         Hooks::abandon_hook_sequence(hook, state);
+                        hook.reset_sequence = false;
                     }
                 }
+            }
+        }
+    }
+
+    fn flush_hook_sequence_resets<S: ?Sized>(&mut self, state: &mut S)
+    where
+        Hooks: HookDispatch<S, V, A, O, M>,
+    {
+        for hook in &mut self.key_hooks {
+            if hook.reset_sequence {
+                Hooks::abandon_hook_sequence(hook, state);
+                hook.reset_sequence = false;
             }
         }
     }
@@ -1312,41 +1187,6 @@ where
         Hooks::focused_hook_context(&self.key_hooks, ctx, state)
     }
 
-    fn layer_order(
-        &self,
-        focused_hook: Option<(usize, InputLayerContext)>,
-        page_accepts_text_input: bool,
-    ) -> Vec<LayerOwner> {
-        let mut order = Vec::with_capacity(self.key_hooks.len() + 1);
-        let focused_index = focused_hook.map(|(index, _)| index);
-        let text_context = page_accepts_text_input
-            || matches!(
-                focused_hook,
-                Some((_, InputLayerContext::Select | InputLayerContext::Text))
-            );
-
-        if text_context {
-            if let Some(index) = focused_index {
-                order.push(LayerOwner::Hook(index));
-            } else {
-                order.extend((0..self.key_hooks.len()).map(LayerOwner::Hook));
-            }
-            order.push(LayerOwner::Keymap);
-        } else {
-            order.push(LayerOwner::Keymap);
-            if let Some(index) = focused_index {
-                order.push(LayerOwner::Hook(index));
-            }
-        }
-
-        let remaining = (0..self.key_hooks.len())
-            .map(LayerOwner::Hook)
-            .filter(|owner| !order.contains(owner))
-            .collect::<Vec<_>>();
-        order.extend(remaining);
-        order
-    }
-
     /// Offer a key to a single input layer and normalise its outcome into a
     /// [`LayerResult`] the orchestrator can act on uniformly.
     #[allow(clippy::too_many_arguments)]
@@ -1359,7 +1199,7 @@ where
         accepts_text_input: bool,
         focus_accepts_mapped_text: bool,
         state: &mut S,
-    ) -> TuiPagesResult<LayerResult<A>, Handler::Error>
+    ) -> TuiPagesResult<LayerResult<A, TuiPagesOutput<A>>, Handler::Error>
     where
         Handler: TuiActionHandler<V, A, S, O, M>,
         Pages: PageProvider<V, S, O>,
@@ -1379,7 +1219,10 @@ where
                         let canvas_mutation = response.canvas_mutation;
                         let quit_requested = self.apply_outcome(outcome, state);
                         if matches!(routing, KeyHookRouting::Pending) {
-                            Ok(LayerResult::Pending(status))
+                            let TuiPagesStatus::Waiting(hints) = status else {
+                                return Ok(LayerResult::Pending(Vec::new()));
+                            };
+                            Ok(LayerResult::Pending(hints))
                         } else {
                             #[cfg(feature = "canvas")]
                             {
@@ -1450,7 +1293,7 @@ where
                                 }
                             })
                             .collect();
-                        Ok(LayerResult::Pending(TuiPagesStatus::Waiting(hints)))
+                        Ok(LayerResult::Pending(hints))
                     }
                     // The keymap's sequence died on this key. It is not handled
                     // here: another layer may still be holding the same prefix
@@ -1482,6 +1325,8 @@ where
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
+        self.clear_input_routing();
+        self.flush_hook_sequence_resets(state);
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
 
@@ -2248,7 +2093,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             reserve_command_line: self.reserve_command_line,
             text_input_mapper: self.text_input_mapper,
             key_hooks: self.key_hooks,
-            pending_owners: Vec::new(),
+            input_router: InputRouter::default(),
             keybinding_store: self.keybinding_store,
             keybinding_report: self.keybinding_report,
             keybinding_inheritances: self.keybinding_inheritances,

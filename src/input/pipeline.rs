@@ -24,8 +24,8 @@ impl<A> InputPipeline<A> {
     }
 
     /// Abandon any in-flight multi-key sequence, discarding partial input.
-    /// Pair with clearing the runtime's sticky owner when input ownership must
-    /// be dropped wholesale (remap, page navigation, buffer switch).
+    /// The routing coordinator calls this when input ownership must be dropped
+    /// wholesale (remap, page navigation, buffer switch).
     pub fn reset(&mut self) {
         self.tracker.reset();
     }

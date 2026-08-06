@@ -1615,6 +1615,32 @@ fn shared_prefix_reports_hints_from_every_layer_holding_it() {
 }
 
 #[test]
+fn canvas_only_prefix_is_reported_by_the_runtime() {
+    let page: fn(&View, &WidgetState, Option<&FocusTarget>) -> PageSpec = widget_page;
+    let mut app = TuiPages::<View, WidgetAction>::builder(View::Form)
+        .page_fn(page)
+        .handler(WidgetHandler)
+        .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
+        .build();
+    let mut state = WidgetState::default();
+    state.textarea = canvas::TextAreaState::from_text("hello world");
+    app.refresh_page(&state);
+    app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+
+    let output = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+
+    assert!(matches!(output.status, TuiPagesStatus::Waiting(_)));
+    assert_eq!(
+        app.input_prefix(),
+        &[tui_pages::KeyChord::new(
+            KeyCode::Char('g'),
+            KeyModifiers::empty()
+        )]
+    );
+    assert!(app.input_active());
+}
+
+#[test]
 fn shared_prefix_dispatches_to_whichever_layer_binds_the_next_key() {
     // The editor's continuation resolves in the editor.
     let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
@@ -1671,6 +1697,24 @@ fn the_losing_layer_does_not_keep_holding_the_abandoned_prefix() {
         state.textarea.cursor_position(),
         before - 1,
         "h must move one left, not jump to the line start"
+    );
+}
+
+#[test]
+fn resetting_routing_abandons_the_canvas_prefix_before_the_next_key() {
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    app.reset_input_routing();
+
+    assert!(app.input_prefix().is_empty());
+    assert!(!app.input_active());
+    let before = state.textarea.cursor_position();
+    app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+
+    assert_eq!(
+        state.textarea.cursor_position(),
+        before - 1,
+        "h must be fresh input after routing is reset"
     );
 }
 
