@@ -25,10 +25,7 @@ pub struct KeyMenuData {
 }
 
 impl KeyMenuData {
-    pub fn new<L, V>(
-        title: impl Into<String>,
-        entries: impl IntoIterator<Item = (L, V)>,
-    ) -> Self
+    pub fn new<L, V>(title: impl Into<String>, entries: impl IntoIterator<Item = (L, V)>) -> Self
     where
         L: Into<String>,
         V: Into<String>,

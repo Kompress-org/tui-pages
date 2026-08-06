@@ -17,7 +17,10 @@ fn key_menu_opens_as_a_non_selectable_modal() {
 
     assert_eq!(focus.current(), Some(FocusTarget::ModalItem(0)));
     let menu = key_menu::current_key_menu(&focus).unwrap();
-    assert_eq!(menu.find_label("e").map(|entry| entry.value.as_str()), Some("last line"));
+    assert_eq!(
+        menu.find_label("e").map(|entry| entry.value.as_str()),
+        Some("last line")
+    );
 }
 
 #[test]
@@ -65,7 +68,11 @@ fn key_menu_is_anchored_to_the_bottom_right() {
 fn key_menu_entries_are_generic_label_value_pairs() {
     let data = KeyMenuData::new(
         "details",
-        [("Name", "Alice"), ("Status", "Active"), ("Role", "Administrator")],
+        [
+            ("Name", "Alice"),
+            ("Status", "Active"),
+            ("Role", "Administrator"),
+        ],
     );
 
     let status = data.find_label("Status").unwrap();

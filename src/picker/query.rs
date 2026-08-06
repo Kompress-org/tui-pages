@@ -41,7 +41,10 @@ impl PickerCommandQuery {
 
         while index < tokens.len() {
             let token = &tokens[index];
-            if let Some(command) = token.strip_prefix('%').filter(|command| !command.is_empty()) {
+            if let Some(command) = token
+                .strip_prefix('%')
+                .filter(|command| !command.is_empty())
+            {
                 index += 1;
                 let argument_kind = specs
                     .iter()
@@ -211,7 +214,10 @@ mod tests {
             .map(String::as_str)
             .collect::<Vec<_>>();
 
-        assert_eq!(tokens, vec!["acme", "%column", "name", "%data", "bratislava"]);
+        assert_eq!(
+            tokens,
+            vec!["acme", "%column", "name", "%data", "bratislava"]
+        );
         assert_eq!(parsed.clauses().len(), 3);
         assert_eq!(parsed.clauses()[0].command(), None);
         assert_eq!(clause_terms(&parsed, 0), vec!["acme"]);
@@ -227,7 +233,10 @@ mod tests {
     fn extra_terms_after_command_argument_are_selection_query() {
         let parsed = parse_picker_command_query_with_specs(
             "%column city bratislava",
-            &[PickerCommandSpec::new("column", PickerCommandArgument::Required)],
+            &[PickerCommandSpec::new(
+                "column",
+                PickerCommandArgument::Required,
+            )],
         );
 
         assert_eq!(parsed.clauses()[0].argument(), Some("city"));
@@ -261,17 +270,11 @@ mod tests {
         assert!(parsed.clauses()[1].is_command(&["data"]));
     }
 
-    fn clause_terms(
-        parsed: &super::PickerCommandQuery,
-        index: usize,
-    ) -> Vec<&str> {
+    fn clause_terms(parsed: &super::PickerCommandQuery, index: usize) -> Vec<&str> {
         parsed.clauses()[index].terms()
     }
 
-    fn clause_selection_query(
-        parsed: &super::PickerCommandQuery,
-        index: usize,
-    ) -> Vec<&str> {
+    fn clause_selection_query(parsed: &super::PickerCommandQuery, index: usize) -> Vec<&str> {
         parsed.clauses()[index]
             .selection_query()
             .iter()

@@ -17,16 +17,16 @@ use crate::runtime::{
     KeyHookOutcome, KeyHookRouting, ModeId, PageSpec, TuiEffect, TuiPagesBuilder, TuiPagesStatus,
     modes,
 };
+use ::canvas::{InteractionIntent, InteractionMovement};
 use crossterm::{
     event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     execute,
 };
-use ratatui::{Frame, layout::Rect};
 #[cfg(feature = "tui")]
 use ratatui::style::Style;
+use ratatui::{Frame, layout::Rect};
 use std::io;
 use std::marker::PhantomData;
-use ::canvas::{InteractionIntent, InteractionMovement};
 
 // The `canvas` feature enables the standard canvas surfaces below. Additional
 // validation diagnostics are exposed through their own feature.
@@ -40,6 +40,30 @@ pub use ::canvas::{
     FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, FieldSemanticInputCapacity,
     FieldVisibility, FieldVisibilityContext, TextFormEventOutcome, TextFormState,
 };
+/// Credit-card field semantics forwarded from Canvas.
+///
+/// Values are stored as digits exactly as entered. Valid values can be
+/// presented in grouped form, and blank values are accepted.
+#[cfg(feature = "credit-card")]
+pub use ::canvas::{CreditCardDisplayMode, CreditCardField, CreditCardInputError};
+/// Email-address field semantics forwarded from Canvas.
+///
+/// Values are preserved exactly and validated using the server-compatible
+/// `email_address` rules. Blank values are accepted.
+#[cfg(feature = "email-address")]
+pub use ::canvas::{EmailAddressField, EmailAddressInputError};
+/// GTIN field semantics forwarded from Canvas.
+///
+/// GTIN-8, GTIN-12, GTIN-13, and GTIN-14 values are preserved exactly and
+/// validated against their declared length and check digit. Blanks are accepted.
+#[cfg(feature = "gtin")]
+pub use ::canvas::{GtinField, GtinFormat, GtinInputError};
+/// IBAN field semantics forwarded from Canvas.
+///
+/// Valid input is stored in uppercase electronic form and can be presented in
+/// electronic or grouped paper form.
+#[cfg(feature = "iban")]
+pub use ::canvas::{IbanDisplayMode, IbanField, IbanInputError};
 /// Temporal field semantics forwarded from Canvas.
 ///
 /// UserDateTime and Instant share the same local date-time presentation.
@@ -57,30 +81,6 @@ pub use ::canvas::{
     PhoneNumberCountry, PhoneNumberDisplayMode, PhoneNumberExtensionError,
     PhoneNumberExtensionField, PhoneNumberField, PhoneNumberFieldGroup, PhoneNumberInputError,
 };
-/// IBAN field semantics forwarded from Canvas.
-///
-/// Valid input is stored in uppercase electronic form and can be presented in
-/// electronic or grouped paper form.
-#[cfg(feature = "iban")]
-pub use ::canvas::{IbanDisplayMode, IbanField, IbanInputError};
-/// Email-address field semantics forwarded from Canvas.
-///
-/// Values are preserved exactly and validated using the server-compatible
-/// `email_address` rules. Blank values are accepted.
-#[cfg(feature = "email-address")]
-pub use ::canvas::{EmailAddressField, EmailAddressInputError};
-/// Credit-card field semantics forwarded from Canvas.
-///
-/// Values are stored as digits exactly as entered. Valid values can be
-/// presented in grouped form, and blank values are accepted.
-#[cfg(feature = "credit-card")]
-pub use ::canvas::{CreditCardDisplayMode, CreditCardField, CreditCardInputError};
-/// GTIN field semantics forwarded from Canvas.
-///
-/// GTIN-8, GTIN-12, GTIN-13, and GTIN-14 values are preserved exactly and
-/// validated against their declared length and check digit. Blanks are accepted.
-#[cfg(feature = "gtin")]
-pub use ::canvas::{GtinField, GtinFormat, GtinInputError};
 
 // --- Keymap-driven host handoff ---
 pub use ::canvas::integration::focus_handoff::{
@@ -95,9 +95,8 @@ pub use ::canvas::{
     BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
     CanvasKeyBindingEntry, CanvasKeyBindings, CanvasKeybindingConflictKind,
     CanvasKeybindingProfile, KeyEventOutcome, SequenceTimeout as CanvasSequenceTimeout,
-    default_builtin_action_bindings,
-    default_emacs_action_bindings, default_helix_action_bindings, default_vim_action_bindings,
-    display_binding, preset,
+    default_builtin_action_bindings, default_emacs_action_bindings, default_helix_action_bindings,
+    default_vim_action_bindings, display_binding, preset,
 };
 
 // --- Cursor style ---
@@ -124,9 +123,7 @@ pub use ::canvas::{ValidationDiagnostic, ValidationSeverity};
 pub use ::canvas::{ComputedContext, ComputedProvider, ComputedState};
 
 // --- GUI: renderers, themes, display options ---
-pub use ::canvas::{
-    CanvasDisplayOptions, CanvasTheme, DefaultCanvasTheme, OverflowMode,
-};
+pub use ::canvas::{CanvasDisplayOptions, CanvasTheme, DefaultCanvasTheme, OverflowMode};
 
 #[cfg(feature = "tui")]
 impl CanvasTheme for crate::ThemeStyles {
@@ -1439,12 +1436,10 @@ where
                 CanvasKeyDispatchOutcome::Consumed(_) if pending => {
                     hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
                 }
-                CanvasKeyDispatchOutcome::Consumed(_) => {
-                    hook_status_outcome_with_mutation(
-                        TuiPagesStatus::ActionHandled,
-                        canvas_mutation,
-                    )
-                }
+                CanvasKeyDispatchOutcome::Consumed(_) => hook_status_outcome_with_mutation(
+                    TuiPagesStatus::ActionHandled,
+                    canvas_mutation,
+                ),
                 CanvasKeyDispatchOutcome::PendingSequence => {
                     hook_pending_outcome(TuiPagesStatus::Waiting(Vec::new()))
                 }
@@ -1929,9 +1924,7 @@ pub fn canvas_action_name(action: &CanvasAction) -> Option<&'static str> {
         CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::PageNext(_))) => {
             "move_page_next"
         }
-        CanvasAction::Intent(InteractionIntent::Move(
-            InteractionMovement::PagePrevious(_),
-        )) => {
+        CanvasAction::Intent(InteractionIntent::Move(InteractionMovement::PagePrevious(_))) => {
             "move_page_previous"
         }
         CanvasAction::Intent(InteractionIntent::Select) => "select",
@@ -2072,9 +2065,7 @@ where
 {
     let routing = match context {
         InputLayerContext::Command => CanvasRoutingPrecedence::KeymapFirst,
-        InputLayerContext::Select | InputLayerContext::Text => {
-            CanvasRoutingPrecedence::CanvasFirst
-        }
+        InputLayerContext::Select | InputLayerContext::Text => CanvasRoutingPrecedence::CanvasFirst,
     };
 
     let mut conflicts = Vec::new();
@@ -2169,7 +2160,10 @@ mod report_tests {
             }
         }
 
-        assert!(lost.is_empty(), "bindable names that do not round trip: {lost:#?}");
+        assert!(
+            lost.is_empty(),
+            "bindable names that do not round trip: {lost:#?}"
+        );
     }
 
     #[test]

@@ -108,9 +108,9 @@ impl fmt::Display for ActionMacroError {
             Self::Toml(error) => write!(formatter, "invalid action macro TOML: {error}"),
             Self::RootNotTable => formatter.write_str("action macro TOML root must be a table"),
             Self::MacrosNotTable => formatter.write_str("[macros] must be a table"),
-            Self::MissingActionRegistry => formatter.write_str(
-                "action_registry must be configured before action_macros_toml",
-            ),
+            Self::MissingActionRegistry => {
+                formatter.write_str("action_registry must be configured before action_macros_toml")
+            }
             Self::InvalidActions { name } => write!(
                 formatter,
                 "action macro {name:?} must be a string or a non-empty string list"
@@ -168,19 +168,13 @@ impl<A> ActionMacroRegistry<A> {
 }
 
 impl<A: Clone> ActionMacroRegistry<A> {
-    pub(crate) fn extend_action_registry(
-        &self,
-        registry: &mut ActionRegistry<BindingTarget<A>>,
-    ) {
+    pub(crate) fn extend_action_registry(&self, registry: &mut ActionRegistry<BindingTarget<A>>) {
         for (name, action_macro) in &self.macros {
             registry.insert_named(name.clone(), BindingTarget::Macro(action_macro.clone()));
         }
     }
 
-    pub fn from_toml(
-        source: &str,
-        actions: &ActionRegistry<A>,
-    ) -> Result<Self, ActionMacroError> {
+    pub fn from_toml(source: &str, actions: &ActionRegistry<A>) -> Result<Self, ActionMacroError> {
         let value = if source.trim().is_empty() {
             Value::Table(Default::default())
         } else {
@@ -197,9 +191,7 @@ impl<A: Clone> ActionMacroRegistry<A> {
         let mut raw = HashMap::<String, Vec<String>>::new();
         for (name, value) in macros_table {
             if actions.resolve(name).is_some() {
-                return Err(ActionMacroError::NameConflictsWithAction {
-                    name: name.clone(),
-                });
+                return Err(ActionMacroError::NameConflictsWithAction { name: name.clone() });
             }
             let names = match value {
                 Value::String(action) => vec![action.clone()],
@@ -317,7 +309,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            macros.actions("twice").unwrap().copied().collect::<Vec<_>>(),
+            macros
+                .actions("twice")
+                .unwrap()
+                .copied()
+                .collect::<Vec<_>>(),
             vec![Action::Save, Action::Exit, Action::Save]
         );
     }
@@ -335,20 +331,17 @@ mod tests {
 
     #[test]
     fn rejects_unknown_actions() {
-        let error = ActionMacroRegistry::from_toml(
-            "[macros]\nbroken = [\"missing\"]\n",
-            &actions(),
-        )
-        .unwrap_err();
+        let error =
+            ActionMacroRegistry::from_toml("[macros]\nbroken = [\"missing\"]\n", &actions())
+                .unwrap_err();
 
         assert!(matches!(error, ActionMacroError::UnknownAction { .. }));
     }
 
     #[test]
     fn rejects_names_that_shadow_actions() {
-        let error =
-            ActionMacroRegistry::from_toml("[macros]\nsave = [\"exit\"]\n", &actions())
-                .unwrap_err();
+        let error = ActionMacroRegistry::from_toml("[macros]\nsave = [\"exit\"]\n", &actions())
+            .unwrap_err();
 
         assert!(matches!(
             error,

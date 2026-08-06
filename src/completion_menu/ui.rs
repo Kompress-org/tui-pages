@@ -80,11 +80,7 @@ impl CompletionDescriptionTheme {
                 .bg
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
-            border: styles
-                .help
-                .fg
-                .or(styles.text.fg)
-                .unwrap_or(default.border),
+            border: styles.help.fg.or(styles.text.fg).unwrap_or(default.border),
             text: styles.help.fg.or(styles.text.fg).unwrap_or(default.text),
         }
     }
@@ -199,7 +195,12 @@ pub fn render_completion_description(
         return;
     }
 
-    let area = Rect::new(area.x, area.y, area.width.min(DESCRIPTION_MAX_WIDTH), area.height);
+    let area = Rect::new(
+        area.x,
+        area.y,
+        area.width.min(DESCRIPTION_MAX_WIDTH),
+        area.height,
+    );
     frame.render_widget(Clear, area);
     let block = Block::default()
         .borders(Borders::ALL)
@@ -231,7 +232,10 @@ mod tests {
 
         assert_eq!(completion_menu_height(&menu, 2), 2);
         assert_eq!(completion_menu_height(&menu, 10), 3);
-        assert_eq!(completion_menu_height(&CompletionMenuData::default(), 10), 0);
+        assert_eq!(
+            completion_menu_height(&CompletionMenuData::default(), 10),
+            0
+        );
     }
 
     #[test]

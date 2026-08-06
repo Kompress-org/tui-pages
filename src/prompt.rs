@@ -1,15 +1,13 @@
 // src/prompt.rs
 //! Reusable state and semantic actions for command prompts.
 
-use crate::completion_menu::{CompletionEntry, CompletionMenuData};
+use crate::RoutingOutcome;
 use crate::canvas::TextInputState;
+use crate::completion_menu::{CompletionEntry, CompletionMenuData};
 use crate::input::{KeyMap, try_parse_binding};
+use canvas::{History, HistoryOutcome, InteractionIntent, InteractionMovement};
 use std::fmt;
 use std::str::FromStr;
-use canvas::{
-    History, HistoryOutcome, InteractionIntent, InteractionMovement,
-};
-use crate::RoutingOutcome;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PromptAction {
@@ -88,12 +86,8 @@ where
             let sequence = try_parse_binding(key)
                 .expect("built-in Helix prompt bindings must be valid key sequences");
             let action = match action_name.as_str() {
-                "move_next" => {
-                    A::from(InteractionIntent::Move(InteractionMovement::Next))
-                }
-                "move_previous" => {
-                    A::from(InteractionIntent::Move(InteractionMovement::Previous))
-                }
+                "move_next" => A::from(InteractionIntent::Move(InteractionMovement::Next)),
+                "move_previous" => A::from(InteractionIntent::Move(InteractionMovement::Previous)),
                 "select" => A::from(InteractionIntent::Select),
                 "exit" => A::from(InteractionIntent::Exit),
                 _ => A::from(
@@ -158,8 +152,7 @@ impl PromptData {
     }
 
     pub fn history_previous(&mut self) -> bool {
-        let HistoryOutcome::Recalled(command) =
-            self.history.previous(self.text().to_string())
+        let HistoryOutcome::Recalled(command) = self.history.previous(self.text().to_string())
         else {
             return false;
         };
@@ -274,8 +267,8 @@ impl Default for PromptData {
 mod tests {
     use super::{PromptAction, PromptData, bind_helix_prompt_defaults};
     use crate::{
-        CompletionEntry, InputPipeline, InteractionIntent, KeyMap, PipelineResponse,
-        InteractionMovement,
+        CompletionEntry, InputPipeline, InteractionIntent, InteractionMovement, KeyMap,
+        PipelineResponse,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -337,9 +330,9 @@ mod tests {
         let mut prompt = PromptData::default();
 
         assert_eq!(
-            prompt.handle_interaction_intent(InteractionIntent::Move(
-                InteractionMovement::Next,
-            )).routing,
+            prompt
+                .handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next,))
+                .routing,
             crate::ActionRouting::Continue
         );
         let select = prompt.handle_interaction_intent(InteractionIntent::Select);
@@ -367,13 +360,9 @@ mod tests {
         assert_eq!(prompt.submit(), "theme gruvbox");
         prompt.input_mut().set_text("draft");
 
-        prompt.handle_interaction_intent(InteractionIntent::Move(
-            InteractionMovement::Previous,
-        ));
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
         assert_eq!(prompt.text(), "theme gruvbox");
-        prompt.handle_interaction_intent(InteractionIntent::Move(
-            InteractionMovement::Previous,
-        ));
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
         assert_eq!(prompt.text(), "write");
         prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
         assert_eq!(prompt.text(), "theme gruvbox");
@@ -396,9 +385,7 @@ mod tests {
 
         prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
         assert_eq!(prompt.text(), "two");
-        prompt.handle_interaction_intent(InteractionIntent::Move(
-            InteractionMovement::Previous,
-        ));
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
         assert_eq!(prompt.text(), "one");
         assert!(prompt.is_completion_cycle_active());
     }
@@ -414,9 +401,7 @@ mod tests {
 
         prompt.input_changed();
         assert!(!prompt.is_completion_cycle_active());
-        prompt.handle_interaction_intent(InteractionIntent::Move(
-            InteractionMovement::Previous,
-        ));
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
         assert_eq!(prompt.text(), "write");
     }
 
@@ -429,9 +414,9 @@ mod tests {
 
         assert!(!prompt.history_previous());
         assert!(matches!(
-            prompt.handle_interaction_intent(InteractionIntent::Move(
-                InteractionMovement::Previous,
-            )).routing,
+            prompt
+                .handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous,))
+                .routing,
             crate::ActionRouting::Continue
         ));
     }

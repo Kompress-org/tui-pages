@@ -430,10 +430,7 @@ fn canvas_focus_coexists_with_buttons_sections_modal_and_internal_targets() {
         })
     );
     // Leave the section explicitly, then Tab advances to the next target.
-    app.apply_effect(
-        TuiEffect::Focus(FocusIntent::LeaveSection),
-        &state,
-    );
+    app.apply_effect(TuiEffect::Focus(FocusIntent::LeaveSection), &state);
     assert_eq!(app.focus.current(), Some(FocusTarget::Section(7)));
     app.handle_key(key(KeyCode::Tab), &mut state).unwrap();
     assert_eq!(app.focus.current(), Some(FocusTarget::CanvasField(1)));

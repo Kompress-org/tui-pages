@@ -9,20 +9,20 @@
 //! library stores but never inspects — mirroring how
 //! [`DialogData`](crate::dialog::DialogData) carries an opaque purpose.
 
+use super::query::{PickerCommandArgument, PickerCommandQuery, PickerCommandSpec};
 use crate::canvas::{
     DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger, TextInputDataProvider,
     TextInputEventOutcome, TextInputState,
 };
-use super::query::{PickerCommandArgument, PickerCommandQuery, PickerCommandSpec};
-use nucleo::{
-    Config as NucleoConfig, Matcher, Utf32String,
-    pattern::{CaseMatching, Normalization, Pattern},
-};
+use crate::{ActionRouting, RoutingOutcome, interaction::route_rows};
 use canvas::{
     InteractionIntent, InteractionMovement, RowSelection, Rows, RowsOutcome,
     RowsSelectionAfterChange,
 };
-use crate::{ActionRouting, RoutingOutcome, interaction::route_rows};
+use nucleo::{
+    Config as NucleoConfig, Matcher, Utf32String,
+    pattern::{CaseMatching, Normalization, Pattern},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
@@ -687,9 +687,7 @@ impl<M> PickerData<M> {
     }
 
     pub fn move_up(&mut self) {
-        self.handle_interaction_intent(InteractionIntent::Move(
-            InteractionMovement::Previous,
-        ));
+        self.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
     }
 
     pub fn move_down(&mut self) {
@@ -712,7 +710,10 @@ impl<M> PickerData<M> {
         }
 
         let mut routed = route_rows(&mut self.rows, intent);
-        let outcome = routed.effects.pop().expect("row routing always reports its outcome");
+        let outcome = routed
+            .effects
+            .pop()
+            .expect("row routing always reports its outcome");
         match outcome {
             RowsOutcome::Moved { .. } => {
                 self.apply_selection_change();
@@ -849,10 +850,7 @@ impl<M> PickerData<M> {
             .map(|entry| entry.source_index)
             .collect::<Vec<_>>();
         self.rows
-            .set_visible_indices(
-                filtered_indices,
-                RowsSelectionAfterChange::KeepVisibleIndex,
-            )
+            .set_visible_indices(filtered_indices, RowsSelectionAfterChange::KeepVisibleIndex)
             .expect("picker filtering produces unique in-bounds source indices");
     }
 
@@ -1680,11 +1678,17 @@ mod tests {
 
     #[test]
     fn default_inline_suffix_prefers_completion_field() {
-        let entries = vec![PickerEntry::new("very long database row label", vec![])
-            .with_fields(vec![PickerField::new("completion", "very long database...")])];
+        let entries = vec![
+            PickerEntry::new("very long database row label", vec![]).with_fields(vec![
+                PickerField::new("completion", "very long database..."),
+            ]),
+        ];
         let picker = PickerData::<()>::with_entries(entries);
 
-        assert_eq!(picker.input.suggestion_suffix(), Some("very long database..."));
+        assert_eq!(
+            picker.input.suggestion_suffix(),
+            Some("very long database...")
+        );
     }
 
     #[test]
@@ -1723,7 +1727,10 @@ mod tests {
 
     #[test]
     fn moving_selection_updates_inline_suffix() {
-        let entries = vec![PickerEntry::new("apple", vec![]), PickerEntry::new("ananas", vec![])];
+        let entries = vec![
+            PickerEntry::new("apple", vec![]),
+            PickerEntry::new("ananas", vec![]),
+        ];
         let mut picker = PickerData::<()>::with_entries(entries);
         picker.input.set_text("a");
         picker.refresh_filter();
@@ -1741,7 +1748,10 @@ mod tests {
 
     #[test]
     fn moving_selection_updates_initial_inline_suffix() {
-        let entries = vec![PickerEntry::new("apple", vec![]), PickerEntry::new("ananas", vec![])];
+        let entries = vec![
+            PickerEntry::new("apple", vec![]),
+            PickerEntry::new("ananas", vec![]),
+        ];
         let mut picker = PickerData::<()>::with_entries(entries);
 
         assert_eq!(picker.input.suggestion_suffix(), Some("apple"));
@@ -1757,7 +1767,10 @@ mod tests {
 
     #[test]
     fn setting_filtered_selection_updates_inline_suffix() {
-        let entries = vec![PickerEntry::new("apple", vec![]), PickerEntry::new("ananas", vec![])];
+        let entries = vec![
+            PickerEntry::new("apple", vec![]),
+            PickerEntry::new("ananas", vec![]),
+        ];
         let mut picker = PickerData::<()>::with_entries(entries);
         picker.input.set_text("a");
         picker.refresh_filter();
@@ -1773,12 +1786,18 @@ mod tests {
 
     #[test]
     fn deleting_accepted_completion_recomputes_inline_suffix() {
-        let entries = vec![PickerEntry::new("apple", vec![]), PickerEntry::new("ananas", vec![])];
+        let entries = vec![
+            PickerEntry::new("apple", vec![]),
+            PickerEntry::new("ananas", vec![]),
+        ];
         let mut picker = PickerData::<()>::with_entries(entries);
         picker.input.set_text("app");
         picker.refresh_filter();
 
-        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Handled);
+        assert_eq!(
+            picker.autocomplete_selected(),
+            TextInputEventOutcome::Handled
+        );
         assert_eq!(picker.input.text(), "apple");
 
         for _ in 0..4 {
@@ -1818,12 +1837,16 @@ mod tests {
         picker.refresh_filter();
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Exit).routing,
+            picker
+                .handle_interaction_intent(InteractionIntent::Exit)
+                .routing,
             ActionRouting::Handled
         );
         assert!(!picker.input.is_suggestions_open());
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Exit).routing,
+            picker
+                .handle_interaction_intent(InteractionIntent::Exit)
+                .routing,
             ActionRouting::Continue
         );
     }
@@ -1842,7 +1865,9 @@ mod tests {
         assert!(picker.input.is_suggestions_open());
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Select).routing,
+            picker
+                .handle_interaction_intent(InteractionIntent::Select)
+                .routing,
             ActionRouting::Handled
         );
         assert!(picker.input.current_text().starts_with("%profile"));
@@ -1876,9 +1901,7 @@ mod tests {
 
         picker.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
         assert_eq!(picker.rows.selected_visible_index(), Some(1));
-        picker.handle_interaction_intent(InteractionIntent::Move(
-            InteractionMovement::Previous,
-        ));
+        picker.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
         assert_eq!(picker.rows.selected_visible_index(), Some(0));
     }
 
@@ -1894,9 +1917,9 @@ mod tests {
         assert_eq!(picker.filtered_len(), 0);
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Move(
-                InteractionMovement::Next,
-            )).routing,
+            picker
+                .handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next,))
+                .routing,
             ActionRouting::Continue
         );
     }
@@ -1909,7 +1932,9 @@ mod tests {
         assert!(picker.selected_entry().is_none());
 
         assert_eq!(
-            picker.handle_interaction_intent(InteractionIntent::Select).routing,
+            picker
+                .handle_interaction_intent(InteractionIntent::Select)
+                .routing,
             ActionRouting::Continue
         );
     }
@@ -2087,7 +2112,10 @@ mod tests {
         picker.refresh_filter();
 
         assert_eq!(picker.input.suggestion_suffix(), None);
-        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Handled);
+        assert_eq!(
+            picker.autocomplete_selected(),
+            TextInputEventOutcome::Handled
+        );
         assert_eq!(picker.input.text(), "%data 3");
     }
 
@@ -2115,7 +2143,10 @@ mod tests {
             .set_text("%target customer_id %data Acme".to_string());
         picker.refresh_filter();
 
-        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Handled);
+        assert_eq!(
+            picker.autocomplete_selected(),
+            TextInputEventOutcome::Handled
+        );
         assert_eq!(picker.input.text(), "%target customer_id %data 3");
     }
 

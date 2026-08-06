@@ -11,8 +11,7 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
 };
 
-pub type DialogButtonRenderer<'a> =
-    dyn FnMut(&mut Frame, Rect, &str, bool, &DialogTheme) + 'a;
+pub type DialogButtonRenderer<'a> = dyn FnMut(&mut Frame, Rect, &str, bool, &DialogTheme) + 'a;
 
 /// Colors used by [`render_dialog`]. `Default` uses terminal-neutral colors so
 /// the dialog looks reasonable on any theme; override fields to match your app.
@@ -113,7 +112,10 @@ impl DialogTheme {
     /// defaults as [`from_theme_styles`](Self::from_theme_styles).
     pub fn error_styled(styles: &ThemeStyles) -> Self {
         let default = Self::default();
-        let fg = styles.error.fg.unwrap_or(styles.text.fg.unwrap_or(default.text));
+        let fg = styles
+            .error
+            .fg
+            .unwrap_or(styles.text.fg.unwrap_or(default.text));
         Self {
             background: styles.background.bg.unwrap_or(default.background),
             border: fg,
@@ -146,7 +148,6 @@ impl DialogTheme {
             button_active: Self::highlighted_text(styles, default.button_active),
         }
     }
-
 }
 
 impl Default for DialogTheme {

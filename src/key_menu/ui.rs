@@ -47,11 +47,7 @@ impl KeyMenuTheme {
                 .bg
                 .or(styles.background.bg)
                 .unwrap_or(default.background),
-            border: styles
-                .help
-                .fg
-                .or(styles.text.fg)
-                .unwrap_or(default.border),
+            border: styles.help.fg.or(styles.text.fg).unwrap_or(default.border),
             title: styles
                 .line_number_selected
                 .fg
@@ -107,12 +103,7 @@ pub fn bottom_right_key_menu_area(area: Rect, data: &KeyMenuData) -> Rect {
 }
 
 /// Draw a bottom-right, non-selectable prefix-key menu into `area`.
-pub fn render_key_menu(
-    frame: &mut Frame,
-    area: Rect,
-    data: &KeyMenuData,
-    theme: &KeyMenuTheme,
-) {
+pub fn render_key_menu(frame: &mut Frame, area: Rect, data: &KeyMenuData, theme: &KeyMenuTheme) {
     if area.width < 4 || area.height < 3 {
         return;
     }
@@ -159,13 +150,10 @@ pub fn render_key_menu(
                 spans.push(Span::raw(" ".repeat(LABEL_VALUE_GAP)));
                 spans.push(Span::styled(
                     entry.value.as_str(),
-                    Style::default()
-                        .fg(theme.value)
-                        .bg(theme.background),
+                    Style::default().fg(theme.value).bg(theme.background),
                 ));
-                let used = label_width
-                    + LABEL_VALUE_GAP
-                    + UnicodeWidthStr::width(entry.value.as_str());
+                let used =
+                    label_width + LABEL_VALUE_GAP + UnicodeWidthStr::width(entry.value.as_str());
                 spans.push(Span::raw(" ".repeat(widths[column].saturating_sub(used))));
             }
             Line::from(spans)
@@ -190,7 +178,9 @@ fn fitting_column_count(data: &KeyMenuData, width: usize, height: usize) -> usiz
 }
 
 fn content_width(data: &KeyMenuData, columns: usize, rows: usize) -> usize {
-    column_widths(data, columns, rows).into_iter().sum::<usize>()
+    column_widths(data, columns, rows)
+        .into_iter()
+        .sum::<usize>()
         + COLUMN_GAP.saturating_mul(columns.saturating_sub(1))
 }
 

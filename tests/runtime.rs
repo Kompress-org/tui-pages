@@ -417,11 +417,7 @@ impl TuiActionHandler<View, LayerAction, TraceState> for LegacyHandler {
     }
 }
 
-fn layered_page_spec(
-    _view: &View,
-    _state: &TraceState,
-    _focus: Option<&FocusTarget>,
-) -> PageSpec {
+fn layered_page_spec(_view: &View, _state: &TraceState, _focus: Option<&FocusTarget>) -> PageSpec {
     PageSpec::new()
 }
 
@@ -434,9 +430,7 @@ fn registered_layers_run_in_declared_order_and_handled_stops_bubbling() {
         .build();
     let mut state = TraceState::default();
 
-    let output = tui
-        .handle_key(key(KeyCode::Char('x')), &mut state)
-        .unwrap();
+    let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
 
     // Choice continues, Page handles: the later layer and the default handler
     // must never run, and `begin_action` ran exactly once.
@@ -453,9 +447,7 @@ fn all_layers_continuing_reaches_the_default_handler_exactly_once() {
         .build();
     let mut state = TraceState::default();
 
-    let output = tui
-        .handle_key(key(KeyCode::Char('x')), &mut state)
-        .unwrap();
+    let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
 
     assert_eq!(
         state.trace,
@@ -473,9 +465,7 @@ fn none_outcome_is_handled_and_stops_bubbling_without_effects() {
         .build();
     let mut state = TraceState::default();
 
-    let output = tui
-        .handle_key(key(KeyCode::Char('x')), &mut state)
-        .unwrap();
+    let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
 
     // `none()` is handled even though no effect was produced: neither the
     // remaining layers nor the default handler are consulted.
@@ -492,9 +482,7 @@ fn legacy_zero_layer_handler_runs_handle_action_exactly_as_before() {
         .build();
     let mut state = TraceState::default();
 
-    let output = tui
-        .handle_key(key(KeyCode::Char('x')), &mut state)
-        .unwrap();
+    let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
 
     // Zero registered layers means no begin_action / handle_action_layer calls
     // at all; the legacy handle_action path runs unchanged and its `none()`

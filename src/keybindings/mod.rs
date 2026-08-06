@@ -20,8 +20,8 @@ mod builtin;
 mod config;
 mod preset;
 
-pub use action_registry::ActionRegistry;
 pub use action_macro::{ActionMacroError, ActionMacroRegistry, ActionMacroResume};
+pub use action_registry::ActionRegistry;
 // The routing target a keymap is keyed on, and the expanded macro inside it,
 // are implementation details of how the runtime dispatches a binding.
 // Applications only ever name their own action type.

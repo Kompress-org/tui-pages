@@ -21,10 +21,7 @@ pub fn route_choice<T>(
     }
 }
 
-pub fn route_rows<T>(
-    rows: &mut Rows<T>,
-    intent: InteractionIntent,
-) -> RoutingOutcome<RowsOutcome> {
+pub fn route_rows<T>(rows: &mut Rows<T>, intent: InteractionIntent) -> RoutingOutcome<RowsOutcome> {
     let outcome = rows.handle(intent);
     match outcome {
         RowsOutcome::Moved { .. } | RowsOutcome::Selected { .. } | RowsOutcome::ExitRequested => {
@@ -45,9 +42,8 @@ mod tests {
 
     #[test]
     fn choice_adapter_handles_changes_and_bubbles_boundaries() {
-        let mut choices = ChoiceSurface::new(
-            Rows::new([1, 2]).with_boundary(RowsBoundaryBehavior::Report),
-        );
+        let mut choices =
+            ChoiceSurface::new(Rows::new([1, 2]).with_boundary(RowsBoundaryBehavior::Report));
         choices.activate();
 
         let moved = route_choice(

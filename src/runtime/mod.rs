@@ -3,6 +3,8 @@ mod report;
 
 pub use report::{RuntimeBindingNotice, RuntimeKeybindingReport};
 
+#[cfg(feature = "canvas")]
+use crate::canvas::CanvasMutation;
 use crate::command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, FocusWrap};
 use crate::input::{
@@ -15,15 +17,13 @@ use crate::keybindings::{
     NavigationAction,
 };
 use crate::navigation::{BufferState, PaneSplit};
-#[cfg(feature = "canvas")]
-use crate::canvas::CanvasMutation;
 use crossterm::event::{Event, KeyEvent};
 #[cfg(feature = "command-line")]
 use ratatui::layout::{Constraint, Layout, Rect};
 use std::borrow::Cow;
-use std::collections::{HashMap, VecDeque};
 #[cfg(feature = "canvas")]
 use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
@@ -944,12 +944,9 @@ where
             );
             store
         });
-        store
-            .runtime_keymap
-            .bindings
-            .retain(|binding| {
-                !(binding.mode == mode && binding.action == BindingTarget::Action(action.clone()))
-            });
+        store.runtime_keymap.bindings.retain(|binding| {
+            !(binding.mode == mode && binding.action == BindingTarget::Action(action.clone()))
+        });
         store.runtime_keymap.push(crate::input::BindingInfo {
             layer: crate::input::BindingLayer::Keymap,
             mode,
@@ -1307,11 +1304,10 @@ where
                                 (routing, quit_requested)
                             }
                             BindingTarget::Macro(action_macro) => {
-                                let (quit_requested, _) =
-                                    self.dispatch_action_macro(
-                                        action_macro.into_actions().collect(),
-                                        state,
-                                    )?;
+                                let (quit_requested, _) = self.dispatch_action_macro(
+                                    action_macro.into_actions().collect(),
+                                    state,
+                                )?;
                                 (ActionRouting::Handled, quit_requested)
                             }
                         };
@@ -1434,11 +1430,7 @@ where
         }
     }
 
-    pub fn apply_effect<S: ?Sized>(
-        &mut self,
-        effect: TuiEffect<V, O, M>,
-        state: &S,
-    ) -> bool
+    pub fn apply_effect<S: ?Sized>(&mut self, effect: TuiEffect<V, O, M>, state: &S) -> bool
     where
         Pages: PageProvider<V, S, O>,
     {
@@ -1541,13 +1533,7 @@ where
             };
             let outcome = self
                 .handler
-                .handle_action_layer(
-                    layer,
-                    &action,
-                    &ctx,
-                    state,
-                    runtime,
-                )
+                .handle_action_layer(layer, &action, &ctx, state, runtime)
                 .map_err(TuiPagesError::Handler)?;
             let routing = outcome.routing;
             let execution = outcome.execution;
@@ -1590,8 +1576,7 @@ where
     {
         let mut quit_requested = false;
         while let Some(action) = actions.pop_front() {
-            let (_, action_quit_requested, execution) =
-                self.dispatch_action(action, state)?;
+            let (_, action_quit_requested, execution) = self.dispatch_action(action, state)?;
             quit_requested |= action_quit_requested;
             match execution {
                 ActionExecution::Completed => {}
@@ -1666,11 +1651,7 @@ where
         Ok(self.apply_outcome(outcome, state))
     }
 
-    fn apply_outcome<S: ?Sized>(
-        &mut self,
-        outcome: ActionOutcome<V, O, M>,
-        state: &S,
-    ) -> bool
+    fn apply_outcome<S: ?Sized>(&mut self, outcome: ActionOutcome<V, O, M>, state: &S) -> bool
     where
         Pages: PageProvider<V, S, O>,
     {
@@ -1778,10 +1759,7 @@ where
     A: Clone,
     O: Clone + PartialEq,
 {
-    pub fn default_cursor_behavior<S>(
-        &mut self,
-        state: &S,
-    ) -> crate::canvas::DefaultCursorBehavior
+    pub fn default_cursor_behavior<S>(&mut self, state: &S) -> crate::canvas::DefaultCursorBehavior
     where
         S: crate::canvas::CanvasWidgetState + ?Sized,
         Pages: PageProvider<V, S, O>,
@@ -1854,15 +1832,7 @@ where
 }
 
 #[derive(Debug, Clone)]
-pub struct TuiPagesBuilder<
-    V,
-    A,
-    O = (),
-    M = (),
-    Pages = (),
-    Handler = (),
-    Hooks = NoCanvasHooks,
-> {
+pub struct TuiPagesBuilder<V, A, O = (), M = (), Pages = (), Handler = (), Hooks = NoCanvasHooks> {
     pub(crate) initial_view: V,
     pub(crate) fallback_view: Option<V>,
     pub(crate) input_registry: InputRegistry<BindingTarget<A>>,
@@ -1918,9 +1888,7 @@ impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
     }
 }
 
-impl<V, A, O, M, Pages, Handler, Hooks>
-    TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks>
-{
+impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks> {
     /// Supply the table that maps `[keymap.*]` action *names* to the app's
     /// action type `A`, used to load and export keybindings. When unset, the
     /// crate defaults to [`ActionRegistry::navigation`](crate::keybindings::ActionRegistry::navigation).
@@ -2576,20 +2544,11 @@ mod tests {
         PageSpec::new()
     }
 
-    fn macro_app() -> TuiPages<
-        View,
-        MacroAction,
-        PageFn<View, MacroState>,
-        MacroHandler,
-    > {
+    fn macro_app() -> TuiPages<View, MacroAction, PageFn<View, MacroState>, MacroHandler> {
         let registry = crate::keybindings::ActionRegistry::from_entries(vec![
             crate::input::BindableActionInfo::new(MacroAction::Save, "save", "Save"),
             crate::input::BindableActionInfo::new(MacroAction::Exit, "exit", "Exit"),
-            crate::input::BindableActionInfo::new(
-                MacroAction::Unhandled,
-                "unhandled",
-                "Unhandled",
-            ),
+            crate::input::BindableActionInfo::new(MacroAction::Unhandled, "unhandled", "Unhandled"),
         ]);
         TuiPages::<View, MacroAction>::builder(View::Main)
             .page_fn(macro_page_spec)
@@ -2627,19 +2586,14 @@ mod tests {
         assert_eq!(state.handled, vec![MacroAction::Save]);
 
         let ticket = state.pending_ticket.take().unwrap();
-        let result = app
-            .resume_action_macro(ticket, true, &mut state)
-            .unwrap();
+        let result = app.resume_action_macro(ticket, true, &mut state).unwrap();
         assert_eq!(
             result,
             ActionMacroResume::Completed {
                 quit_requested: false
             }
         );
-        assert_eq!(
-            state.handled,
-            vec![MacroAction::Save, MacroAction::Exit]
-        );
+        assert_eq!(state.handled, vec![MacroAction::Save, MacroAction::Exit]);
     }
 
     #[test]
@@ -2769,9 +2723,7 @@ mod tests {
         )
         .unwrap();
         let ticket = state.pending_ticket.take().unwrap();
-        let result = app
-            .resume_action_macro(ticket, false, &mut state)
-            .unwrap();
+        let result = app.resume_action_macro(ticket, false, &mut state).unwrap();
 
         assert_eq!(result, ActionMacroResume::Cancelled);
         assert_eq!(state.handled, vec![MacroAction::Save]);

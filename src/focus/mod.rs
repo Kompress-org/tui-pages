@@ -1,6 +1,6 @@
 // src/focus/mod.rs
-mod button_macro;
 mod builder;
+mod button_macro;
 mod focusable;
 mod intent;
 mod manager;

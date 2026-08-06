@@ -56,9 +56,7 @@ pub use picker::{
 };
 
 #[cfg(feature = "tui")]
-pub use prompt::{
-    ParsePromptActionError, PromptAction, PromptData, bind_helix_prompt_defaults,
-};
+pub use prompt::{ParsePromptActionError, PromptAction, PromptData, bind_helix_prompt_defaults};
 
 #[cfg(feature = "tui")]
 pub use key_menu::{
@@ -72,9 +70,8 @@ pub use theme::{Theme, ThemeError, ThemeLoader, ThemeManager, ThemeRole, ThemeSt
 pub use crate::canvas::{
     BoundaryExit as CanvasBoundaryExit, CanvasAction, CanvasDispatchOutcome,
     CanvasKeyDispatchOutcome, CanvasStatus, CanvasTextWidgetOutcome,
-    accepts_text_input as canvas_accepts_text_input, dispatch_action as dispatch_canvas_action,
-    canvas_status,
-    dispatch_key_event as dispatch_canvas_key_event,
+    accepts_text_input as canvas_accepts_text_input, canvas_status,
+    dispatch_action as dispatch_canvas_action, dispatch_key_event as dispatch_canvas_key_event,
     dispatch_text_area_key as dispatch_canvas_text_area_key,
     dispatch_text_input_key as dispatch_canvas_text_input_key,
     focus_intent_for_boundary as canvas_focus_intent_for_boundary,
@@ -85,21 +82,17 @@ pub use crate::canvas::{
     update_cursor_style_for_editor, update_cursor_style_for_mode,
 };
 #[cfg(feature = "canvas")]
+pub use crate::canvas::{
+    analyze_canvas_overlaps, canvas_action_name, canvas_bindable_actions,
+    canvas_default_binding_catalog, canvas_interaction_default_bindings,
+};
+#[cfg(feature = "canvas")]
 pub use ::canvas::{
     ChoiceLifecycle, ChoiceOutcome, ChoiceSurface, History, HistoryOutcome, InteractionIntent,
     InteractionMovement, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
     RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport,
 };
-#[cfg(feature = "canvas")]
-pub use crate::canvas::{
-    analyze_canvas_overlaps, canvas_action_name, canvas_bindable_actions,
-    canvas_default_binding_catalog, canvas_interaction_default_bindings,
-};
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
-#[cfg(feature = "canvas")]
-pub use prompt::PromptEffect;
-#[cfg(feature = "tui")]
-pub use picker::PickerEffect;
 pub use focus::{
     FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap, Focusable,
     OverlayFocus, PageFocusBuilder,
@@ -108,28 +101,34 @@ pub use input::{
     BindableActionInfo, BindingAnalysis, BindingCatalog, BindingConflict, BindingInfo,
     BindingLayer, BindingSource, CanvasRoutingPrecedence, ChordSequenceTracker, InputHint,
     InputPipeline, InputRegistry, KeyChord, KeyMap, ParseKeyError, PipelineResponse,
-    SequenceTimeout, analyze_keymap_bindings, navigation_bindable_actions, parse_binding, parse_key,
-    try_parse_binding, try_parse_key,
+    SequenceTimeout, analyze_keymap_bindings, navigation_bindable_actions, parse_binding,
+    parse_key, try_parse_binding, try_parse_key,
 };
+pub use interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
 pub use keybindings::{
     ActionMacroError, ActionMacroRegistry, ActionMacroResume, ActionRegistry, BindingNotice,
-    BindingStore, BuiltinNavigationPreset, KeybindingConfig,
-    KeybindingConfigError, KeybindingReport, NavigationAction, NavigationActionInfo,
-    NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,
-    NavigationPresetIssue, NavigationPresetSection, ParseBuiltinNavigationPresetError,
-    ParseNavigationActionError, VimAction, apply_navigation_preset_toml,
-    bind_builtin_general_defaults, bind_builtin_global_defaults, bind_builtin_navigation_defaults,
-    bind_emacs_general_defaults, bind_emacs_global_defaults, bind_emacs_navigation_defaults,
-    bind_helix_general_defaults, bind_helix_global_defaults, bind_helix_navigation_defaults,
-    bind_vim_general_defaults, bind_vim_global_defaults, bind_vim_navigation_defaults,
-    emacs_preset_toml, helix_preset_toml, navigation_action_infos, navigation_action_outcome,
-    remap_navigation_preset_toml, try_standard_navigation_action, try_standard_vim_action,
-    vim_action_outcome, vim_preset_toml,
+    BindingStore, BuiltinNavigationPreset, KeybindingConfig, KeybindingConfigError,
+    KeybindingReport, NavigationAction, NavigationActionInfo, NavigationConflictPolicy,
+    NavigationPreset, NavigationPresetBinding, NavigationPresetError, NavigationPresetIssue,
+    NavigationPresetSection, ParseBuiltinNavigationPresetError, ParseNavigationActionError,
+    VimAction, apply_navigation_preset_toml, bind_builtin_general_defaults,
+    bind_builtin_global_defaults, bind_builtin_navigation_defaults, bind_emacs_general_defaults,
+    bind_emacs_global_defaults, bind_emacs_navigation_defaults, bind_helix_general_defaults,
+    bind_helix_global_defaults, bind_helix_navigation_defaults, bind_vim_general_defaults,
+    bind_vim_global_defaults, bind_vim_navigation_defaults, emacs_preset_toml, helix_preset_toml,
+    navigation_action_infos, navigation_action_outcome, remap_navigation_preset_toml,
+    try_standard_navigation_action, try_standard_vim_action, vim_action_outcome, vim_preset_toml,
 };
 pub use navigation::{
     BufferState, NavigationCoordinator, NavigationEvent, NavigationResult, NavigationRouter,
     PaneId, PaneSession, PaneSplit, ViewBuffer, WorkspaceState,
 };
+#[cfg(feature = "tui")]
+pub use picker::PickerEffect;
+#[cfg(feature = "canvas")]
+pub use prompt::PromptEffect;
+#[cfg(feature = "canvas")]
+pub use runtime::CanvasHooks;
 #[cfg(feature = "command-line")]
 pub use runtime::CommandLineAreas;
 pub use runtime::{
@@ -138,9 +137,6 @@ pub use runtime::{
     TuiApp, TuiEffect, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput, TuiPagesResult,
     TuiPagesStatus, modes,
 };
-pub use interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
-#[cfg(feature = "canvas")]
-pub use runtime::CanvasHooks;
 pub use terminal::{TerminalGuard, enter as enter_terminal};
 
 /// Everything a typical application needs in one glob import.
@@ -155,21 +151,21 @@ pub use terminal::{TerminalGuard, enter as enter_terminal};
 /// `tui` feature it also brings in the dialog and picker content, result,
 /// theme, and renderer types, plus the `dialog::*` driver helpers.
 pub mod prelude {
+    #[cfg(feature = "canvas")]
+    pub use crate::CanvasHooks;
     pub use crate::terminal;
     pub use crate::{
         ActionContext, ActionOutcome, ActionRegistry, ActionRouting, BindableActionInfo,
-        BindingNotice, BindingStore, BuiltinNavigationPreset, FocusController, FocusIntent, FocusManager,
-        FocusQuery, FocusTarget, FocusWrap, KeyChord, KeybindingConfig, KeybindingConfigError,
-        KeybindingReport, ModeId, NavigationAction, NavigationActionInfo, NavigationConflictPolicy,
-        NavigationPreset, NavigationPresetError, NavigationPresetIssue, PageFn, PageFocusBuilder,
-        NoCanvasHooks, PageProvider, PageSpec, ParseBuiltinNavigationPresetError, ParseKeyError,
-        RoutingOutcome, RuntimeContext, TerminalGuard, TuiActionHandler, TuiApp, TuiEffect,
-        TuiPages,
-        TuiPagesOutput, TuiPagesStatus, VimAction, SequenceTimeout, define_buttons, modes, parse_binding,
+        BindingNotice, BindingStore, BuiltinNavigationPreset, FocusController, FocusIntent,
+        FocusManager, FocusQuery, FocusTarget, FocusWrap, KeyChord, KeybindingConfig,
+        KeybindingConfigError, KeybindingReport, ModeId, NavigationAction, NavigationActionInfo,
+        NavigationConflictPolicy, NavigationPreset, NavigationPresetError, NavigationPresetIssue,
+        NoCanvasHooks, PageFn, PageFocusBuilder, PageProvider, PageSpec,
+        ParseBuiltinNavigationPresetError, ParseKeyError, RoutingOutcome, RuntimeContext,
+        SequenceTimeout, TerminalGuard, TuiActionHandler, TuiApp, TuiEffect, TuiPages,
+        TuiPagesOutput, TuiPagesStatus, VimAction, define_buttons, modes, parse_binding,
         try_parse_binding,
     };
-    #[cfg(feature = "canvas")]
-    pub use crate::CanvasHooks;
     pub use crate::{
         apply_navigation_preset_toml, emacs_preset_toml, helix_preset_toml,
         navigation_action_infos, navigation_action_outcome, remap_navigation_preset_toml,
@@ -184,22 +180,21 @@ pub mod prelude {
         dispatch_text_area_key as dispatch_canvas_text_area_key,
         dispatch_text_input_key as dispatch_canvas_text_input_key,
     };
+    #[cfg(feature = "tui")]
+    pub use crate::dialog::{
+        self, DialogButtonRenderer, DialogData, DialogKey, DialogKeyBindings, DialogPurposeClass,
+        DialogPurposeStyle, DialogResult, DialogTheme, render_dialog_error,
+        render_dialog_error_with_button_renderer, render_dialog_success,
+        render_dialog_success_with_button_renderer, render_dialog_with_button_renderer,
+    };
+    #[cfg(feature = "tui")]
+    pub use crate::render_dialog;
     #[cfg(feature = "canvas")]
     pub use crate::{
         ChoiceLifecycle, ChoiceOutcome, ChoiceSurface, History, HistoryOutcome, InteractionIntent,
         InteractionMovement, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
         RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport,
     };
-    #[cfg(feature = "tui")]
-    pub use crate::dialog::{
-        self, DialogButtonRenderer, DialogData, DialogKey, DialogKeyBindings,
-        DialogPurposeClass, DialogPurposeStyle, DialogResult, DialogTheme,
-        render_dialog_error, render_dialog_error_with_button_renderer,
-        render_dialog_success, render_dialog_success_with_button_renderer,
-        render_dialog_with_button_renderer,
-    };
-    #[cfg(feature = "tui")]
-    pub use crate::render_dialog;
 
     #[cfg(feature = "tui")]
     pub use crate::completion_menu::{

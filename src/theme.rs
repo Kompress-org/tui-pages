@@ -31,34 +31,19 @@ pub enum ThemeError {
         source: toml::de::Error,
     },
     /// The requested theme name was not found in any search directory.
-    MissingTheme {
-        name: String,
-    },
+    MissingTheme { name: String },
     /// Inheritance cycle detected (A inherits B inherits A).
-    InheritanceCycle {
-        name: String,
-    },
+    InheritanceCycle { name: String },
     /// The TOML root is not a table.
     InvalidThemeRoot,
     /// The `inherits` key has an unexpected type.
-    InvalidInherits {
-        value: toml::Value,
-    },
+    InvalidInherits { value: toml::Value },
     /// A `[palette]` entry is not a valid color string.
-    InvalidPaletteEntry {
-        name: String,
-        value: toml::Value,
-    },
+    InvalidPaletteEntry { name: String, value: toml::Value },
     /// A style scope entry is malformed.
-    InvalidStyle {
-        scope: String,
-        reason: String,
-    },
+    InvalidStyle { scope: String, reason: String },
     /// Unknown keys in a style or underline table.
-    UnknownKey {
-        scope: String,
-        key: String,
-    },
+    UnknownKey { scope: String, key: String },
 }
 
 impl fmt::Display for ThemeError {
@@ -150,21 +135,24 @@ fn builtin_palette() -> HashMap<String, Color> {
 fn parse_palette_color(raw: &str) -> Result<Color, ThemeError> {
     if let Some(hex) = raw.strip_prefix('#') {
         if hex.len() == 6 {
-            let r =
-                u8::from_str_radix(&hex[0..2], 16).map_err(|_| ThemeError::InvalidPaletteEntry {
+            let r = u8::from_str_radix(&hex[0..2], 16).map_err(|_| {
+                ThemeError::InvalidPaletteEntry {
                     name: raw.into(),
                     value: toml::Value::String(raw.into()),
-                })?;
-            let g =
-                u8::from_str_radix(&hex[2..4], 16).map_err(|_| ThemeError::InvalidPaletteEntry {
+                }
+            })?;
+            let g = u8::from_str_radix(&hex[2..4], 16).map_err(|_| {
+                ThemeError::InvalidPaletteEntry {
                     name: raw.into(),
                     value: toml::Value::String(raw.into()),
-                })?;
-            let b =
-                u8::from_str_radix(&hex[4..6], 16).map_err(|_| ThemeError::InvalidPaletteEntry {
+                }
+            })?;
+            let b = u8::from_str_radix(&hex[4..6], 16).map_err(|_| {
+                ThemeError::InvalidPaletteEntry {
                     name: raw.into(),
                     value: toml::Value::String(raw.into()),
-                })?;
+                }
+            })?;
             return Ok(Color::Rgb(r, g, b));
         }
         return Err(ThemeError::InvalidPaletteEntry {
@@ -229,11 +217,10 @@ fn parse_style(
 ) -> Result<Style, ThemeError> {
     match value {
         toml::Value::String(s) => {
-            let color =
-                resolve_color(s, palette).map_err(|_| ThemeError::InvalidStyle {
-                    scope: scope.into(),
-                    reason: format!("unknown color {s:?}"),
-                })?;
+            let color = resolve_color(s, palette).map_err(|_| ThemeError::InvalidStyle {
+                scope: scope.into(),
+                reason: format!("unknown color {s:?}"),
+            })?;
             Ok(Style::default().fg(color))
         }
         toml::Value::Table(table) => parse_style_table(scope, table, palette),
@@ -268,21 +255,19 @@ fn parse_style_table(
 
     // fg
     if let Some(fg) = table.get("fg").and_then(|v| v.as_str()) {
-        let color =
-            resolve_color(fg, palette).map_err(|_| ThemeError::InvalidStyle {
-                scope: scope.into(),
-                reason: format!("unknown fg color {fg:?}"),
-            })?;
+        let color = resolve_color(fg, palette).map_err(|_| ThemeError::InvalidStyle {
+            scope: scope.into(),
+            reason: format!("unknown fg color {fg:?}"),
+        })?;
         style = style.fg(color);
     }
 
     // bg
     if let Some(bg) = table.get("bg").and_then(|v| v.as_str()) {
-        let color =
-            resolve_color(bg, palette).map_err(|_| ThemeError::InvalidStyle {
-                scope: scope.into(),
-                reason: format!("unknown bg color {bg:?}"),
-            })?;
+        let color = resolve_color(bg, palette).map_err(|_| ThemeError::InvalidStyle {
+            scope: scope.into(),
+            reason: format!("unknown bg color {bg:?}"),
+        })?;
         style = style.bg(color);
     }
 
@@ -320,12 +305,11 @@ fn parse_style_table(
         }
 
         if let Some(color_name) = ul.get("color").and_then(|v| v.as_str()) {
-            let color = resolve_color(color_name, palette).map_err(|_| {
-                ThemeError::InvalidStyle {
+            let color =
+                resolve_color(color_name, palette).map_err(|_| ThemeError::InvalidStyle {
                     scope: scope.into(),
                     reason: format!("unknown underline color {color_name:?}"),
-                }
-            })?;
+                })?;
             style = style.underline_color(color);
         }
         // style (curl, etc.) is intentionally ignored for now.
@@ -538,7 +522,9 @@ impl ThemeRole {
             Self::TextFocus => &["ui.text.focus", "ui.text"],
             Self::TextInactive => &["ui.text.inactive", "ui.virtual", "comment"],
             Self::Muted => &["ui.linenr", "ui.virtual", "comment"],
-            Self::LineNumberSelected => &["ui.linenr.selected", "ui.linenr", "ui.virtual", "comment"],
+            Self::LineNumberSelected => {
+                &["ui.linenr.selected", "ui.linenr", "ui.virtual", "comment"]
+            }
             Self::Selection => &["ui.selection.primary", "ui.selection"],
             Self::Menu => &["ui.menu", "ui.popup"],
             Self::MenuSelected => &["ui.menu.selected", "ui.selection"],
@@ -786,7 +772,12 @@ impl ThemeLoader {
         if let Ok(config_home) = env::var("XDG_CONFIG_HOME") {
             theme_dirs.push(PathBuf::from(config_home).join("helix").join("themes"));
         } else if let Ok(home) = env::var("HOME") {
-            theme_dirs.push(PathBuf::from(home).join(".config").join("helix").join("themes"));
+            theme_dirs.push(
+                PathBuf::from(home)
+                    .join(".config")
+                    .join("helix")
+                    .join("themes"),
+            );
         }
         Self { theme_dirs }
     }
@@ -822,11 +813,9 @@ impl ThemeLoader {
             path: path.to_path_buf(),
             source,
         })?;
-        let root = toml::from_str::<toml::Value>(&raw).map_err(|source| {
-            ThemeError::ParseToml {
-                path: path.to_path_buf(),
-                source,
-            }
+        let root = toml::from_str::<toml::Value>(&raw).map_err(|source| ThemeError::ParseToml {
+            path: path.to_path_buf(),
+            source,
         })?;
         self.theme_from_raw(path, root)
     }
@@ -915,18 +904,16 @@ impl ThemeLoader {
                 });
             }
             let parent_path = self.find_theme_path(parent_name)?;
-            let parent_raw =
-                fs::read_to_string(&parent_path).map_err(|source| ThemeError::Io {
+            let parent_raw = fs::read_to_string(&parent_path).map_err(|source| ThemeError::Io {
+                path: parent_path.clone(),
+                source,
+            })?;
+            let parent_root = toml::from_str::<toml::Value>(&parent_raw).map_err(|source| {
+                ThemeError::ParseToml {
                     path: parent_path.clone(),
                     source,
-                })?;
-            let parent_root =
-                toml::from_str::<toml::Value>(&parent_raw).map_err(|source| {
-                    ThemeError::ParseToml {
-                        path: parent_path.clone(),
-                        source,
-                    }
-                })?;
+                }
+            })?;
             let parent_resolved = self.load_value_inner(&parent_root, visited)?;
             current = merge_theme_values(parent_resolved, current);
             visited.remove(parent_name);
@@ -947,18 +934,18 @@ fn parse_theme_root(name: &str, root: &toml::Value) -> Result<Theme, ThemeError>
     let mut palette = builtin_palette();
     if let Some(pal) = table.get("palette").and_then(|v| v.as_table()) {
         for (key, value) in pal {
-            let color_str =
-                value
-                    .as_str()
-                    .ok_or_else(|| ThemeError::InvalidPaletteEntry {
-                        name: key.clone(),
-                        value: value.clone(),
-                    })?;
-            let color =
-                resolve_color(color_str, &palette).map_err(|_| ThemeError::InvalidPaletteEntry {
+            let color_str = value
+                .as_str()
+                .ok_or_else(|| ThemeError::InvalidPaletteEntry {
                     name: key.clone(),
                     value: value.clone(),
                 })?;
+            let color = resolve_color(color_str, &palette).map_err(|_| {
+                ThemeError::InvalidPaletteEntry {
+                    name: key.clone(),
+                    value: value.clone(),
+                }
+            })?;
             palette.insert(key.clone(), color);
         }
     }
@@ -1228,8 +1215,7 @@ text = "#ffffff"
 
     #[test]
     fn builtin_palette_names() {
-        let (_dir, loader) =
-            test_loader(&[("test.toml", r#""ui.text" = "light-gray""#)]);
+        let (_dir, loader) = test_loader(&[("test.toml", r#""ui.text" = "light-gray""#)]);
         let theme = loader.load("test").unwrap();
         // light-gray -> Color::DarkGray (ratatui naming)
         assert_eq!(theme.get("ui.text").fg, Some(Color::DarkGray));
@@ -1252,8 +1238,7 @@ text = "#ffffff"
 
     #[test]
     fn load_path_direct() {
-        let (_dir, loader) =
-            test_loader(&[("mytheme.toml", r#""ui.text" = "cyan""#)]);
+        let (_dir, loader) = test_loader(&[("mytheme.toml", r#""ui.text" = "cyan""#)]);
         let path = _dir.path().join("mytheme.toml");
         let theme = loader.load_path(&path).unwrap();
         assert_eq!(theme.get("ui.text").fg, Some(Color::Cyan));
@@ -1361,10 +1346,7 @@ fg = "#89b4fa"
             theme.get("ui.background").bg,
             Some(Color::Rgb(0x1e, 0x1e, 0x2e))
         );
-        assert_eq!(
-            theme.get("ui.text").fg,
-            Some(Color::Rgb(0x89, 0xb4, 0xfa))
-        );
+        assert_eq!(theme.get("ui.text").fg, Some(Color::Rgb(0x89, 0xb4, 0xfa)));
     }
 
     #[test]
@@ -1380,10 +1362,7 @@ fg = "#89b4fa"
         )]);
         let theme = loader.load("test").unwrap();
 
-        assert_eq!(
-            theme.get("ui.text").fg,
-            Some(Color::Rgb(0x89, 0xb4, 0xfa))
-        );
+        assert_eq!(theme.get("ui.text").fg, Some(Color::Rgb(0x89, 0xb4, 0xfa)));
         assert!(theme.try_get_exact("rainbow").is_none());
     }
 
@@ -1391,7 +1370,10 @@ fg = "#89b4fa"
     fn load_ref_accepts_names_and_filenames() {
         let (_dir, loader) = test_loader(&[("test.toml", r#""ui.text" = "cyan""#)]);
 
-        assert_eq!(loader.load_ref("test").unwrap().get("ui.text").fg, Some(Color::Cyan));
+        assert_eq!(
+            loader.load_ref("test").unwrap().get("ui.text").fg,
+            Some(Color::Cyan)
+        );
         assert_eq!(
             loader.load_ref("test.toml").unwrap().get("ui.text").fg,
             Some(Color::Cyan)
@@ -1455,6 +1437,9 @@ two = "#222222"
 
         manager.load_ref("two").unwrap();
         assert_eq!(manager.styles().text.fg, Some(Color::Rgb(0x22, 0x22, 0x22)));
-        assert_eq!(manager.get(ThemeRole::Text).fg, Some(Color::Rgb(0x22, 0x22, 0x22)));
+        assert_eq!(
+            manager.get(ThemeRole::Text).fg,
+            Some(Color::Rgb(0x22, 0x22, 0x22))
+        );
     }
 }

@@ -1,12 +1,12 @@
 // src/completion_menu/state.rs
 //! Generic completion entries and selection state.
 
-use std::{cell::RefCell, ops::Range};
+use crate::{RoutingOutcome, interaction::route_choice};
 use canvas::{
     ChoiceOutcome, ChoiceSurface, InteractionIntent, InteractionMovement, Rows,
     RowsBoundaryBehavior, RowsSelectionAfterChange, RowsViewport,
 };
-use crate::{RoutingOutcome, interaction::route_choice};
+use std::{cell::RefCell, ops::Range};
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -108,7 +108,9 @@ fn editor_benchmarks(c: &mut Criterion) {
         b.iter(|| {
             editor.set_current_field_value(String::new());
             for character in "0905123456".chars() {
-                editor.insert_char(black_box(character)).expect("insert digit");
+                editor
+                    .insert_char(black_box(character))
+                    .expect("insert digit");
             }
             black_box(editor.current_text());
         })
