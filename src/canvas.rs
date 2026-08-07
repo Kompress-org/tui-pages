@@ -92,7 +92,7 @@ pub use ::canvas::keybindings::{
     try_parse_binding as try_parse_canvas_binding,
 };
 pub use ::canvas::{
-    BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
+    ALL_ACTIONS, BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
     CanvasKeyBindingEntry, CanvasKeyBindings, CanvasKeybindingConflictKind,
     CanvasKeybindingProfile, KeyEventOutcome,
     default_builtin_action_bindings, default_emacs_action_bindings, default_helix_action_bindings,
@@ -1259,7 +1259,11 @@ fn hook_waiting_outcome<V, A, O, M>(
     let hints = hints
         .into_iter()
         .map(|(stroke, action)| {
-            InputHint::layer(KeyChord::new(stroke.code, stroke.modifiers), action.as_str())
+            InputHint::layer(
+                KeyChord::new(stroke.code, stroke.modifiers),
+                action.as_str(),
+                action.description(),
+            )
         })
         .collect();
     hook_pending_outcome(TuiPagesStatus::Waiting(hints))

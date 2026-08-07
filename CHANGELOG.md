@@ -41,10 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`InputHint::action` is now `HintTarget<A>`** rather than a bare `A`, so hints
   can come from layers whose actions the host's action type does not model.
-  `HintTarget::Action(A)` is a host binding; `HintTarget::Layer(&'static str)` is
-  a foreign layer's action, named by that layer. The name borrows because a
-  layer's action names are compile-time constants — an unrecognised one is a
-  config error caught at load, never a value that reaches a hint. Build them with
+  `HintTarget::Action(A)` is a host binding; `HintTarget::Layer { name,
+  description }` is a foreign layer's action, both borrowed because a layer's
+  action vocabulary is compile-time constant. Carrying the description means a
+  which-key menu renders editor motions in the same prose as its own bindings
+  instead of humanising a config name. Build them with
   `InputHint::action(..)` / `InputHint::layer(..)`. Canvas motions with no
   `CanvasAction` equivalent (`gs` → `goto_first_nonwhitespace`) are reported
   intact instead of being dropped.

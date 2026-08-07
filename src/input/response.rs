@@ -13,10 +13,13 @@ pub enum HintTarget<A> {
     /// description from its action registry.
     Action(A),
     /// An action owned by an input layer whose actions `A` does not cover,
-    /// carrying that layer's own action name (for example `"move_line_start"`).
-    /// A layer's action names are compile-time constants — an unrecognised name
-    /// is a config error caught at load, never a value that reaches a hint.
-    Layer(&'static str),
+    /// carrying that layer's own name for it and its human description (for
+    /// example `"move_line_start"` / `"line start"`). Both borrow: a layer's
+    /// action vocabulary is compile-time constant.
+    Layer {
+        name: &'static str,
+        description: &'static str,
+    },
 }
 
 impl<A> HintTarget<A> {
@@ -24,15 +27,25 @@ impl<A> HintTarget<A> {
     pub fn action(&self) -> Option<&A> {
         match self {
             Self::Action(action) => Some(action),
-            Self::Layer(_) => None,
+            Self::Layer { .. } => None,
         }
     }
 
     /// The foreign layer's action name, if this hint belongs to one.
-    pub fn layer_action(&self) -> Option<&str> {
+    pub fn layer_action(&self) -> Option<&'static str> {
         match self {
             Self::Action(_) => None,
-            Self::Layer(name) => Some(name),
+            Self::Layer { name, .. } => Some(name),
+        }
+    }
+
+    /// Text describing where this hint leads, for a layer that supplies it.
+    /// `None` for a host action, whose description lives in the host's own
+    /// action registry.
+    pub fn layer_description(&self) -> Option<&'static str> {
+        match self {
+            Self::Action(_) => None,
+            Self::Layer { description, .. } => Some(description),
         }
     }
 }
@@ -52,11 +65,12 @@ impl<A> InputHint<A> {
         }
     }
 
-    /// A hint for an action owned by a foreign input layer, named by that layer.
-    pub fn layer(key: KeyChord, action_name: &'static str) -> Self {
+    /// A hint for an action owned by a foreign input layer, named and described
+    /// by that layer.
+    pub fn layer(key: KeyChord, name: &'static str, description: &'static str) -> Self {
         Self {
             key,
-            action: HintTarget::Layer(action_name),
+            action: HintTarget::Layer { name, description },
         }
     }
 }

@@ -1283,8 +1283,8 @@ where
                                 crate::input::HintTarget::Action(target) => {
                                     InputHint::action(hint.key, target.first_action().clone())
                                 }
-                                crate::input::HintTarget::Layer(name) => {
-                                    InputHint::layer(hint.key, name)
+                                crate::input::HintTarget::Layer { name, description } => {
+                                    InputHint::layer(hint.key, name, description)
                                 }
                             })
                             .collect();
