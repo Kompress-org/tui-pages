@@ -92,7 +92,7 @@ pub use ::canvas::keybindings::{
     try_parse_binding as try_parse_canvas_binding,
 };
 pub use ::canvas::{
-    ALL_ACTIONS, BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
+    ALL_CANVAS_KEY_ACTIONS, BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
     CanvasKeyBindingEntry, CanvasKeyBindings, CanvasKeybindingConflictKind,
     CanvasKeybindingProfile, KeyEventOutcome,
     default_builtin_action_bindings, default_emacs_action_bindings, default_helix_action_bindings,
