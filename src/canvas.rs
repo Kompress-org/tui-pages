@@ -111,9 +111,9 @@ pub use ::canvas::{
 pub use ::canvas::validation::limits::{CountMode, LimitCheckResult};
 pub use ::canvas::{
     AppliedValidation, CharacterFilter, CharacterLimits, CustomFormatter, DefaultPositionMapper,
-    DisplayMask, FormattingResult, PatternFilters, PositionFilter, PositionMapper, PositionRange,
-    ValidationConfig, ValidationConfigBuilder, ValidationError, ValidationResult, ValidationRule,
-    ValidationSet, ValidationSettings, ValidationState, ValidationSummary,
+    DisplayMask, FormattingResult, MaskStorageMode, PatternFilters, PositionFilter, PositionMapper,
+    PositionRange, ValidationConfig, ValidationConfigBuilder, ValidationError, ValidationResult,
+    ValidationRule, ValidationSet, ValidationSettings, ValidationState, ValidationSummary,
 };
 
 #[cfg(feature = "validation-diagnostics")]
