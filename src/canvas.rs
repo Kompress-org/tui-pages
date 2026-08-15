@@ -36,10 +36,24 @@ pub use ::canvas::integration::focus_handoff::{
     BoundaryExit, HostActionOutcome, execute_action_for_host, execute_action_for_host_with_options,
 };
 pub use ::canvas::{
-    ActionResult, AppMode, CanvasAction, CanvasStatus, DataProvider, EditorState, FieldSemantic,
-    FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity, FieldSemanticInputCapacity,
-    FieldVisibility, FieldVisibilityContext, TextFormEventOutcome, TextFormState,
+    ActionResult, AppMode, CanvasAction, CanvasStatus, CursorLocation, CursorPlacement, DataProvider,
+    EditorState, FieldSemantic, FieldSemanticDiagnostic, FieldSemanticDiagnosticSeverity,
+    FieldSemanticInputCapacity, FieldVisibility, FieldVisibilityContext, TextFormEventOutcome,
+    TextFormState,
 };
+
+/// Atomically place a form cursor after a page-level data transition.
+pub fn place_form_cursor<D>(
+    editor: &mut FormEditor<D>,
+    field_index: usize,
+    placement: CursorPlacement,
+) -> Option<CursorLocation>
+where
+    D: DataProvider,
+{
+    editor.place_cursor(field_index, placement)
+}
+
 /// Credit-card field semantics forwarded from Canvas.
 ///
 /// Values are stored as digits exactly as entered. Valid values can be
