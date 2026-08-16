@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`PromptData::set_completions_preserving_cycle()` is gone.** Replacing the
+  candidates while a cycle was running meant Tab left the candidates it started
+  with after a single step, so the siblings became unreachable. The completion
+  menu belongs to the text the user typed: `set_completions()` is the only way
+  to replace it, and it ends the cycle. Hosts that want the next level of
+  candidates should refresh when the input changes.
+
 - **The canvas cursor types are forwarded under their final names.** The page
   now re-exports `CursorColumnPlacement` and `CursorLocation` from canvas, and
   `place_form_cursor` accepts the placement enum.

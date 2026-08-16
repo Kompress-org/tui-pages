@@ -134,18 +134,6 @@ impl PromptData {
         self.completion_cycle_active = false;
     }
 
-    /// Replace the completion entries without leaving the active completion
-    /// cycle. Used when accepting a completion changes the input enough that
-    /// the candidates themselves change (for example, completing a command
-    /// name exposes the command's arguments) but navigation should stay in
-    /// completion mode instead of falling back to history.
-    pub fn set_completions_preserving_cycle(
-        &mut self,
-        entries: impl IntoIterator<Item = CompletionEntry>,
-    ) {
-        self.completions.set_entries(entries);
-    }
-
     pub fn clear_completions(&mut self) {
         self.completions.clear();
         self.completion_cycle_active = false;
@@ -403,26 +391,20 @@ mod tests {
     }
 
     #[test]
-    fn preserving_cycle_keeps_navigation_in_completions_after_refresh() {
+    fn cycling_keeps_the_candidates_it_started_with() {
         let mut prompt = PromptData::default();
         prompt.set_completions([
-            CompletionEntry::new("profile", "").with_insert_text("profile "),
+            CompletionEntry::new("profile", ""),
+            CompletionEntry::new("theme", ""),
         ]);
 
-        // Accepting the command opens the completion cycle.
-        assert!(prompt.completion_next());
-        assert!(prompt.is_completion_cycle_active());
-
-        // Refreshing the candidates for the now-completed command must not
-        // leave the cycle, otherwise Down would walk history instead.
-        prompt.set_completions_preserving_cycle([
-            CompletionEntry::new("finance", "").with_insert_text("profile finance"),
-            CompletionEntry::new("sales", "").with_insert_text("profile sales"),
-        ]);
-
-        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
-        assert_eq!(prompt.text(), "profile sales");
-        assert!(prompt.is_completion_cycle_active());
+        // Applying an entry never rebuilds the menu, so the cycle keeps walking
+        // the same candidates however many times it wraps.
+        for expected in ["profile", "theme", "profile", "theme"] {
+            assert!(prompt.completion_next());
+            assert_eq!(prompt.text(), expected);
+            assert_eq!(prompt.completions().len(), 2);
+        }
     }
 
     #[test]
