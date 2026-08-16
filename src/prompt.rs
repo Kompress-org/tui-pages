@@ -134,6 +134,18 @@ impl PromptData {
         self.completion_cycle_active = false;
     }
 
+    /// Replace the completion entries without leaving the active completion
+    /// cycle. Used when accepting a completion changes the input enough that
+    /// the candidates themselves change (for example, completing a command
+    /// name exposes the command's arguments) but navigation should stay in
+    /// completion mode instead of falling back to history.
+    pub fn set_completions_preserving_cycle(
+        &mut self,
+        entries: impl IntoIterator<Item = CompletionEntry>,
+    ) {
+        self.completions.set_entries(entries);
+    }
+
     pub fn clear_completions(&mut self) {
         self.completions.clear();
         self.completion_cycle_active = false;
@@ -387,6 +399,29 @@ mod tests {
         assert_eq!(prompt.text(), "two");
         prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Previous));
         assert_eq!(prompt.text(), "one");
+        assert!(prompt.is_completion_cycle_active());
+    }
+
+    #[test]
+    fn preserving_cycle_keeps_navigation_in_completions_after_refresh() {
+        let mut prompt = PromptData::default();
+        prompt.set_completions([
+            CompletionEntry::new("profile", "").with_insert_text("profile "),
+        ]);
+
+        // Accepting the command opens the completion cycle.
+        assert!(prompt.completion_next());
+        assert!(prompt.is_completion_cycle_active());
+
+        // Refreshing the candidates for the now-completed command must not
+        // leave the cycle, otherwise Down would walk history instead.
+        prompt.set_completions_preserving_cycle([
+            CompletionEntry::new("finance", "").with_insert_text("profile finance"),
+            CompletionEntry::new("sales", "").with_insert_text("profile sales"),
+        ]);
+
+        prompt.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next));
+        assert_eq!(prompt.text(), "profile sales");
         assert!(prompt.is_completion_cycle_active());
     }
 
