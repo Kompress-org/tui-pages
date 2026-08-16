@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`place_form_cursor()`** — a new canvas helper that places a form cursor
+  after a page-level data transition (loading another record, replacing page
+  data) as one atomic operation. It takes a `CursorColumnPlacement` (`Start`,
+  `End`, `Preserve`, or an explicit `Column`) and returns the resolved
+  `CursorLocation` (field index and column). `CursorLocation` and
+  `CursorColumnPlacement` are re-exported from the canvas crate alongside the
+  existing editor types, so hosts no longer need to reach into `EditorCore`
+  directly to position a cursor.
+
+### Changed
+
+- **The canvas cursor types are forwarded under their final names.** The page
+  now re-exports `CursorColumnPlacement` and `CursorLocation` from canvas, and
+  `place_form_cursor` accepts the placement enum.
+
+## [v0.8.39] — 2026-08-08
+
 ### Removed
 
 - **Key sequences no longer expire.** `SequenceTimeout` is gone, along with
