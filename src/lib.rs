@@ -10,6 +10,8 @@
 //! [`command`], [`focus`], [`navigation`]) expose the same primitives for
 //! advanced callers that want to wire the flow themselves.
 
+pub use ux_config;
+
 #[cfg(feature = "canvas")]
 pub mod canvas;
 pub mod command;

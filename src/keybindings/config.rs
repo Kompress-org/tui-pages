@@ -11,7 +11,6 @@ use crate::input::{
 use crate::runtime::InputLayerContext;
 use crate::runtime::ModeId;
 
-use super::preset::parse_string_list;
 use super::{ActionRegistry, NavigationPresetError, NavigationPresetIssue};
 
 #[cfg(feature = "canvas")]
@@ -74,115 +73,26 @@ impl std::error::Error for KeybindingConfigError {
 /// schema names actions as strings; resolution to the application's `A` happens
 /// later via an [`ActionRegistry`], so an app can bind its own action names —
 /// not just the built-in navigation ones.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct RawKeymap {
-    pub sections: Vec<RawKeymapSection>,
-}
+pub type RawKeymap = ux_config::keybindings::KeybindingDocument;
+pub type RawKeymapSection = ux_config::keybindings::KeybindingSection;
+pub type RawKeymapBinding = ux_config::keybindings::Keybinding;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RawKeymapSection {
-    /// The TOML section name.
-    pub name: String,
-    /// The input mode this section binds in (defaults to the section name).
-    pub mode: String,
-    pub bindings: Vec<RawKeymapBinding>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RawKeymapBinding {
-    /// The config action name, resolved to `A` via an [`ActionRegistry`].
-    pub name: String,
-    /// The key bindings (each a chord-sequence string like `"ctrl+q"`).
-    pub keys: Vec<String>,
-}
-
-impl RawKeymap {
-    fn from_root(root: &Map<String, Value>) -> (Self, Vec<NavigationPresetIssue>) {
-        let (mut keymap, mut issues) = Self::from_value(root.get("keymap"));
-        for (section_name, section_value) in root {
-            if matches!(section_name.as_str(), "keymap" | "canvas") {
-                continue;
-            }
-            Self::push_section(
-                &mut keymap.sections,
-                section_name,
-                section_value,
-                &mut issues,
-            );
+fn keybinding_issue(issue: ux_config::keybindings::KeybindingIssue) -> NavigationPresetIssue {
+    use ux_config::keybindings::KeybindingIssue;
+    match issue {
+        KeybindingIssue::RootNotTable => NavigationPresetIssue::RootNotTable,
+        KeybindingIssue::SectionNotTable { section } => {
+            NavigationPresetIssue::SectionNotTable { section }
         }
-        (keymap, issues)
-    }
-
-    /// Parse the `[keymap]` table, collecting malformed-entry issues. Unknown
-    /// *action names* are not flagged here — that needs the registry and happens
-    /// during resolution.
-    fn from_value(value: Option<&Value>) -> (Self, Vec<NavigationPresetIssue>) {
-        let mut issues = Vec::new();
-        let Some(value) = value else {
-            return (Self::default(), issues);
-        };
-        let Some(table) = value.as_table() else {
-            issues.push(NavigationPresetIssue::RootNotTable);
-            return (Self::default(), issues);
-        };
-
-        let mut sections = Vec::with_capacity(table.len());
-        for (section_name, section_value) in table {
-            Self::push_section(&mut sections, section_name, section_value, &mut issues);
+        KeybindingIssue::ModeNotString { section } => {
+            NavigationPresetIssue::ModeNotString { section }
         }
-
-        (Self { sections }, issues)
-    }
-
-    fn push_section(
-        sections: &mut Vec<RawKeymapSection>,
-        section_name: &str,
-        section_value: &Value,
-        issues: &mut Vec<NavigationPresetIssue>,
-    ) {
-        let Some(section) = section_value.as_table() else {
-            issues.push(NavigationPresetIssue::SectionNotTable {
-                section: section_name.to_string(),
-            });
-            return;
-        };
-        let mode = match section.get("mode") {
-            Some(value) => value.as_str().map(ToString::to_string).unwrap_or_else(|| {
-                issues.push(NavigationPresetIssue::ModeNotString {
-                    section: section_name.to_string(),
-                });
-                section_name.to_string()
-            }),
-            None => section_name.to_string(),
-        };
-
-        let mut bindings = Vec::new();
-        for (action_name, bindings_value) in section {
-            if action_name == "mode" {
-                continue;
-            }
-            let Some(keys) = parse_string_list(section_name, action_name, bindings_value, issues)
-            else {
-                continue;
-            };
-            if keys.is_empty() {
-                issues.push(NavigationPresetIssue::EmptyBindings {
-                    section: section_name.to_string(),
-                    action: action_name.clone(),
-                });
-                continue;
-            }
-            bindings.push(RawKeymapBinding {
-                name: action_name.clone(),
-                keys,
-            });
+        KeybindingIssue::BindingsNotStringList { section, action } => {
+            NavigationPresetIssue::BindingsNotStringList { section, action }
         }
-
-        sections.push(RawKeymapSection {
-            name: section_name.to_string(),
-            mode,
-            bindings,
-        });
+        KeybindingIssue::EmptyBindings { section, action } => {
+            NavigationPresetIssue::EmptyBindings { section, action }
+        }
     }
 }
 
@@ -206,7 +116,9 @@ impl KeybindingConfig {
         let root = value.as_table().cloned().unwrap_or_else(Map::new);
 
         #[cfg_attr(not(feature = "canvas"), allow(unused_mut))]
-        let (mut keymap, keymap_issues) = RawKeymap::from_root(&root);
+        let parsed = RawKeymap::from_root(&root);
+        let mut keymap = parsed.document;
+        let keymap_issues = parsed.issues.into_iter().map(keybinding_issue).collect();
 
         #[cfg(feature = "canvas")]
         {

@@ -15,6 +15,7 @@ exclude = ["mdbook/", "book.toml", "examples/", ".claude/", ".forge/"]
 all-features = true
 
 [dependencies]
+ux-config = { path = "ux-config", version = "0.8.48" }
 ratatui = { workspace = true, optional = true }
 crossterm = { workspace = true }
 serde  = { workspace = true, optional = true }

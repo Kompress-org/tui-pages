@@ -1,0 +1,10 @@
+[package]
+name = "ux-config"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+description = "Renderer-neutral theme and keybinding configuration"
+repository = "https://gitlab.com/filipriec/tui-pages"
+
+[dependencies]
+toml = { workspace = true }

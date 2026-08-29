@@ -43,7 +43,7 @@ pub use builtin::{
 };
 pub use config::{
     BindingNotice, BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance,
-    KeybindingReport,
+    KeybindingReport, RawKeymap, RawKeymapBinding, RawKeymapSection,
 };
 pub use preset::{
     NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,

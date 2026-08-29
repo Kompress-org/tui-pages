@@ -95,231 +95,6 @@ impl std::error::Error for ThemeError {
 }
 
 // ---------------------------------------------------------------------------
-// Built-in palette
-// ---------------------------------------------------------------------------
-
-/// Returns the built-in ANSI / named color palette that every theme starts
-/// with.  Helix calls bright-black `light-gray`; ratatui calls it `DarkGray`.
-fn builtin_palette() -> HashMap<String, Color> {
-    let mut m = HashMap::new();
-    m.insert("default".into(), Color::Reset);
-    m.insert("black".into(), Color::Black);
-    m.insert("red".into(), Color::Red);
-    m.insert("green".into(), Color::Green);
-    m.insert("yellow".into(), Color::Yellow);
-    m.insert("blue".into(), Color::Blue);
-    m.insert("magenta".into(), Color::Magenta);
-    m.insert("cyan".into(), Color::Cyan);
-    m.insert("gray".into(), Color::Gray);
-    m.insert("light-red".into(), Color::LightRed);
-    m.insert("light-green".into(), Color::LightGreen);
-    m.insert("light-yellow".into(), Color::LightYellow);
-    m.insert("light-blue".into(), Color::LightBlue);
-    m.insert("light-magenta".into(), Color::LightMagenta);
-    m.insert("light-cyan".into(), Color::LightCyan);
-    m.insert("light-gray".into(), Color::DarkGray);
-    m.insert("white".into(), Color::White);
-    m
-}
-
-// ---------------------------------------------------------------------------
-// Color parsing
-// ---------------------------------------------------------------------------
-
-/// Parse a raw color string from a palette entry.
-///
-/// Supports:
-/// - `#rrggbb` hex
-/// - ANSI 256-color index (`"0"`–`"255"`)
-/// - Palette name lookup (resolved through the caller's palette)
-fn parse_palette_color(raw: &str) -> Result<Color, ThemeError> {
-    if let Some(hex) = raw.strip_prefix('#') {
-        if hex.len() == 6 {
-            let r = u8::from_str_radix(&hex[0..2], 16).map_err(|_| {
-                ThemeError::InvalidPaletteEntry {
-                    name: raw.into(),
-                    value: toml::Value::String(raw.into()),
-                }
-            })?;
-            let g = u8::from_str_radix(&hex[2..4], 16).map_err(|_| {
-                ThemeError::InvalidPaletteEntry {
-                    name: raw.into(),
-                    value: toml::Value::String(raw.into()),
-                }
-            })?;
-            let b = u8::from_str_radix(&hex[4..6], 16).map_err(|_| {
-                ThemeError::InvalidPaletteEntry {
-                    name: raw.into(),
-                    value: toml::Value::String(raw.into()),
-                }
-            })?;
-            return Ok(Color::Rgb(r, g, b));
-        }
-        return Err(ThemeError::InvalidPaletteEntry {
-            name: raw.into(),
-            value: toml::Value::String(raw.into()),
-        });
-    }
-
-    // ANSI index
-    if let Ok(idx) = raw.parse::<u8>() {
-        return Ok(Color::Indexed(idx));
-    }
-
-    Err(ThemeError::InvalidPaletteEntry {
-        name: raw.into(),
-        value: toml::Value::String(raw.into()),
-    })
-}
-
-/// Resolve a color reference used in a style value: try palette name first,
-/// then fall back to direct parsing (hex, ANSI index).
-fn resolve_color(name: &str, palette: &HashMap<String, Color>) -> Result<Color, ThemeError> {
-    if let Some(c) = palette.get(name) {
-        return Ok(*c);
-    }
-    parse_palette_color(name)
-}
-
-// ---------------------------------------------------------------------------
-// Modifier mapping
-// ---------------------------------------------------------------------------
-
-/// Map a Helix modifier string to a ratatui [`Modifier`].
-fn parse_modifier(raw: &str) -> Option<Modifier> {
-    match raw {
-        "bold" => Some(Modifier::BOLD),
-        "dim" => Some(Modifier::DIM),
-        "italic" => Some(Modifier::ITALIC),
-        "underlined" => Some(Modifier::UNDERLINED),
-        "slow_blink" | "slow-blink" => Some(Modifier::SLOW_BLINK),
-        "rapid_blink" | "rapid-blink" => Some(Modifier::RAPID_BLINK),
-        "reversed" => Some(Modifier::REVERSED),
-        "hidden" => Some(Modifier::HIDDEN),
-        "crossed_out" | "crossed-out" => Some(Modifier::CROSSED_OUT),
-        _ => None,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Style parsing
-// ---------------------------------------------------------------------------
-
-/// Parse a single scope style from a TOML value.
-///
-/// Value may be:
-/// - A string → foreground color
-/// - A table with optional `fg`, `bg`, `modifiers`, `underline`
-fn parse_style(
-    scope: &str,
-    value: &toml::Value,
-    palette: &HashMap<String, Color>,
-) -> Result<Style, ThemeError> {
-    match value {
-        toml::Value::String(s) => {
-            let color = resolve_color(s, palette).map_err(|_| ThemeError::InvalidStyle {
-                scope: scope.into(),
-                reason: format!("unknown color {s:?}"),
-            })?;
-            Ok(Style::default().fg(color))
-        }
-        toml::Value::Table(table) => parse_style_table(scope, table, palette),
-        _ => Err(ThemeError::InvalidStyle {
-            scope: scope.into(),
-            reason: format!("expected string or table, got {:?}", value.type_str()),
-        }),
-    }
-}
-
-fn parse_style_table(
-    scope: &str,
-    table: &toml::map::Map<String, toml::Value>,
-    palette: &HashMap<String, Color>,
-) -> Result<Style, ThemeError> {
-    let mut style = Style::default();
-
-    // Known keys — any unknown key is an error.
-    let known: HashSet<&str> = ["fg", "bg", "modifiers", "underline"]
-        .iter()
-        .copied()
-        .collect();
-
-    for key in table.keys() {
-        if !known.contains(key.as_str()) {
-            return Err(ThemeError::UnknownKey {
-                scope: scope.into(),
-                key: key.clone(),
-            });
-        }
-    }
-
-    // fg
-    if let Some(fg) = table.get("fg").and_then(|v| v.as_str()) {
-        let color = resolve_color(fg, palette).map_err(|_| ThemeError::InvalidStyle {
-            scope: scope.into(),
-            reason: format!("unknown fg color {fg:?}"),
-        })?;
-        style = style.fg(color);
-    }
-
-    // bg
-    if let Some(bg) = table.get("bg").and_then(|v| v.as_str()) {
-        let color = resolve_color(bg, palette).map_err(|_| ThemeError::InvalidStyle {
-            scope: scope.into(),
-            reason: format!("unknown bg color {bg:?}"),
-        })?;
-        style = style.bg(color);
-    }
-
-    // modifiers
-    if let Some(mods) = table.get("modifiers").and_then(|v| v.as_array()) {
-        for m in mods {
-            if let Some(name) = m.as_str() {
-                if let Some(modifier) = parse_modifier(name) {
-                    style = style.add_modifier(modifier);
-                } else {
-                    return Err(ThemeError::InvalidStyle {
-                        scope: scope.into(),
-                        reason: format!("unknown modifier {name:?}"),
-                    });
-                }
-            } else {
-                return Err(ThemeError::InvalidStyle {
-                    scope: scope.into(),
-                    reason: "modifiers must be strings".into(),
-                });
-            }
-        }
-    }
-
-    // underline
-    if let Some(ul) = table.get("underline").and_then(|v| v.as_table()) {
-        let ul_known: HashSet<&str> = ["color", "style"].iter().copied().collect();
-        for key in ul.keys() {
-            if !ul_known.contains(key.as_str()) {
-                return Err(ThemeError::UnknownKey {
-                    scope: scope.into(),
-                    key: format!("underline.{key}"),
-                });
-            }
-        }
-
-        if let Some(color_name) = ul.get("color").and_then(|v| v.as_str()) {
-            let color =
-                resolve_color(color_name, palette).map_err(|_| ThemeError::InvalidStyle {
-                    scope: scope.into(),
-                    reason: format!("unknown underline color {color_name:?}"),
-                })?;
-            style = style.underline_color(color);
-        }
-        // style (curl, etc.) is intentionally ignored for now.
-        style = style.add_modifier(Modifier::UNDERLINED);
-    }
-
-    Ok(style)
-}
-
-// ---------------------------------------------------------------------------
 // TOML merging for inheritance
 // ---------------------------------------------------------------------------
 
@@ -329,42 +104,10 @@ fn parse_style_table(
 /// - Child keys (except `palette`) overwrite parent keys.
 /// - `[palette]` tables are merged entry-by-entry so the child can override
 ///   individual colors without dropping unrelated parent entries.
-/// - `inherits` from the child is removed before final parsing.
-fn merge_theme_values(mut parent: toml::Value, child: toml::Value) -> toml::Value {
-    let Some(parent_table) = parent.as_table_mut() else {
-        return child;
-    };
-    let Some(child_table) = child.as_table() else {
-        return parent;
-    };
-
-    // Merge palette
-    let parent_palette = parent_table
-        .get("palette")
-        .and_then(|v| v.as_table())
-        .cloned()
-        .unwrap_or_default();
-    let child_palette = child_table
-        .get("palette")
-        .and_then(|v| v.as_table())
-        .cloned()
-        .unwrap_or_default();
-
-    let mut merged_palette = parent_palette.clone();
-    for (k, v) in &child_palette {
-        merged_palette.insert(k.clone(), v.clone());
-    }
-
-    // Overwrite / insert all child keys into parent
-    for (key, val) in child_table {
-        if key == "palette" {
-            parent_table.insert("palette".into(), toml::Value::Table(merged_palette.clone()));
-        } else {
-            parent_table.insert(key.clone(), val.clone());
-        }
-    }
-
-    parent
+/// - Metadata such as `inherits` remains in the merged document and is ignored
+///   by final style parsing.
+fn merge_theme_values(parent: toml::Value, child: toml::Value) -> toml::Value {
+    ux_config::theme::merge_theme_values(parent, child)
 }
 
 // ---------------------------------------------------------------------------
@@ -928,46 +671,91 @@ impl ThemeLoader {
 // ---------------------------------------------------------------------------
 
 fn parse_theme_root(name: &str, root: &toml::Value) -> Result<Theme, ThemeError> {
-    let table = root.as_table().ok_or(ThemeError::InvalidThemeRoot)?;
-
-    // Build palette: built-in + [palette] entries.
-    let mut palette = builtin_palette();
-    if let Some(pal) = table.get("palette").and_then(|v| v.as_table()) {
-        for (key, value) in pal {
-            let color_str = value
-                .as_str()
-                .ok_or_else(|| ThemeError::InvalidPaletteEntry {
-                    name: key.clone(),
-                    value: value.clone(),
-                })?;
-            let color = resolve_color(color_str, &palette).map_err(|_| {
-                ThemeError::InvalidPaletteEntry {
-                    name: key.clone(),
-                    value: value.clone(),
-                }
-            })?;
-            palette.insert(key.clone(), color);
-        }
-    }
-
-    // Parse scopes: every top-level key except Helix metadata.
-    let mut styles = HashMap::new();
-    for (key, value) in table {
-        if is_theme_metadata_key(key) {
-            continue;
-        }
-        let style = parse_style(key, value, &palette)?;
-        styles.insert(key.clone(), style);
-    }
-
+    let theme = ux_config::theme::parse_theme_value(name, root).map_err(theme_config_error)?;
     Ok(Theme {
-        name: name.into(),
-        styles,
+        name: theme.name().to_string(),
+        styles: theme
+            .styles()
+            .iter()
+            .map(|(scope, style)| (scope.clone(), ratatui_style(style)))
+            .collect(),
     })
 }
 
-fn is_theme_metadata_key(key: &str) -> bool {
-    matches!(key, "palette" | "inherits" | "rainbow")
+fn theme_config_error(error: ux_config::theme::ThemeError) -> ThemeError {
+    use ux_config::theme::ThemeError as ConfigError;
+    match error {
+        ConfigError::Toml(error) => ThemeError::InvalidStyle {
+            scope: "<theme>".to_string(),
+            reason: error.to_string(),
+        },
+        ConfigError::InvalidThemeRoot => ThemeError::InvalidThemeRoot,
+        ConfigError::InvalidInherits { value } => ThemeError::InvalidInherits { value },
+        ConfigError::InvalidPaletteEntry { name, value } => {
+            ThemeError::InvalidPaletteEntry { name, value }
+        }
+        ConfigError::InvalidStyle { scope, reason } => {
+            ThemeError::InvalidStyle { scope, reason }
+        }
+        ConfigError::UnknownKey { scope, key } => ThemeError::UnknownKey { scope, key },
+    }
+}
+
+fn ratatui_style(style: &ux_config::theme::ThemeStyle) -> Style {
+    let mut result = Style::default();
+    if let Some(color) = style.foreground {
+        result = result.fg(ratatui_color(color));
+    }
+    if let Some(color) = style.background {
+        result = result.bg(ratatui_color(color));
+    }
+    if let Some(color) = style.underline_color {
+        result = result.underline_color(ratatui_color(color));
+    }
+    for modifier in &style.modifiers {
+        result = result.add_modifier(ratatui_modifier(*modifier));
+    }
+    result
+}
+
+fn ratatui_color(color: ux_config::theme::ThemeColor) -> Color {
+    use ux_config::theme::ThemeColor;
+    match color {
+        ThemeColor::Default => Color::Reset,
+        ThemeColor::Black => Color::Black,
+        ThemeColor::Red => Color::Red,
+        ThemeColor::Green => Color::Green,
+        ThemeColor::Yellow => Color::Yellow,
+        ThemeColor::Blue => Color::Blue,
+        ThemeColor::Magenta => Color::Magenta,
+        ThemeColor::Cyan => Color::Cyan,
+        ThemeColor::Gray => Color::Gray,
+        ThemeColor::LightRed => Color::LightRed,
+        ThemeColor::LightGreen => Color::LightGreen,
+        ThemeColor::LightYellow => Color::LightYellow,
+        ThemeColor::LightBlue => Color::LightBlue,
+        ThemeColor::LightMagenta => Color::LightMagenta,
+        ThemeColor::LightCyan => Color::LightCyan,
+        ThemeColor::DarkGray => Color::DarkGray,
+        ThemeColor::White => Color::White,
+        ThemeColor::Indexed(index) => Color::Indexed(index),
+        ThemeColor::Rgb(red, green, blue) => Color::Rgb(red, green, blue),
+    }
+}
+
+fn ratatui_modifier(modifier: ux_config::theme::ThemeModifier) -> Modifier {
+    use ux_config::theme::ThemeModifier;
+    match modifier {
+        ThemeModifier::Bold => Modifier::BOLD,
+        ThemeModifier::Dim => Modifier::DIM,
+        ThemeModifier::Italic => Modifier::ITALIC,
+        ThemeModifier::Underlined => Modifier::UNDERLINED,
+        ThemeModifier::SlowBlink => Modifier::SLOW_BLINK,
+        ThemeModifier::RapidBlink => Modifier::RAPID_BLINK,
+        ThemeModifier::Reversed => Modifier::REVERSED,
+        ThemeModifier::Hidden => Modifier::HIDDEN,
+        ThemeModifier::CrossedOut => Modifier::CROSSED_OUT,
+    }
 }
 
 // ---------------------------------------------------------------------------
