@@ -183,7 +183,7 @@ pub fn parse_theme_value(name: &str, root: &toml::Value) -> Result<Theme, ThemeE
                     name: key.clone(),
                     value: value.clone(),
                 })?;
-            let color = resolve_color(color_name, &palette).map_err(|_| {
+            let color = resolve_color(color_name, &palette).ok_or_else(|| {
                 ThemeError::InvalidPaletteEntry {
                     name: key.clone(),
                     value: value.clone(),
