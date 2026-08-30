@@ -96,6 +96,14 @@ fn keybinding_issue(issue: ux_config::keybindings::KeybindingIssue) -> Navigatio
     }
 }
 
+/// Parsed keybindings ready to be resolved against an application's action
+/// registry.
+///
+/// Use [`Self::from_toml`] for tui-pages' generic TOML format. If an upstream
+/// parser already produced a renderer-neutral [`RawKeymap`], use
+/// [`Self::from_keymap`] or `from_keymap_with_canvas_preset` instead.
+/// Applications with their own configuration schema should parse that schema
+/// outside tui-pages and use the structured constructors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeybindingConfig {
     pub keymap: RawKeymap,
@@ -107,6 +115,11 @@ pub struct KeybindingConfig {
 }
 
 impl KeybindingConfig {
+    /// Parse tui-pages' generic `[keymap.*]` and optional `[canvas]` TOML.
+    ///
+    /// Use this when the source is already in the public tui-pages format. Do
+    /// not first serialize an existing [`RawKeymap`] just to call this method;
+    /// use [`Self::from_keymap`] for already-parsed data.
     pub fn from_toml(source: &str) -> Result<Self, KeybindingConfigError> {
         let value = if source.trim().is_empty() {
             Value::Table(Map::new())
@@ -115,9 +128,8 @@ impl KeybindingConfig {
         };
         let root = value.as_table().cloned().unwrap_or_else(Map::new);
 
-        #[cfg_attr(not(feature = "canvas"), allow(unused_mut))]
         let parsed = RawKeymap::from_root(&root);
-        let mut keymap = parsed.document;
+        let keymap = parsed.document;
         let keymap_issues = parsed.issues.into_iter().map(keybinding_issue).collect();
 
         #[cfg(feature = "canvas")]
@@ -148,21 +160,13 @@ impl KeybindingConfig {
                 .and_then(Value::as_table)
                 .cloned()
                 .unwrap_or_default();
-            fold_keymap_canvas_overrides(&mut keymap, &mut canvas_overrides);
 
-            let canvas_overrides_toml = if canvas_overrides.is_empty() {
-                String::new()
-            } else {
-                toml::to_string(&Value::Table(canvas_overrides))
-                    .map_err(KeybindingConfigError::Serialize)?
-            };
-
-            Ok(Self {
+            Self::from_keymap_parts(
                 keymap,
                 keymap_issues,
                 canvas_preset,
-                canvas_overrides_toml,
-            })
+                canvas_overrides,
+            )
         }
 
         #[cfg(not(feature = "canvas"))]
@@ -172,6 +176,67 @@ impl KeybindingConfig {
                 keymap_issues,
             })
         }
+    }
+
+    /// Build configuration from an already-parsed renderer-neutral keymap.
+    ///
+    /// Use this for structured integrations and non-TOML application schemas.
+    /// Canvas-enabled builds use the Vim preset unless another is supplied via
+    /// `from_keymap_with_canvas_preset`.
+    pub fn from_keymap(keymap: RawKeymap) -> Result<Self, KeybindingConfigError> {
+        #[cfg(feature = "canvas")]
+        {
+            Self::from_keymap_with_canvas_preset(keymap, BuiltinCanvasKeybindingPreset::Vim)
+        }
+
+        #[cfg(not(feature = "canvas"))]
+        {
+            Ok(Self {
+                keymap,
+                keymap_issues: Vec::new(),
+            })
+        }
+    }
+
+    /// Build configuration from an already-parsed renderer-neutral keymap and
+    /// an explicitly selected canvas editing preset.
+    ///
+    /// Use this instead of generating `[canvas] preset = "..."` TOML when the
+    /// host application already stores the preset as structured data.
+    #[cfg(feature = "canvas")]
+    pub fn from_keymap_with_canvas_preset(
+        keymap: RawKeymap,
+        canvas_preset: BuiltinCanvasKeybindingPreset,
+    ) -> Result<Self, KeybindingConfigError> {
+        Self::from_keymap_parts(
+            keymap,
+            Vec::new(),
+            canvas_preset,
+            Map::new(),
+        )
+    }
+
+    #[cfg(feature = "canvas")]
+    fn from_keymap_parts(
+        mut keymap: RawKeymap,
+        keymap_issues: Vec<NavigationPresetIssue>,
+        canvas_preset: BuiltinCanvasKeybindingPreset,
+        mut canvas_overrides: Map<String, Value>,
+    ) -> Result<Self, KeybindingConfigError> {
+        fold_keymap_canvas_overrides(&mut keymap, &mut canvas_overrides);
+        let canvas_overrides_toml = if canvas_overrides.is_empty() {
+            String::new()
+        } else {
+            toml::to_string(&Value::Table(canvas_overrides))
+                .map_err(KeybindingConfigError::Serialize)?
+        };
+
+        Ok(Self {
+            keymap,
+            keymap_issues,
+            canvas_preset,
+            canvas_overrides_toml,
+        })
     }
 
     #[cfg(feature = "canvas")]

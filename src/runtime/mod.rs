@@ -850,6 +850,10 @@ where
         self.reset_input_routing();
     }
 
+    /// Parse and apply tui-pages' generic TOML to an existing runtime.
+    ///
+    /// Use this for runtime reloads when the host stores `[keymap.*]` /
+    /// `[canvas]` TOML directly.
     pub fn apply_keybindings_toml(
         &mut self,
         source: &str,
@@ -883,6 +887,10 @@ where
     /// the builder's `keybindings_toml`. Persisting the string is the caller's
     /// job, e.g. `std::fs::write(path, app.export_keybindings_toml()?)?;`, and a
     /// later launch loads it back via `builder.keybindings_toml(&contents)`.
+    ///
+    /// Use this for applications that persist tui-pages' generic TOML format.
+    /// Applications with their own config schema should save through that
+    /// schema instead of replacing their application config with this output.
     pub fn export_keybindings_toml(&self) -> Result<String, KeybindingConfigError>
     where
         A: Clone + PartialEq + From<NavigationAction>,
@@ -2096,12 +2104,22 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
 where
     A: Clone + PartialEq + From<NavigationAction>,
 {
+    /// Parse and apply tui-pages' generic keybinding TOML.
+    ///
+    /// Use this when the host stores `[keymap.*]` / `[canvas]` directly. If the
+    /// host already parsed its own configuration format, construct a
+    /// [`KeybindingConfig`] and call [`Self::keybindings_config`] instead.
     pub fn keybindings_toml(mut self, source: &str) -> Result<Self, KeybindingConfigError> {
         let config = KeybindingConfig::from_toml(source)?;
         self = self.keybindings_config(config)?;
         Ok(self)
     }
 
+    /// Apply an already-parsed structured keybinding configuration.
+    ///
+    /// Use this when the host has its own config schema or parser. It avoids a
+    /// structured-data → TOML → structured-data round trip. File discovery and
+    /// persistence remain the host application's responsibility.
     pub fn keybindings_config(
         mut self,
         config: KeybindingConfig,

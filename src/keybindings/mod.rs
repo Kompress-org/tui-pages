@@ -12,6 +12,15 @@
 //!     .vim_defaults()   // or .emacs_defaults() / .helix_defaults() — pick one
 //!     .build();
 //! ```
+//!
+//! # Choosing a configuration entry point
+//!
+//! Use `keybindings_toml` when the application stores tui-pages' generic
+//! `[keymap.*]` / `[canvas]` TOML format. Use `keybindings_config` when another
+//! layer has already parsed an application-specific format into a
+//! [`KeybindingConfig`]. The structured path avoids serializing parsed data back
+//! to TOML only for tui-pages to parse it again. Both paths produce the same
+//! runtime configuration; neither API reads or writes files.
 
 mod action;
 mod action_macro;
