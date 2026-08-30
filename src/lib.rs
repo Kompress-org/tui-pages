@@ -27,6 +27,8 @@ pub mod key_menu;
 pub mod keybindings;
 pub mod navigation;
 #[cfg(feature = "tui")]
+pub mod pane;
+#[cfg(feature = "tui")]
 pub mod picker;
 #[cfg(feature = "tui")]
 pub mod prompt;
@@ -124,6 +126,11 @@ pub use keybindings::{
 pub use navigation::{
     BufferState, NavigationCoordinator, NavigationEvent, NavigationResult, NavigationRouter,
     PaneId, PaneSession, PaneSplit, ViewBuffer, WorkspaceState,
+};
+#[cfg(feature = "tui")]
+pub use pane::{
+    PaneGroup, PaneGroupState, PaneLayoutAction, PaneLayoutContext, PaneLayoutOwner,
+    PaneLayoutStore, PaneSpec,
 };
 #[cfg(feature = "tui")]
 pub use picker::PickerEffect;

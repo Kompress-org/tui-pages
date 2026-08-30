@@ -1,0 +1,569 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keybindings::NavigationAction;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum View {
+        Main,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Action {
+        Nav(NavigationAction),
+        Unhandled,
+    }
+
+    impl From<NavigationAction> for Action {
+        fn from(value: NavigationAction) -> Self {
+            Self::Nav(value)
+        }
+    }
+
+    struct Handler;
+
+    impl TuiActionHandler<View, Action, ()> for Handler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            _action: Action,
+            _ctx: ActionContext<View>,
+            _state: &mut (),
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec {
+        PageSpec::new()
+    }
+
+    struct ContinueHandler;
+
+    impl TuiActionHandler<View, Action, (usize, usize)> for ContinueHandler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            _action: Action,
+            _ctx: ActionContext<View>,
+            state: &mut (usize, usize),
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.0 += 1;
+            Ok(ActionOutcome::continue_routing())
+        }
+
+        fn handle_text(
+            &mut self,
+            _chord: KeyChord,
+            _ctx: ActionContext<View>,
+            state: &mut (usize, usize),
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.1 += 1;
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn stateful_page_spec(
+        _view: &View,
+        _state: &(usize, usize),
+        _focus: Option<&FocusTarget>,
+    ) -> PageSpec {
+        PageSpec::new()
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum TestActionLayer {
+        Choice,
+        Page,
+        Application,
+    }
+
+    struct LayeredHandler;
+
+    impl Default for LayeredHandler {
+        fn default() -> Self {
+            Self
+        }
+    }
+
+    impl TuiActionHandler<View, Action, Vec<&'static str>> for LayeredHandler {
+        type Error = std::convert::Infallible;
+        type Layer = TestActionLayer;
+
+        fn action_layers() -> &'static [Self::Layer] {
+            &[
+                TestActionLayer::Choice,
+                TestActionLayer::Page,
+                TestActionLayer::Application,
+            ]
+        }
+
+        fn begin_action(
+            &mut self,
+            _action: &Action,
+            _ctx: &ActionContext<View>,
+            state: &mut Vec<&'static str>,
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<(), Self::Error> {
+            state.push("begin");
+            Ok(())
+        }
+
+        fn handle_action_layer(
+            &mut self,
+            layer: Self::Layer,
+            action: &Action,
+            _ctx: &ActionContext<View>,
+            state: &mut Vec<&'static str>,
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.push(match layer {
+                TestActionLayer::Choice => "choice",
+                TestActionLayer::Page => "page",
+                TestActionLayer::Application => "application",
+            });
+            if layer == TestActionLayer::Page && matches!(action, Action::Nav(_)) {
+                Ok(ActionOutcome::none())
+            } else {
+                Ok(ActionOutcome::continue_routing())
+            }
+        }
+
+        fn handle_action(
+            &mut self,
+            _action: Action,
+            _ctx: ActionContext<View>,
+            state: &mut Vec<&'static str>,
+            _runtime: RuntimeContext<'_, Action>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.push("default");
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn layered_page_spec(
+        _view: &View,
+        _state: &Vec<&'static str>,
+        _focus: Option<&FocusTarget>,
+    ) -> PageSpec {
+        PageSpec::new()
+    }
+
+    #[test]
+    fn runtime_traverses_registered_action_layers_and_stops_when_handled() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(layered_page_spec)
+            .handler(LayeredHandler::default())
+            .bind(modes::GLOBAL, "x", Action::Nav(NavigationAction::Quit))
+            .build();
+        let mut state = Vec::new();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(state, vec!["begin", "choice", "page"]);
+    }
+
+    #[test]
+    fn runtime_reaches_the_default_handler_after_all_registered_layers_continue() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(layered_page_spec)
+            .handler(LayeredHandler::default())
+            .bind(modes::GLOBAL, "x", Action::Unhandled)
+            .build();
+        let mut state = Vec::new();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(
+            state,
+            vec!["begin", "choice", "page", "application", "default"]
+        );
+    }
+
+    #[test]
+    fn continued_actions_automatically_reach_the_next_input_layer() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(stateful_page_spec)
+            .handler(ContinueHandler)
+            .bind(modes::GLOBAL, "x", Action::Nav(NavigationAction::Quit))
+            .build();
+        let mut state = (0, 0);
+
+        let output = app
+            .handle_key(
+                KeyEvent::new(
+                    crossterm::event::KeyCode::Char('x'),
+                    crossterm::event::KeyModifiers::NONE,
+                ),
+                &mut state,
+            )
+            .unwrap();
+
+        assert_eq!(state, (1, 1));
+        assert_eq!(output.status, TuiPagesStatus::TextHandled);
+    }
+
+    #[test]
+    fn runtime_rebind_keymap_and_reset_restore_defaults() {
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(page_spec)
+            .handler(Handler)
+            .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
+            .build();
+
+        let report = app
+            .rebind_keymap("global", "ctrl+q", Action::Nav(NavigationAction::Quit))
+            .unwrap();
+        assert!(report.is_empty());
+        let global = app.input.registry.maps.get("global").unwrap();
+        assert!(
+            global
+                .bindings
+                .contains_key(&crate::input::try_parse_binding("ctrl+q").unwrap())
+        );
+        assert!(
+            !global
+                .bindings
+                .contains_key(&crate::input::try_parse_binding("ctrl+c").unwrap())
+        );
+
+        app.reset_keybindings_to_defaults();
+        let global = app.input.registry.maps.get("global").unwrap();
+        assert!(
+            global
+                .bindings
+                .contains_key(&crate::input::try_parse_binding("ctrl+c").unwrap())
+        );
+        assert!(
+            !global
+                .bindings
+                .contains_key(&crate::input::try_parse_binding("ctrl+q").unwrap())
+        );
+    }
+
+    #[test]
+    fn export_keybindings_toml_round_trips_and_is_idempotent() {
+        // Config override (`focus_next = j` in general) + a runtime rebind
+        // (`quit = ctrl+q` in global), exported and reloaded into a fresh app.
+        let mut app = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(page_spec)
+            .handler(Handler)
+            .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
+            .keybindings_toml("[keymap.general]\nfocus_next = [\"j\"]\n")
+            .unwrap()
+            .build();
+        app.rebind_keymap("global", "ctrl+q", Action::Nav(NavigationAction::Quit))
+            .unwrap();
+
+        let exported = app.export_keybindings_toml().unwrap();
+
+        let reloaded = TuiPages::<View, Action>::builder(View::Main)
+            .page_fn(page_spec)
+            .handler(Handler)
+            .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
+            .keybindings_toml(&exported)
+            .unwrap()
+            .build();
+
+        let general = reloaded.input.registry.maps.get("general").unwrap();
+        assert!(
+            general
+                .bindings
+                .contains_key(&crate::input::try_parse_binding("j").unwrap())
+        );
+        let global = reloaded.input.registry.maps.get("global").unwrap();
+        assert!(
+            global
+                .bindings
+                .contains_key(&crate::input::try_parse_binding("ctrl+q").unwrap())
+        );
+
+        // Re-exporting the reloaded state yields the identical document.
+        assert_eq!(reloaded.export_keybindings_toml().unwrap(), exported);
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum MacroAction {
+        Nav(NavigationAction),
+        Save,
+        Exit,
+        Unhandled,
+    }
+
+    impl From<NavigationAction> for MacroAction {
+        fn from(value: NavigationAction) -> Self {
+            Self::Nav(value)
+        }
+    }
+
+    #[derive(Default)]
+    struct MacroState {
+        handled: Vec<MacroAction>,
+        pending_ticket: Option<ActionTicket>,
+        fail_save: bool,
+    }
+
+    struct MacroHandler;
+
+    impl TuiActionHandler<View, MacroAction, MacroState> for MacroHandler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            action: MacroAction,
+            _ctx: ActionContext<View>,
+            state: &mut MacroState,
+            runtime: RuntimeContext<'_, MacroAction>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.handled.push(action);
+            if action == MacroAction::Unhandled {
+                return Ok(ActionOutcome::continue_routing());
+            }
+            if action == MacroAction::Save {
+                let execution = if state.fail_save {
+                    ActionExecution::Failed
+                } else {
+                    state.pending_ticket = Some(runtime.action_ticket);
+                    ActionExecution::Pending(runtime.action_ticket)
+                };
+                return Ok(ActionOutcome::none().with_execution(execution));
+            }
+            Ok(ActionOutcome::none())
+        }
+    }
+
+    fn macro_page_spec(
+        _view: &View,
+        _state: &MacroState,
+        _focus: Option<&FocusTarget>,
+    ) -> PageSpec {
+        PageSpec::new()
+    }
+
+    fn macro_app() -> TuiPages<View, MacroAction, PageFn<View, MacroState>, MacroHandler> {
+        let registry = crate::keybindings::ActionRegistry::from_entries(vec![
+            crate::input::BindableActionInfo::new(MacroAction::Save, "save", "Save"),
+            crate::input::BindableActionInfo::new(MacroAction::Exit, "exit", "Exit"),
+            crate::input::BindableActionInfo::new(MacroAction::Unhandled, "unhandled", "Unhandled"),
+        ]);
+        TuiPages::<View, MacroAction>::builder(View::Main)
+            .page_fn(macro_page_spec)
+            .handler(MacroHandler)
+            .action_registry(registry)
+            // A builtin default on `x`, which the config below rebinds to the
+            // `saveandexit` macro. Mirrors a real app (defaults underneath, user
+            // config on top) and makes the keymap emit an override notice whose
+            // new action is a macro.
+            .bind(modes::GLOBAL, "x", MacroAction::Save)
+            .action_macros_toml(
+                "[macros]\nsaveandexit = [\"save\", \"exit\"]\nskipandexit = [\"unhandled\", \"exit\"]\n",
+            )
+            .unwrap()
+            .keybindings_toml(
+                "[keymap.global]\nsaveandexit = [\"x\"]\nskipandexit = [\"y\"]\n",
+            )
+            .unwrap()
+            .build()
+    }
+
+    #[test]
+    fn action_macro_waits_for_pending_action_before_continuing() {
+        let mut app = macro_app();
+        let mut state = MacroState::default();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+        assert_eq!(state.handled, vec![MacroAction::Save]);
+
+        let ticket = state.pending_ticket.take().unwrap();
+        let result = app.resume_action_macro(ticket, true, &mut state).unwrap();
+        assert_eq!(
+            result,
+            ActionMacroResume::Completed {
+                quit_requested: false
+            }
+        );
+        assert_eq!(state.handled, vec![MacroAction::Save, MacroAction::Exit]);
+    }
+
+    #[test]
+    fn keymap_resolves_a_macro_name_to_its_expanded_target() {
+        let app = macro_app();
+
+        let target = app
+            .input
+            .registry
+            .match_action(&parse_binding("x"), &["global"])
+            .expect("the configured macro binding resolves");
+
+        match target {
+            BindingTarget::Macro(action_macro) => {
+                assert_eq!(action_macro.name(), "saveandexit");
+                assert_eq!(
+                    action_macro.actions().copied().collect::<Vec<_>>(),
+                    vec![MacroAction::Save, MacroAction::Exit]
+                );
+            }
+            BindingTarget::Action(action) => {
+                panic!("expected a macro target, got the single action {action:?}")
+            }
+        }
+    }
+
+    #[test]
+    fn macro_keys_are_looked_up_by_name_not_by_contained_action() {
+        let app = macro_app();
+
+        assert_eq!(app.keys_for_macro("saveandexit"), vec!["x".to_string()]);
+        assert_eq!(app.key_for_macro("saveandexit").as_deref(), Some("x"));
+        assert!(app.keys_for_macro("nonexistent").is_empty());
+        // `Save` only runs as part of the macro, so it has no key of its own.
+        assert!(app.keys_for(&MacroAction::Save).is_empty());
+    }
+
+    #[test]
+    fn macro_targets_report_their_name_rather_than_their_expansion() {
+        let app = macro_app();
+        let target = app
+            .input
+            .registry
+            .match_action(&parse_binding("x"), &["global"])
+            .expect("the configured macro binding resolves");
+
+        // Notices format actions with `{:?}`; a macro must not dump its whole
+        // expanded action list into every diagnostic line.
+        assert_eq!(format!("{target:?}"), "macro \"saveandexit\"");
+        assert_eq!(
+            format!("{:?}", BindingTarget::Action(MacroAction::Save)),
+            "Save"
+        );
+    }
+
+    /// The whole public reporting path in one go: the keymap produces a notice
+    /// whose new action is a macro, the runtime facade hands it out, and the
+    /// rendered text names the macro instead of dumping its expansion.
+    ///
+    /// Asserts the complete message rather than substrings on purpose. The
+    /// macro is called `saveandexit` and one of its actions is `Exit`, so a
+    /// `contains`-style check could pass or fail for reasons unrelated to the
+    /// leak it is meant to catch.
+    #[test]
+    fn macro_override_notice_reports_the_macro_by_name() {
+        let mut app = macro_app();
+
+        let report = app
+            .take_keybinding_report()
+            .expect("building with a keymap config leaves a report to read");
+
+        assert!(!report.is_empty());
+        assert_eq!(report.len(), 1);
+        assert_eq!(report.notices().len(), 1);
+
+        let notice = report.notices().next().expect("the report has one notice");
+        assert_eq!(
+            notice.to_string(),
+            "user binding [KeyChord { code: Char('x'), modifiers: KeyModifiers(0x0) }] \
+             in mode \"global\" overrides default Save with macro \"saveandexit\"",
+        );
+
+        // Printing the whole report yields the same single line.
+        assert_eq!(report.to_string(), notice.to_string());
+    }
+
+    #[test]
+    fn action_macro_exports_through_the_normal_keybinding_store() {
+        let app = macro_app();
+
+        let exported = app.export_keybindings_toml().unwrap();
+
+        assert!(exported.contains("saveandexit = [\"x\"]"));
+    }
+
+    #[test]
+    fn unhandled_action_does_not_discard_remaining_macro_actions() {
+        let mut app = macro_app();
+        let mut state = MacroState::default();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('y'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(
+            state.handled,
+            vec![MacroAction::Unhandled, MacroAction::Exit]
+        );
+    }
+
+    #[test]
+    fn failed_pending_action_cancels_remaining_macro_actions() {
+        let mut app = macro_app();
+        let mut state = MacroState::default();
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+        let ticket = state.pending_ticket.take().unwrap();
+        let result = app.resume_action_macro(ticket, false, &mut state).unwrap();
+
+        assert_eq!(result, ActionMacroResume::Cancelled);
+        assert_eq!(state.handled, vec![MacroAction::Save]);
+    }
+
+    #[test]
+    fn synchronous_action_failure_cancels_remaining_macro_actions() {
+        let mut app = macro_app();
+        let mut state = MacroState {
+            fail_save: true,
+            ..MacroState::default()
+        };
+
+        app.handle_key(
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char('x'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+            &mut state,
+        )
+        .unwrap();
+
+        assert_eq!(state.handled, vec![MacroAction::Save]);
+    }
+}
