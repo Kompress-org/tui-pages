@@ -145,7 +145,7 @@ impl CanvasTheme for crate::ThemeStyles {
         self.background
     }
     fn label(&self) -> Style {
-        self.muted
+        self.text
     }
     fn label_active(&self) -> Style {
         self.line_number_selected
