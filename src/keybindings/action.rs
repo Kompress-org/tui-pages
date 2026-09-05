@@ -9,6 +9,10 @@ use crate::runtime::{ActionOutcome, TuiEffect};
 /// Page-level actions that any editor preset can map to keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NavigationAction {
+    FocusUp,
+    FocusDown,
+    FocusLeft,
+    FocusRight,
     FocusNext,
     FocusPrev,
     Activate,
@@ -53,7 +57,11 @@ impl fmt::Display for ParseNavigationActionError {
 impl std::error::Error for ParseNavigationActionError {}
 
 impl NavigationAction {
-    pub const FOCUS: [NavigationAction; 5] = [
+    pub const FOCUS: [NavigationAction; 9] = [
+        NavigationAction::FocusUp,
+        NavigationAction::FocusDown,
+        NavigationAction::FocusLeft,
+        NavigationAction::FocusRight,
         NavigationAction::FocusNext,
         NavigationAction::FocusPrev,
         NavigationAction::Activate,
@@ -114,8 +122,11 @@ impl NavigationAction {
 
     pub fn to_effect<V, O, M>(self) -> TuiEffect<V, O, M> {
         match self {
-            NavigationAction::FocusNext => TuiEffect::Focus(FocusIntent::Next),
-            NavigationAction::FocusPrev => TuiEffect::Focus(FocusIntent::Prev),
+            // Spatial page handlers consume directional actions before this linear fallback.
+            NavigationAction::FocusDown | NavigationAction::FocusRight
+            | NavigationAction::FocusNext => TuiEffect::Focus(FocusIntent::Next),
+            NavigationAction::FocusUp | NavigationAction::FocusLeft
+            | NavigationAction::FocusPrev => TuiEffect::Focus(FocusIntent::Prev),
             NavigationAction::Activate => TuiEffect::Focus(FocusIntent::Activate),
             NavigationAction::LeaveSection => TuiEffect::Focus(FocusIntent::LeaveSection),
             NavigationAction::Quit => TuiEffect::Quit,
@@ -141,6 +152,10 @@ impl FromStr for NavigationAction {
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let normalized = name.replace('-', "_").to_ascii_lowercase();
         match normalized.as_str() {
+            "focus_up" => Ok(NavigationAction::FocusUp),
+            "focus_down" => Ok(NavigationAction::FocusDown),
+            "focus_left" => Ok(NavigationAction::FocusLeft),
+            "focus_right" => Ok(NavigationAction::FocusRight),
             "focus_next" => Ok(NavigationAction::FocusNext),
             "focus_prev" => Ok(NavigationAction::FocusPrev),
             "activate" => Ok(NavigationAction::Activate),
@@ -192,6 +207,34 @@ impl<'de> serde::Deserialize<'de> for NavigationAction {
 }
 
 pub const NAVIGATION_ACTION_INFOS: &[NavigationActionInfo] = &[
+    NavigationActionInfo {
+        action: NavigationAction::FocusUp,
+        name: "focus_up",
+        label: "Focus up",
+        description: "Move focus up; use linear navigation when the page has no directional handler.",
+        category: "Focus",
+    },
+    NavigationActionInfo {
+        action: NavigationAction::FocusDown,
+        name: "focus_down",
+        label: "Focus down",
+        description: "Move focus down; use linear navigation when the page has no directional handler.",
+        category: "Focus",
+    },
+    NavigationActionInfo {
+        action: NavigationAction::FocusLeft,
+        name: "focus_left",
+        label: "Focus left",
+        description: "Move focus left; use linear navigation when the page has no directional handler.",
+        category: "Focus",
+    },
+    NavigationActionInfo {
+        action: NavigationAction::FocusRight,
+        name: "focus_right",
+        label: "Focus right",
+        description: "Move focus right; use linear navigation when the page has no directional handler.",
+        category: "Focus",
+    },
     NavigationActionInfo {
         action: NavigationAction::FocusNext,
         name: "focus_next",
@@ -368,6 +411,19 @@ mod tests {
             NavigationAction::infos().len(),
             NavigationAction::all().count()
         );
+    }
+
+    #[test]
+    fn directional_actions_fall_back_to_linear_focus() {
+        for (action, intent) in [
+            (NavigationAction::FocusUp, FocusIntent::Prev),
+            (NavigationAction::FocusLeft, FocusIntent::Prev),
+            (NavigationAction::FocusDown, FocusIntent::Next),
+            (NavigationAction::FocusRight, FocusIntent::Next),
+        ] {
+            let outcome: ActionOutcome<(), (), ()> = navigation_action_outcome(action);
+            assert_eq!(outcome.effects, vec![TuiEffect::Focus(intent)]);
+        }
     }
 
     #[test]

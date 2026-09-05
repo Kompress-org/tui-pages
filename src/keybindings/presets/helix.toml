@@ -1,7 +1,11 @@
 [general]
 mode = "general"
-focus_next = ["j", "l", "down", "right", "end", "tab"]
-focus_prev = ["h", "k", "left", "up", "home", "shift+tab", "backtab"]
+focus_down = ["j", "down"]
+focus_up = ["k", "up"]
+focus_left = ["h", "left"]
+focus_right = ["l", "right"]
+focus_next = ["end", "tab"]
+focus_prev = ["home", "shift+tab", "backtab"]
 activate = ["enter"]
 leave_section = ["esc"]
 

@@ -364,12 +364,17 @@ mod tests {
         bind_helix_navigation_defaults(registry.map_mut(modes::GENERAL.as_str()));
         let mut pipeline = InputPipeline::new(registry);
 
-        let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
-        match pipeline.process(j, &[modes::GENERAL], false) {
-            crate::input::PipelineResponse::Execute(TestAction::Nav(
-                NavigationAction::FocusNext,
-            )) => {}
-            other => panic!("expected FocusNext, got {other:?}"),
+        for (key, action) in [
+            (KeyCode::Char('j'), NavigationAction::FocusDown),
+            (KeyCode::Char('k'), NavigationAction::FocusUp),
+            (KeyCode::Char('h'), NavigationAction::FocusLeft),
+            (KeyCode::Char('l'), NavigationAction::FocusRight),
+            (KeyCode::Left, NavigationAction::FocusLeft),
+            (KeyCode::Right, NavigationAction::FocusRight),
+            (KeyCode::Tab, NavigationAction::FocusNext),
+        ] {
+            assert_eq!(pipeline.process(KeyEvent::new(key, KeyModifiers::empty()), &[modes::GENERAL], false),
+                crate::input::PipelineResponse::Execute(TestAction::Nav(action)));
         }
 
         let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::empty());

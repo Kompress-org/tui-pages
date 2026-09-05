@@ -15,6 +15,15 @@ Page-level default keymaps for **tui-pages** (focus, quit, buffers, panes).
 | `presets/emacs.toml` | GNU Emacs key data → `.emacs_defaults()` |
 | `presets/helix.toml` | Helix key data → `.helix_defaults()` |
 
+## Directional Helix focus
+
+Helix binds `h/j/k/l` and the arrow keys to `FocusLeft`, `FocusDown`,
+`FocusUp`, and `FocusRight`. Tab and Shift+Tab retain linear next/previous
+focus. A page with directional navigation should handle these actions before
+calling `try_standard_navigation_action`. The standard handler is the linear
+fallback: left/up become previous, right/down become next. It does not infer
+spatial relationships from rendered widgets.
+
 ## Add another editor
 
 1. Add `presets/kakoune.toml` using existing [`NavigationAction`] names.
