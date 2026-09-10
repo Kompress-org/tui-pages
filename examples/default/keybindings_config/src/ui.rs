@@ -11,7 +11,7 @@ use ratatui::{
 };
 use tui_pages::FocusTarget;
 
-use crate::State;
+use crate::{Control, State};
 
 /// The live keys for the actions the footer advertises.
 pub struct Keys {
@@ -24,9 +24,9 @@ pub struct Keys {
 pub fn render(
     frame: &mut Frame,
     state: &State,
-    focus: Option<FocusTarget>,
+    focus: Option<FocusTarget<Control>>,
     keys: &Keys,
-    buttons: &[String],
+    buttons: &[(Control, String)],
 ) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
@@ -81,8 +81,8 @@ fn render_body(
     frame: &mut Frame,
     area: Rect,
     state: &State,
-    focus: &Option<FocusTarget>,
-    buttons: &[String],
+    focus: &Option<FocusTarget<Control>>,
+    buttons: &[(Control, String)],
 ) {
     let columns = if state.sidebar_open {
         Layout::default()
@@ -115,8 +115,8 @@ fn render_body(
         .constraints(constraints)
         .split(main_area);
 
-    for (index, label) in buttons.iter().enumerate() {
-        render_button(frame, slots[index], label, focus, index);
+    for (index, (control, label)) in buttons.iter().enumerate() {
+        render_button(frame, slots[index], label, focus, *control);
     }
 }
 
@@ -124,10 +124,10 @@ fn render_button(
     frame: &mut Frame,
     area: Rect,
     label: &str,
-    focus: &Option<FocusTarget>,
-    index: usize,
+    focus: &Option<FocusTarget<Control>>,
+    control: Control,
 ) {
-    let focused = matches!(focus, Some(FocusTarget::Button(i)) if *i == index);
+    let focused = matches!(focus, Some(FocusTarget::Button(i)) if *i == control);
     let style = if focused {
         Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
     } else {

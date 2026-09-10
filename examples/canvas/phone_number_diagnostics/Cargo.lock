@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "tui-canvas"
-version = "0.8.30"
+version = "0.8.57"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2189,7 +2189,7 @@ dependencies = [
 
 [[package]]
 name = "tui-canvas-validation-core"
-version = "0.8.30"
+version = "0.8.57"
 dependencies = [
  "regex",
  "serde",
@@ -2199,7 +2199,7 @@ dependencies = [
 
 [[package]]
 name = "tui-pages"
-version = "0.8.30"
+version = "0.8.57"
 dependencies = [
  "crossterm",
  "nucleo",
@@ -2208,6 +2208,7 @@ dependencies = [
  "tracing",
  "tui-canvas",
  "unicode-width",
+ "ux-config",
 ]
 
 [[package]]
@@ -2267,6 +2268,13 @@ dependencies = [
  "getrandom 0.4.3",
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "ux-config"
+version = "0.8.57"
+dependencies = [
+ "toml",
 ]
 
 [[package]]

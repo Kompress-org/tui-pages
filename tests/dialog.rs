@@ -20,8 +20,8 @@ enum Purpose {
     ConfirmDelete,
 }
 
-// O = () (no named overlays), M = DialogData<Purpose> (the modal payload).
-type Focus = FocusManager<(), DialogData<Purpose>>;
+// Numeric page control IDs; modal buttons keep their own item indices.
+type Focus = FocusManager<usize, DialogData<Purpose>>;
 
 #[test]
 fn dialog_shows_navigates_and_resolves() {

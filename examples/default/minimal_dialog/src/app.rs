@@ -20,10 +20,16 @@ pub enum Purpose {
     ConfirmDelete,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    Delete,
+    Quit,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum Action {
-    /// Activate the focused control.
-    Activate,
+    RequestDelete,
+    Quit,
 }
 
 #[derive(Debug)]
@@ -44,59 +50,52 @@ impl Default for AppState {
 }
 
 // The dialog content (`DialogData<Purpose>`) is the runtime's modal payload `M`.
-// O = () — this example has no named simple overlays, only a modal (the dialog).
-pub type App = TuiApp<View, Action, AppState, Handler, (), DialogData<Purpose>>;
+// Control identifies the page buttons; the modal keeps its own item indices.
+pub type App = TuiApp<View, Action, AppState, Handler, Control, DialogData<Purpose>>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, AppState, (), DialogData<Purpose>> for Handler {
+impl TuiActionHandler<View, Action, AppState, Control, DialogData<Purpose>> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View>,
+        _ctx: ActionContext<View, Control>,
         state: &mut AppState,
-        _runtime: RuntimeContext<'_, Action, (), DialogData<Purpose>>,
-    ) -> Result<ActionOutcome<View, (), DialogData<Purpose>>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control, DialogData<Purpose>>,
+    ) -> Result<ActionOutcome<View, Control, DialogData<Purpose>>, Self::Error> {
         Ok(match action {
-            Action::Activate => match ctx.focus {
-                // "Delete an item" — open a confirmation dialog.
-                Some(FocusTarget::Button(0)) => {
-                    if let Some(first) = state.items.first() {
-                        let dialog = DialogData::new(
-                            "Delete an item?",
-                            format!("Delete \"{first}\"?\nThis cannot be undone."),
-                            ["Delete", "Cancel"],
-                            Purpose::ConfirmDelete,
-                        );
-                        // `show_intent` turns the dialog into a focus effect.
-                        ActionOutcome::effect(TuiEffect::Focus(dialog.show_intent()))
-                    } else {
-                        state.message = "No items left to delete.".into();
-                        ActionOutcome::none()
-                    }
+            Action::RequestDelete => {
+                if let Some(first) = state.items.first() {
+                    let dialog = DialogData::new(
+                        "Delete an item?",
+                        format!("Delete \"{first}\"?\nThis cannot be undone."),
+                        ["Delete", "Cancel"],
+                        Purpose::ConfirmDelete,
+                    );
+                    ActionOutcome::effect(TuiEffect::Focus(dialog.show_intent()))
+                } else {
+                    state.message = "No items left to delete.".into();
+                    ActionOutcome::none()
                 }
-                // "Quit"
-                Some(FocusTarget::Button(1)) => ActionOutcome::effect(TuiEffect::Quit),
-                _ => ActionOutcome::none(),
-            },
+            }
+            Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         })
     }
 }
 
-fn page_spec(_view: &View, _state: &AppState, _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &View, _state: &AppState, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
     PageSpec::new()
-        .focus_targets(PageFocusBuilder::new().button(0).button(1).build())
-        .modes(vec![modes::GENERAL, modes::GLOBAL])
+        .button(Control::Delete, Action::RequestDelete)
+        .button(Control::Quit, Action::Quit)
 }
 
 pub fn build() -> App {
     let mut app = TuiPages::builder(View::Main)
         .page_fn(page_spec)
         .handler(Handler)
-        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Vim preset covers focus movement (tab/arrows/hjkl), activate (enter),
         // leave section (esc), and quit (ctrl+c). The "Delete" action is the
         // app-specific payload that opens the dialog on activate.

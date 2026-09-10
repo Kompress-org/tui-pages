@@ -8,8 +8,11 @@ use tui_pages::prelude::*;
 use crate::{help, home, notes};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Overlay {
+pub enum Control {
     CommandBar,
+    OpenNotes,
+    OpenHelp,
+    BackHome,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +24,7 @@ pub enum View {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Activate the focused control.
+    /// Activate an item inside the Notes section.
     Activate,
     Quit,
     GotoHome,
@@ -38,21 +41,21 @@ pub struct AppState {
     pub palette_input: String,
 }
 
-pub type App = TuiApp<View, Action, AppState, Handler, Overlay>;
+pub type App = TuiApp<View, Action, AppState, Handler, Control>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, AppState, Overlay> for Handler {
+impl TuiActionHandler<View, Action, AppState, Control> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View, Overlay>,
+        ctx: ActionContext<View, Control>,
         state: &mut AppState,
-        _runtime: RuntimeContext<'_, Action, Overlay>,
-    ) -> Result<ActionOutcome<View, Overlay>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control>,
+    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
         // Actions that mean the same thing everywhere are handled once; the
         // rest are routed to whatever page we're on.
         if let Some(outcome) = global_action(action, state) {
@@ -67,7 +70,7 @@ impl TuiActionHandler<View, Action, AppState, Overlay> for Handler {
     }
 }
 
-fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<View, Overlay>> {
+fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<View, Control>> {
     let outcome = match action {
         Action::Activate => return None,
         Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
@@ -78,7 +81,7 @@ fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<V
             state.palette_open = true;
             state.palette_input.clear();
             ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Open(FocusTarget::Overlay(
-                Overlay::CommandBar,
+                Control::CommandBar,
             ))))
         }
     };
@@ -88,8 +91,8 @@ fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<V
 fn page_spec(
     view: &View,
     state: &AppState,
-    _focus: Option<&FocusTarget<Overlay>>,
-) -> PageSpec<Overlay> {
+    _focus: Option<&FocusTarget<Control>>,
+) -> PageSpec<Action, Control> {
     match view {
         View::Home => home::page_spec(state),
         View::Notes => notes::page_spec(state),

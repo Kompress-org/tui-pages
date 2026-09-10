@@ -9,13 +9,13 @@ use tui_pages::canvas;
 use tui_pages::FocusTarget;
 
 use super::logic;
-use crate::app::{AppState, Overlay};
+use crate::app::{AppState, Control};
 
 pub fn render(
     frame: &mut Frame,
     area: Rect,
     state: &mut AppState,
-    focus: Option<&FocusTarget<Overlay>>,
+    focus: Option<&FocusTarget<Control>>,
 ) {
     let rows = Layout::vertical([Constraint::Min(3), Constraint::Length(3)]).split(area);
 
@@ -60,12 +60,12 @@ pub fn render(
         frame,
         cols[0],
         logic::BUTTONS[0],
-        matches!(focus, Some(FocusTarget::Button(0))),
+        matches!(focus, Some(FocusTarget::Button(Control::ClearEditor))),
     );
     crate::ui::render_button(
         frame,
         cols[1],
         logic::BUTTONS[1],
-        matches!(focus, Some(FocusTarget::Button(1))),
+        matches!(focus, Some(FocusTarget::Button(Control::BackToForm))),
     );
 }

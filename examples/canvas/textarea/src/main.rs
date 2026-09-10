@@ -14,6 +14,8 @@
 
 mod app;
 
+use app::Control;
+
 use anyhow::Result;
 use crossterm::event::Event;
 use ratatui::layout::{Alignment, Constraint, Layout};
@@ -89,7 +91,7 @@ pub fn clear_textarea(state: &mut State) {
 }
 
 /// The two buttons below the textarea.
-const BUTTON_LABELS: [&str; 2] = ["Clear", "Quit"];
+const BUTTONS: [(Control, &str); 2] = [(Control::Clear, "Clear"), (Control::Quit, "Quit")];
 
 fn mode_label(mode: canvas::AppMode) -> &'static str {
     match mode {
@@ -106,7 +108,7 @@ fn mode_label(mode: canvas::AppMode) -> &'static str {
 /// selected for inner navigation; `mode` is its editor mode.
 fn render(
     frame: &mut Frame,
-    focused_button: Option<usize>,
+    focused_button: Option<Control>,
     on_textarea: bool,
     entered: bool,
     mode: canvas::AppMode,
@@ -152,8 +154,8 @@ fn render(
     // The two buttons.
     let cols =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).split(rows[1]);
-    for (index, label) in BUTTON_LABELS.iter().enumerate() {
-        let focused = focused_button == Some(index);
+    for (index, (control, label)) in BUTTONS.iter().enumerate() {
+        let focused = focused_button == Some(*control);
         let style = if focused {
             Style::default()
                 .fg(Color::Black)

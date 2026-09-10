@@ -46,14 +46,16 @@ impl<O> PageFocusBuilder<O> {
         self
     }
 
-    pub fn button(mut self, index: usize) -> Self {
-        self.targets.push(FocusTarget::Button(index));
+    /// Register a button without a declarative activation action.
+    /// Use `PageSpec::button` when activation should dispatch an application action.
+    pub fn button(mut self, control: O) -> Self {
+        self.targets.push(FocusTarget::Button(control));
         self
     }
 
-    pub fn buttons(mut self, indices: &[usize]) -> Self {
-        for index in indices {
-            self.targets.push(FocusTarget::Button(*index));
+    pub fn buttons(mut self, controls: impl IntoIterator<Item = O>) -> Self {
+        for control in controls {
+            self.targets.push(FocusTarget::Button(control));
         }
         self
     }

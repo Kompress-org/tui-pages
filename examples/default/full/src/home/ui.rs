@@ -8,9 +8,9 @@ use ratatui::{
 use tui_pages::FocusTarget;
 
 use super::logic;
-use crate::app::Overlay;
+use crate::app::Control;
 
-pub fn render(frame: &mut Frame, area: Rect, focus: Option<FocusTarget<Overlay>>) {
+pub fn render(frame: &mut Frame, area: Rect, focus: Option<FocusTarget<Control>>) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -32,6 +32,6 @@ pub fn render(frame: &mut Frame, area: Rect, focus: Option<FocusTarget<Overlay>>
         rows[0],
     );
 
-    crate::ui::render_button(frame, rows[1], logic::BUTTONS[0], focus.clone(), 0);
-    crate::ui::render_button(frame, rows[2], logic::BUTTONS[1], focus, 1);
+    crate::ui::render_button(frame, rows[1], logic::BUTTONS[0], focus.clone(), Control::OpenNotes);
+    crate::ui::render_button(frame, rows[2], logic::BUTTONS[1], focus, Control::OpenHelp);
 }

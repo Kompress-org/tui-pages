@@ -2,40 +2,26 @@
 use tui_pages::prelude::*;
 
 use super::logic;
-use crate::app::{Action, AppState, Overlay, Purpose, View};
+use crate::app::{Action, AppState, Control, Purpose, View};
 
-pub fn page_spec(_state: &AppState) -> PageSpec<Overlay> {
-    // Three canvas fields for the form (Name, Email, Role), then the three
-    // buttons. The editor owns movement *between* its fields; focus collapses
-    // the canvas targets into one stop and hands off at the boundary.
-    PageSpec::new().focus(
-        PageFocusBuilder::new()
-            .canvas_fields(3)
-            .button(0)
-            .button(1)
-            .button(2),
-    )
+pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
+    // The editor owns movement between its fields; buttons are page controls.
+    PageSpec::new()
+        .focus(PageFocusBuilder::new().canvas_fields(3))
+        .button(Control::Login, Action::Login)
+        .button(Control::OpenEditor, Action::GotoEditor)
+        .button(Control::OpenHelp, Action::GotoHelp)
 }
 
 pub fn handle(
     action: Action,
-    ctx: &ActionContext<View, Overlay>,
+    _ctx: &ActionContext<View, Control>,
     state: &mut AppState,
-) -> ActionOutcome<View, Overlay, DialogData<Purpose>> {
+) -> ActionOutcome<View, Control, DialogData<Purpose>> {
     match action {
-        Action::Activate => match ctx.focus {
-            // Login: open a modal dialog previewing the data being posted.
-            // `show_intent` turns the dialog into a focus effect; the focus
-            // manager owns it until the event loop resolves it.
-            Some(FocusTarget::Button(0)) => {
-                ActionOutcome::effect(TuiEffect::Focus(logic::login_dialog(state).show_intent()))
-            }
-            Some(FocusTarget::Button(1)) => {
-                ActionOutcome::effect(TuiEffect::Navigate(View::Editor))
-            }
-            Some(FocusTarget::Button(2)) => ActionOutcome::effect(TuiEffect::Navigate(View::Help)),
-            _ => ActionOutcome::none(),
-        },
-        _ => ActionOutcome::none(),
+        Action::Login => {
+            ActionOutcome::effect(TuiEffect::Focus(logic::login_dialog(state).show_intent()))
+        }
+        _ => ActionOutcome::continue_routing(),
     }
 }

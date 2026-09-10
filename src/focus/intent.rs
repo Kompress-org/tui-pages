@@ -1,7 +1,7 @@
 // src/focus/intent.rs
 use crate::focus::FocusTarget;
 
-/// `O` is the application's overlay type (see [`FocusTarget`]); `M` is the
+/// `O` is the application's control identity type (see [`FocusTarget`]); `M` is the
 /// payload carried by a generic modal overlay (e.g. dialog content under the
 /// `dialog` feature). Both default to `()`.
 #[derive(Debug, Clone, PartialEq, Eq)]

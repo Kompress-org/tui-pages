@@ -1,28 +1,19 @@
 // examples/default/full/src/home/page.rs
 use tui_pages::prelude::*;
 
-use super::logic;
-use crate::app::{Action, AppState, Overlay, View};
+use crate::app::{Action, AppState, Control, View};
 
-pub fn page_spec(_state: &AppState) -> PageSpec<Overlay> {
+pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().button(0).button(1))
+        .button(Control::OpenNotes, Action::GotoNotes)
+        .button(Control::OpenHelp, Action::GotoHelp)
         .modes(vec![modes::GENERAL, modes::GLOBAL])
 }
 
 pub fn handle(
-    action: Action,
-    ctx: &ActionContext<View, Overlay>,
+    _action: Action,
+    _ctx: &ActionContext<View, Control>,
     _state: &mut AppState,
-) -> ActionOutcome<View, Overlay> {
-    match action {
-        Action::Activate => match &ctx.focus {
-            Some(FocusTarget::Button(i)) => match logic::destination(*i) {
-                Some(view) => ActionOutcome::effect(TuiEffect::Navigate(view)),
-                None => ActionOutcome::none(),
-            },
-            _ => ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Activate)),
-        },
-        _ => ActionOutcome::none(),
-    }
+) -> ActionOutcome<View, Control> {
+    ActionOutcome::continue_routing()
 }

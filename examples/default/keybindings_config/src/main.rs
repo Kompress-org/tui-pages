@@ -27,10 +27,17 @@ pub enum View {
     Main,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    ToggleSidebar,
+    SaveConfig,
+    CycleToggleKey,
+    Quit,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Activate the focused control.
-    Activate,
+    Quit,
     ToggleSidebar,
     SaveConfig,
     CycleToggleKey,
@@ -48,17 +55,17 @@ pub struct State {
 
 struct Handler;
 
-impl TuiActionHandler<View, Action, State> for Handler {
+impl TuiActionHandler<View, Action, State, Control> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View>,
+        _ctx: ActionContext<View, Control>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control>,
+    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
         match action {
             Action::ToggleSidebar => {
                 toggle_sidebar(state);
@@ -72,29 +79,10 @@ impl TuiActionHandler<View, Action, State> for Handler {
                 state.cycle_requested = true;
                 Ok(ActionOutcome::none())
             }
-            // Enter on a focused button runs that button's action — each button
-            // is just a clickable twin of a keybinding.
-            Action::Activate => {
-                match ctx.focus {
-                    Some(FocusTarget::Button(BTN_TOGGLE)) => toggle_sidebar(state),
-                    Some(FocusTarget::Button(BTN_SAVE)) => state.save_requested = true,
-                    Some(FocusTarget::Button(BTN_CYCLE)) => state.cycle_requested = true,
-                    Some(FocusTarget::Button(BTN_QUIT)) => {
-                        return Ok(ActionOutcome::effect(TuiEffect::Quit))
-                    }
-                    _ => {}
-                }
-                Ok(ActionOutcome::none())
-            }
-
+            Action::Quit => Ok(ActionOutcome::effect(TuiEffect::Quit)),
         }
     }
 }
-
-const BTN_TOGGLE: usize = 0;
-const BTN_SAVE: usize = 1;
-const BTN_CYCLE: usize = 2;
-const BTN_QUIT: usize = 3;
 
 fn toggle_sidebar(state: &mut State) {
     state.sidebar_open = !state.sidebar_open;
@@ -104,17 +92,12 @@ fn toggle_sidebar(state: &mut State) {
     );
 }
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
     PageSpec::new()
-        .focus_targets(
-            PageFocusBuilder::new()
-                .button(BTN_TOGGLE)
-                .button(BTN_SAVE)
-                .button(BTN_CYCLE)
-                .button(BTN_QUIT)
-                .build(),
-        )
-        .modes(vec![modes::GENERAL, modes::GLOBAL])
+        .button(Control::ToggleSidebar, Action::ToggleSidebar)
+        .button(Control::SaveConfig, Action::SaveConfig)
+        .button(Control::CycleToggleKey, Action::CycleToggleKey)
+        .button(Control::Quit, Action::Quit)
 }
 
 /// The app's vocabulary, tagged with config names for load and save.
@@ -133,13 +116,12 @@ fn config_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config.toml")
 }
 
-type App = TuiApp<View, Action, State, Handler>;
+type App = TuiApp<View, Action, State, Handler, Control>;
 
 fn build_app(config_toml: &str) -> Result<App> {
     let app = TuiPages::builder(View::Main)
         .page_fn(page_spec)
         .handler(Handler)
-        .on_navigation(NavigationAction::Activate, Action::Activate)
         // A built-in fallback so Ctrl+C always quits even with an empty config.
         .vim_defaults()
         .action_registry(action_registry())
@@ -177,10 +159,10 @@ fn main() -> Result<()> {
         let quit_key = app.key_for_navigation(NavigationAction::Quit)
             .unwrap_or_else(|| "(unbound)".to_string());
         let buttons = [
-            format!("Toggle sidebar  ({toggle_key})"),
-            format!("Save to config.toml  ({save_key})"),
-            format!("Rebind toggle key  ({cycle_key})"),
-            format!("Quit  ({quit_key})"),
+            (Control::ToggleSidebar, format!("Toggle sidebar  ({toggle_key})")),
+            (Control::SaveConfig, format!("Save to config.toml  ({save_key})")),
+            (Control::CycleToggleKey, format!("Rebind toggle key  ({cycle_key})")),
+            (Control::Quit, format!("Quit  ({quit_key})")),
         ];
         terminal.draw(|frame| {
             ui::render(

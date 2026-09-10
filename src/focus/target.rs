@@ -1,17 +1,16 @@
 // src/focus/target.rs
 /// A focusable element of a page.
 ///
-/// `O` is the application-defined overlay type carried by
-/// [`FocusTarget::Overlay`] — your own enum of the modal overlays your TUI has
-/// (a command bar, a search palette, a sidebar, …). The crate provides no
-/// overlay names; you define them. Apps that use no named overlays leave `O`
-/// at its default `()`.
+/// `O` is the application's control identity type, shared by buttons, custom
+/// controls, and named overlays. Use an enum such as `Control::SaveButton` or
+/// `Control::CommandBar`; collection items and canvas fields retain their
+/// component-owned indices. Apps without named controls can use `()`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub enum FocusTarget<O = ()> {
     CanvasField(usize),
     InternalCanvasField(usize),
-    Button(usize),
+    Button(O),
     Section(usize),
     SectionItem {
         section: usize,
@@ -23,7 +22,7 @@ pub enum FocusTarget<O = ()> {
     /// in-modal item is just a `ModalItem`. The `dialog` feature layers its
     /// button conventions on top of this.
     ModalItem(usize),
-    Custom(String),
+    Custom(O),
 }
 
 impl<O> FocusTarget<O> {

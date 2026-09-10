@@ -25,7 +25,8 @@ omit `.handler(...)`; the default `()` handler supports that empty action type.
 Workspace bindings remain opt-in through `.vim_navigation_defaults()` and the
 corresponding Emacs/Helix methods.
 
-Use an explicit override for application-specific activation or quit handling:
+Register button actions on `PageSpec` with `.button(control, action)`. Use an
+explicit override for custom section activation or quit handling:
 
 ```rust,ignore
 TuiPages::builder(View::Home)
@@ -125,3 +126,16 @@ description, and category.
 Pick **one** preset per app (do not combine `.vim_defaults()` and `.emacs_defaults()` on the same mode).
 
 Canvas field editing lives in `src/canvas.rs`, not here.
+
+### Declarative button activation
+
+`PageSpec<Action, Control>::button(Control::Save, Action::Save)` registers a
+focus target and its activation action. `Control` also identifies custom
+controls and named overlays. The runtime dispatches the focused button's action
+through normal action layers and the application handler. Registration order
+sets navigation order; `tui.is_focused(Control::Save)` queries identity.
+
+An `on_navigation(NavigationAction::Activate, ...)` override runs first. A handled
+outcome consumes activation; `continue_routing()` defers to the button action,
+then built-in focus activation if the action also continues. Overlay and modal
+focus cannot activate a background button.

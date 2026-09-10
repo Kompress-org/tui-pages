@@ -72,7 +72,7 @@ enum View {
 
 type Action = std::convert::Infallible;
 
-fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageSpec<Action> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_fields(3))
         .canvas_editor(&state.editor)

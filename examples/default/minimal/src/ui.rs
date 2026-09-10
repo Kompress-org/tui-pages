@@ -8,11 +8,11 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
-use tui_pages::FocusTarget;
 
-use crate::app::View;
+use crate::app::{App, Control, View};
 
-pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget>) {
+pub fn render(frame: &mut Frame, tui: &App) {
+    let view = *tui.current_view();
     let (body, primary) = match view {
         View::Home => ("Welcome to the Home page.", "Go to About"),
         View::About => ("This is the About page.", "Back to Home"),
@@ -40,8 +40,8 @@ pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget>) {
         rows[1],
     );
 
-    render_button(frame, rows[2], primary, &focus, 0);
-    render_button(frame, rows[3], "Quit", &focus, 1);
+    render_button(frame, rows[2], primary, tui.is_focused(Control::Primary));
+    render_button(frame, rows[3], "Quit", tui.is_focused(Control::Quit));
 
     frame.render_widget(
         Paragraph::new("Tab / Shift+Tab to move focus  ·  Enter to select  ·  Ctrl+C to quit")
@@ -88,10 +88,8 @@ fn render_button(
     frame: &mut Frame,
     area: Rect,
     label: &str,
-    focus: &Option<FocusTarget>,
-    index: usize,
+    focused: bool,
 ) {
-    let focused = matches!(focus, Some(FocusTarget::Button(i)) if *i == index);
     let style = if focused {
         Style::default()
             .fg(Color::Green)

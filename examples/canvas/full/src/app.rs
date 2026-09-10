@@ -9,7 +9,7 @@
 // Both are addressed by focus index 0, so `CanvasWidgetState` disambiguates them
 // by the current view: only the widget on the visible page hands back a host.
 //
-// `Overlay::CommandBar` is the `:` command palette — plain app state we drive
+// `Control::CommandBar` is the `:` command palette — plain app state we drive
 // ourselves in main.rs and only hand to `submit_command` on Enter.
 
 use tui_pages::canvas;
@@ -19,8 +19,13 @@ use tui_pages::theme::ThemeManager;
 use crate::{editor, form, help};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Overlay {
+pub enum Control {
     CommandBar,
+    Login,
+    OpenEditor,
+    OpenHelp,
+    ClearEditor,
+    BackToForm,
 }
 
 /// Application-owned "which dialog is this" payload, carried by the built-in
@@ -39,8 +44,8 @@ pub enum View {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Activate the focused control.
-    Activate,
+    Login,
+    ClearEditor,
     Quit,
     GotoForm,
     GotoEditor,
@@ -206,21 +211,21 @@ impl canvas::CanvasWidgetState for AppState {
 
 // The runtime's modal payload `M` is `DialogData<Purpose>`, so the focus manager
 // owns the login dialog's content and tracks its active button.
-pub type App = TuiApp<View, Action, AppState, Handler, Overlay, DialogData<Purpose>, CanvasHooks>;
+pub type App = TuiApp<View, Action, AppState, Handler, Control, DialogData<Purpose>, CanvasHooks>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, AppState, Overlay, DialogData<Purpose>> for Handler {
+impl TuiActionHandler<View, Action, AppState, Control, DialogData<Purpose>> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View, Overlay>,
+        ctx: ActionContext<View, Control>,
         state: &mut AppState,
-        _runtime: RuntimeContext<'_, Action, Overlay, DialogData<Purpose>>,
-    ) -> Result<ActionOutcome<View, Overlay, DialogData<Purpose>>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control, DialogData<Purpose>>,
+    ) -> Result<ActionOutcome<View, Control, DialogData<Purpose>>, Self::Error> {
         // Actions that mean the same thing everywhere are handled once; the rest
         // are routed to whichever page we're on.
         if let Some(outcome) = global_action(&action, state) {
@@ -238,9 +243,9 @@ impl TuiActionHandler<View, Action, AppState, Overlay, DialogData<Purpose>> for 
 fn global_action(
     action: &Action,
     state: &mut AppState,
-) -> Option<ActionOutcome<View, Overlay, DialogData<Purpose>>> {
+) -> Option<ActionOutcome<View, Control, DialogData<Purpose>>> {
     Some(match action {
-        Action::Activate => return None,
+        Action::Login | Action::ClearEditor => return None,
         Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         Action::GotoForm => ActionOutcome::effect(TuiEffect::Navigate(View::Form)),
         Action::GotoEditor => ActionOutcome::effect(TuiEffect::Navigate(View::Editor)),
@@ -249,7 +254,7 @@ fn global_action(
             state.palette_open = true;
             state.palette_input.clear();
             ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Open(FocusTarget::Overlay(
-                Overlay::CommandBar,
+                Control::CommandBar,
             ))))
         }
     })
@@ -258,8 +263,8 @@ fn global_action(
 fn page_spec(
     view: &View,
     state: &AppState,
-    _focus: Option<&FocusTarget<Overlay>>,
-) -> PageSpec<Overlay> {
+    _focus: Option<&FocusTarget<Control>>,
+) -> PageSpec<Action, Control> {
     match view {
         View::Form => form::page_spec(state),
         View::Editor => editor::page_spec(state),
@@ -271,7 +276,6 @@ pub fn build() -> App {
     TuiPages::builder(View::Form)
         .page_fn(page_spec)
         .handler(Handler)
-        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Attach the two canvas widgets. Each handles its own canvas keys
         // (i/a for modes, j/k/h/l movement, enter/edit/exit) internally, so
         // those never reach our Action type.

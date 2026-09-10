@@ -15,7 +15,7 @@ fn main() -> Result<()> {
     let mut state = ();
 
     loop {
-        terminal.draw(|frame| ui::render(frame, *tui.current_view(), tui.focus.current()))?;
+        terminal.draw(|frame| ui::render(frame, &tui))?;
         if let crossterm::event::Event::Key(key) = crossterm::event::read()? {
             if tui.handle_key(key, &mut state)?.quit_requested {
                 break;

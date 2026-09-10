@@ -10,7 +10,7 @@ use ratatui::{
 use tui_pages::prelude::*;
 use tui_pages::theme::ThemeStyles;
 
-use crate::app::{App, AppState};
+use crate::app::{App, AppState, Control};
 
 pub fn render(frame: &mut Frame, tui: &App, state: &AppState) {
     let area = frame.area();
@@ -26,8 +26,6 @@ pub fn render(frame: &mut Frame, tui: &App, state: &AppState) {
         ])
         .split(area);
 
-    let focus = tui.focus.current();
-
     let items: Vec<ListItem> = state
         .items
         .iter()
@@ -42,8 +40,8 @@ pub fn render(frame: &mut Frame, tui: &App, state: &AppState) {
         rows[0],
     );
 
-    render_button(frame, rows[1], "Delete an item", &focus, 0, styles);
-    render_button(frame, rows[2], "Quit", &focus, 1, styles);
+    render_button(frame, rows[1], "Delete an item", tui.is_focused(Control::Delete), styles);
+    render_button(frame, rows[2], "Quit", tui.is_focused(Control::Quit), styles);
 
     let message_fg = styles.warning.fg.unwrap_or(Color::Yellow);
     frame.render_widget(
@@ -73,13 +71,11 @@ fn render_button(
     frame: &mut Frame,
     area: Rect,
     label: &str,
-    focus: &Option<FocusTarget>,
-    index: usize,
+    focused: bool,
     styles: &ThemeStyles,
 ) {
     // While a dialog is open, focus is on a ModalItem, so neither page
     // button is highlighted — exactly what we want for a modal.
-    let focused = matches!(focus, Some(FocusTarget::Button(i)) if *i == index);
     let style = if focused {
         Style::default()
             .fg(styles.text_focus.fg.unwrap_or(Color::Green))

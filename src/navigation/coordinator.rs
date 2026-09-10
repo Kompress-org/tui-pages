@@ -19,9 +19,10 @@ pub enum NavigationResult<V> {
 }
 
 pub trait NavigationRouter<V> {
+    type Control;
     fn sync_to_view(&mut self, view: &V);
     fn current_view(&self) -> V;
-    fn focus_targets(&self) -> Vec<FocusTarget>;
+    fn focus_targets(&self) -> Vec<FocusTarget<Self::Control>>;
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -34,7 +35,7 @@ impl NavigationCoordinator {
         buffer: &mut BufferState<V>,
         fallback: V,
         wrap: FocusWrap,
-    ) -> (NavigationResult<V>, Option<FocusIntent>)
+    ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
         V: Clone + PartialEq,
         R: NavigationRouter<V>,
@@ -51,7 +52,7 @@ impl NavigationCoordinator {
         view: V,
         router: &mut R,
         buffer: &mut BufferState<V>,
-    ) -> (NavigationResult<V>, Option<FocusIntent>)
+    ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
         V: Clone + PartialEq,
         R: NavigationRouter<V>,
@@ -69,7 +70,7 @@ impl NavigationCoordinator {
         router: &mut R,
         buffer: &mut BufferState<V>,
         wrap: FocusWrap,
-    ) -> (NavigationResult<V>, Option<FocusIntent>)
+    ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
         V: Clone + PartialEq,
         R: NavigationRouter<V>,
@@ -98,7 +99,7 @@ impl NavigationCoordinator {
         router: &mut R,
         buffer: &mut BufferState<V>,
         fallback: V,
-    ) -> (NavigationResult<V>, Option<FocusIntent>)
+    ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
         V: Clone + PartialEq,
         R: NavigationRouter<V>,
@@ -121,7 +122,7 @@ impl NavigationCoordinator {
         )
     }
 
-    fn focus_intent_for_router<V, R>(router: &R) -> Option<FocusIntent>
+    fn focus_intent_for_router<V, R>(router: &R) -> Option<FocusIntent<R::Control>>
     where
         R: NavigationRouter<V>,
     {

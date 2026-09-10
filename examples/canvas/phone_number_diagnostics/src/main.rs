@@ -177,7 +177,7 @@ impl canvas::CanvasWidgetState for State {
     }
 }
 
-fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec<std::convert::Infallible> {
     let focus = PageFocusBuilder::new().canvas_form_editor();
     PageSpec::new()
         .focus(focus)

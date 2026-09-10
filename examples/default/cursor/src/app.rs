@@ -8,51 +8,53 @@ pub enum View {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    /// Activate the focused control.
-    Activate,
+pub enum Control {
+    Primary,
+    Quit,
 }
 
-pub type App = TuiApp<View, Action, (), Handler>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    GoTo(View),
+    Quit,
+}
+
+pub type App = TuiApp<View, Action, (), Handler, Control>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, ()> for Handler {
+impl TuiActionHandler<View, Action, (), Control> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View>,
+        _ctx: ActionContext<View, Control>,
         _state: &mut (),
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control>,
+    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
         Ok(match action {
-            Action::Activate => match ctx.focus {
-                Some(FocusTarget::Button(0)) => {
-                    let next = match ctx.current_view {
-                        View::Home => View::About,
-                        View::About => View::Home,
-                    };
-                    ActionOutcome::effect(TuiEffect::Navigate(next))
-                }
-                Some(FocusTarget::Button(1)) => ActionOutcome::effect(TuiEffect::Quit),
-                _ => ActionOutcome::none(),
-            },
+            Action::GoTo(view) => ActionOutcome::effect(TuiEffect::Navigate(view)),
+            Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         })
     }
 }
 
-fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec {
-    PageSpec::new().focus(PageFocusBuilder::new().button(0).button(1))
+fn page_spec(view: &View, _state: &(), _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+    let destination = match view {
+        View::Home => View::About,
+        View::About => View::Home,
+    };
+    PageSpec::new()
+        .button(Control::Primary, Action::GoTo(destination))
+        .button(Control::Quit, Action::Quit)
 }
 
 pub fn build() -> App {
     let mut app = TuiPages::builder(View::Home)
         .page_fn(page_spec)
         .handler(Handler)
-        .on_navigation(NavigationAction::Activate, Action::Activate)
         .vim_defaults()
         .build();
     app.refresh_page(&());

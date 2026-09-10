@@ -60,7 +60,7 @@ impl TuiActionHandler<View, Action, ()> for Handler {
 
 // This example is about buffers, not focus, so the page declares no focus
 // targets — just the modes its key bindings live in.
-fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<Action> {
     PageSpec::new().modes(vec![modes::GENERAL, modes::GLOBAL])
 }
 

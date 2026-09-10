@@ -9,60 +9,53 @@ pub enum View {
     Form,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    Clear,
+    Quit,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Activate the focused control.
-    Activate,
+    Clear,
+    Quit,
 }
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, State> for Handler {
+impl TuiActionHandler<View, Action, State, Control> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View>,
+        _ctx: ActionContext<View, Control>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control>,
+    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
         Ok(match action {
-            Action::Activate => match ctx.focus {
-                Some(FocusTarget::Button(0)) => {
-                    clear_form(state);
-                    ActionOutcome::none()
-                }
-                Some(FocusTarget::Button(1)) => ActionOutcome::effect(TuiEffect::Quit),
-                _ => ActionOutcome::none(),
-            },
+            Action::Clear => {
+                clear_form(state);
+                ActionOutcome::none()
+            }
+            Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         })
     }
 }
 
-fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
+fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
     PageSpec::new()
-        .focus(
-            PageFocusBuilder::new()
-                // Register one CanvasField per editor field so the two form fields
-                // are explicit in the focus list: [CanvasField(0), CanvasField(1),
-                // Button(0), Button(1)]. The editor still owns movement *between* the
-                // two fields (focus collapses all canvas targets into one stop and
-                // hands off at the boundary), so the editor remains the source of
-                // truth for which field is active.
-                .canvas_fields(2)
-                .button(0)
-                .button(1),
-        )
+        .focus(PageFocusBuilder::new().canvas_fields(2))
+        .button(Control::Clear, Action::Clear)
+        .button(Control::Quit, Action::Quit)
         .canvas_editor(&state.editor)
 }
 
-pub fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
+pub fn build() -> TuiApp<View, Action, State, Handler, Control, (), CanvasHooks> {
     TuiPages::builder(View::Form)
         .page_fn(page_spec)
         .handler(Handler)
-        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Attach the form editor - it handles canvas actions internally
         // so they never reach our Action type.
         .canvas_form_editor(0)

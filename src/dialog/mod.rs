@@ -42,7 +42,7 @@ pub const DIALOG_MODE: &str = "dialog";
 impl<D> DialogData<D> {
     /// The focus intent that opens this dialog as a modal overlay. Wrap it in
     /// [`TuiEffect::Focus`](crate::TuiEffect::Focus) (or apply it directly to a
-    /// [`FocusManager`]). `O` is the app's overlay type and is inferred from
+    /// [`FocusManager`]). `O` is the app's control identity type and is inferred from
     /// the surrounding runtime.
     pub fn show_intent<O>(self) -> FocusIntent<O, DialogData<D>> {
         let buttons = self.buttons.len();

@@ -16,6 +16,8 @@ struct Router {
 }
 
 impl NavigationRouter<View> for Router {
+    type Control = usize;
+
     fn sync_to_view(&mut self, view: &View) {
         self.current = view.clone();
     }
@@ -24,7 +26,7 @@ impl NavigationRouter<View> for Router {
         self.current.clone()
     }
 
-    fn focus_targets(&self) -> Vec<FocusTarget> {
+    fn focus_targets(&self) -> Vec<FocusTarget<usize>> {
         match self.current {
             View::Home => vec![FocusTarget::Button(0), FocusTarget::Button(1)],
             View::Form => vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)],
@@ -34,7 +36,7 @@ impl NavigationRouter<View> for Router {
 
 #[test]
 fn focus_manager_moves_between_buttons_without_wrapping() {
-    let mut focus: FocusManager<(), ()> = FocusManager::new();
+    let mut focus: FocusManager<usize, ()> = FocusManager::new();
     focus.apply_focus_intent(FocusIntent::RegisterPage(vec![
         FocusTarget::Button(0),
         FocusTarget::Button(1),
@@ -49,7 +51,7 @@ fn focus_manager_moves_between_buttons_without_wrapping() {
 
 #[test]
 fn activate_enters_a_registered_section_and_next_clamps_at_the_edge() {
-    let mut focus: FocusManager = FocusManager::new();
+    let mut focus: FocusManager<usize> = FocusManager::new();
     focus.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     focus.set_section_items(vec![(0, 3)]);
 
@@ -93,7 +95,7 @@ fn activate_enters_a_registered_section_and_next_clamps_at_the_edge() {
 
 #[test]
 fn section_edges_clamp_even_when_page_focus_wraps() {
-    let mut focus: FocusManager = FocusManager::new();
+    let mut focus: FocusManager<usize> = FocusManager::new();
     focus.set_focus_wrap(FocusWrap::Wrap);
     focus.register_page(vec![
         FocusTarget::Button(0),
@@ -142,7 +144,7 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
 
 #[test]
 fn prev_clamps_at_a_sections_first_item() {
-    let mut focus: FocusManager = FocusManager::new();
+    let mut focus: FocusManager<usize> = FocusManager::new();
     focus.register_page(vec![FocusTarget::Button(0), FocusTarget::Section(1)]);
     focus.set_section_items(vec![(1, 2)]);
 
@@ -172,7 +174,7 @@ fn prev_clamps_at_a_sections_first_item() {
 
 #[test]
 fn activate_is_a_no_op_off_a_section() {
-    let mut focus: FocusManager = FocusManager::new();
+    let mut focus: FocusManager<usize> = FocusManager::new();
     focus.register_page(vec![FocusTarget::Button(0), FocusTarget::Section(1)]);
     focus.set_section_items(vec![(1, 2)]);
 
@@ -181,7 +183,7 @@ fn activate_is_a_no_op_off_a_section() {
     assert_eq!(focus.current(), Some(FocusTarget::Button(0)));
 
     // A count-less section cannot be entered automatically either.
-    let mut bare: FocusManager = FocusManager::new();
+    let mut bare: FocusManager<usize> = FocusManager::new();
     bare.register_page(vec![FocusTarget::Section(0)]);
     bare.apply_focus_intent(FocusIntent::Activate);
     assert_eq!(bare.current(), Some(FocusTarget::Section(0)));
@@ -189,7 +191,7 @@ fn activate_is_a_no_op_off_a_section() {
 
 #[test]
 fn entered_section_count_refreshes_without_reregistering_targets() {
-    let mut focus: FocusManager = FocusManager::new();
+    let mut focus: FocusManager<usize> = FocusManager::new();
     focus.register_page(vec![FocusTarget::Section(0)]);
     focus.set_section_items(vec![(0, 4)]);
     focus.apply_focus_intent(FocusIntent::Activate);
@@ -218,7 +220,7 @@ fn entered_section_count_refreshes_without_reregistering_targets() {
 
 #[test]
 fn focus_wrap_is_opt_in() {
-    let mut focus: FocusManager = FocusManager::new();
+    let mut focus: FocusManager<usize> = FocusManager::new();
     focus.set_focus_wrap(FocusWrap::Wrap);
     focus.apply_focus_intent(FocusIntent::RegisterPage(vec![
         FocusTarget::Button(0),
@@ -235,7 +237,7 @@ fn focus_wrap_is_opt_in() {
     assert_eq!(focus.current(), Some(FocusTarget::Button(1)));
 
     // Default is still clamp.
-    let mut clamped: FocusManager = FocusManager::new();
+    let mut clamped: FocusManager<usize> = FocusManager::new();
     clamped.apply_focus_intent(FocusIntent::RegisterPage(vec![
         FocusTarget::Button(0),
         FocusTarget::Button(1),
@@ -250,12 +252,13 @@ fn overlay_type_is_application_defined() {
     // The crate provides no overlay names; the app supplies its own type as `O`.
     #[derive(Debug, Clone, PartialEq, Eq, Hash)]
     enum Overlay {
+        PageButton,
         Palette,
         Sidebar,
     }
 
     let mut focus: FocusManager<Overlay> = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Button(0)]);
+    focus.register_page(vec![FocusTarget::Button(Overlay::PageButton)]);
 
     focus.apply_focus_intent(FocusIntent::Open(FocusTarget::Overlay(Overlay::Palette)));
     assert_eq!(
@@ -266,7 +269,7 @@ fn overlay_type_is_application_defined() {
     assert!(!focus.is_overlay_open(&FocusTarget::Overlay(Overlay::Sidebar)));
 
     focus.apply_focus_intent(FocusIntent::ClearOverlay);
-    assert_eq!(focus.current(), Some(FocusTarget::Button(0)));
+    assert_eq!(focus.current(), Some(FocusTarget::Button(Overlay::PageButton)));
 }
 
 #[test]

@@ -8,7 +8,7 @@ use ratatui::{
 };
 use tui_pages::{FocusTarget, InputHint, PaneSplit};
 
-use crate::app::{self, App, AppState, Overlay, View};
+use crate::app::{self, App, AppState, Control, View};
 use crate::{help, home, notes};
 
 pub fn render(frame: &mut Frame, tui: &App, state: &AppState, waiting: &[InputHint<app::Action>]) {
@@ -137,7 +137,7 @@ fn render_pane(
     area: Rect,
     view: View,
     state: &AppState,
-    focus: Option<FocusTarget<Overlay>>,
+    focus: Option<FocusTarget<Control>>,
     is_active: bool,
 ) {
     let border = Style::default().fg(if is_active { Color::Green } else { Color::DarkGray });
@@ -159,10 +159,10 @@ pub fn render_button(
     frame: &mut Frame,
     area: Rect,
     label: &str,
-    focus: Option<FocusTarget<Overlay>>,
-    index: usize,
+    focus: Option<FocusTarget<Control>>,
+    control: Control,
 ) {
-    let focused = matches!(focus, Some(FocusTarget::Button(i)) if i == index);
+    let focused = matches!(focus, Some(FocusTarget::Button(i)) if i == control);
     let style = if focused {
         Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
     } else {

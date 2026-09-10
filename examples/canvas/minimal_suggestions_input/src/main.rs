@@ -11,6 +11,8 @@
 
 mod app;
 
+use app::Control;
+
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode};
 use ratatui::layout::{Alignment, Constraint, Layout};
@@ -107,7 +109,7 @@ pub fn clear_input(state: &mut State) {
 }
 
 /// The two buttons below the input.
-const BUTTON_LABELS: [&str; 2] = ["Clear", "Quit"];
+const BUTTONS: [(Control, &str); 2] = [(Control::Clear, "Clear"), (Control::Quit, "Quit")];
 
 fn mode_label(mode: canvas::AppMode) -> &'static str {
     match mode {
@@ -121,7 +123,7 @@ fn mode_label(mode: canvas::AppMode) -> &'static str {
 
 fn render(
     frame: &mut Frame,
-    focused_button: Option<usize>,
+    focused_button: Option<Control>,
     on_input: bool,
     entered: bool,
     mode: canvas::AppMode,
@@ -162,8 +164,8 @@ fn render(
 
     let cols =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).split(rows[1]);
-    for (index, label) in BUTTON_LABELS.iter().enumerate() {
-        let focused = focused_button == Some(index);
+    for (index, (control, label)) in BUTTONS.iter().enumerate() {
+        let focused = focused_button == Some(*control);
         let style = if focused {
             Style::default()
                 .fg(Color::Black)

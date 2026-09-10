@@ -1,4 +1,4 @@
-impl<O> PageSpec<O> {
+impl<A, O> PageSpec<A, O> {
     pub fn canvas_mode(mut self, mode: AppMode) -> Self {
         self.modes = modes_for_app_mode(mode);
         self.accepts_text_input = accepts_text_input(mode);

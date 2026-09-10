@@ -112,10 +112,14 @@ pub mod modes {
     pub const GLOBAL: ModeId = ModeId::borrowed("global");
 }
 
+/// The current page's focus order, activation actions, and input modes.
+/// `A` is the application action type; `O` identifies buttons, custom controls,
+/// and overlays. Register buttons with [`button`](Self::button).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct PageSpec<O = ()> {
+pub struct PageSpec<A = (), O = ()> {
     pub focus_targets: Vec<FocusTarget<O>>,
+    button_actions: Vec<(O, A)>,
     /// `(section_id, item_count)` for sections the runtime may enter on its
     /// own. Populated by [`PageSpec::focus`] from
     /// [`PageFocusBuilder::section_with_items`](crate::PageFocusBuilder::section_with_items);
@@ -125,10 +129,11 @@ pub struct PageSpec<O = ()> {
     pub accepts_text_input: bool,
 }
 
-impl<O> Default for PageSpec<O> {
+impl<A, O> Default for PageSpec<A, O> {
     fn default() -> Self {
         Self {
             focus_targets: Vec::new(),
+            button_actions: Vec::new(),
             section_items: Vec::new(),
             modes: vec![modes::GENERAL, modes::GLOBAL],
             accepts_text_input: false,
@@ -136,13 +141,16 @@ impl<O> Default for PageSpec<O> {
     }
 }
 
-impl<O> PageSpec<O> {
+impl<A, O> PageSpec<A, O> {
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Replace focus targets, clearing previously registered button actions and section counts.
     pub fn focus_targets(mut self, targets: Vec<FocusTarget<O>>) -> Self {
         self.focus_targets = targets;
+        self.button_actions.clear();
+        self.section_items.clear();
         self
     }
 
@@ -150,10 +158,12 @@ impl<O> PageSpec<O> {
     /// call. Prefer this over [`focus_targets`](Self::focus_targets) when any
     /// section is declared with
     /// [`section_with_items`](crate::PageFocusBuilder::section_with_items), so
-    /// the runtime can enter the section on its own.
+    /// the runtime can enter the section on its own. Previously registered button
+    /// actions are cleared; append buttons after this call.
     pub fn focus(mut self, builder: crate::PageFocusBuilder<O>) -> Self {
         let (targets, section_items) = builder.into_parts();
         self.focus_targets = targets;
+        self.button_actions.clear();
         self.section_items = section_items;
         self
     }
@@ -169,6 +179,37 @@ impl<O> PageSpec<O> {
     }
 }
 
+impl<A, O: Clone + PartialEq> PageSpec<A, O> {
+    /// Append a named button and the application action to dispatch on activation.
+    /// Registration order determines focus order; control identity is independent
+    /// of that order. Call after `focus`/`focus_targets`, which replace the list.
+    ///
+    /// Activation uses the normal application handler and action layers. An
+    /// `on_navigation(Activate, ...)` override runs first and must return
+    /// `continue_routing()` to allow the button action.
+    ///
+    /// ```
+    /// use tui_pages::PageSpec;
+    /// #[derive(Clone, PartialEq)]
+    /// enum Control { Save }
+    /// enum Action { Save }
+    /// let page = PageSpec::new().button(Control::Save, Action::Save);
+    /// assert_eq!(page.focus_targets.len(), 1);
+    /// ```
+    ///
+    /// Panics if the button identity is already registered on this page.
+    pub fn button(mut self, control: O, action: A) -> Self {
+        let target = FocusTarget::Button(control.clone());
+        assert!(
+            !self.focus_targets.contains(&target),
+            "button identity is already registered on this page",
+        );
+        self.focus_targets.push(target);
+        self.button_actions.push((control, action));
+        self
+    }
+}
+
 /// A plain function that maps `(view, state, focus)` to a [`PageSpec`].
 ///
 /// Most apps describe their pages with a free function; this alias spells out
@@ -176,7 +217,7 @@ impl<O> PageSpec<O> {
 /// provider:
 ///
 /// ```ignore
-/// type App = TuiPages<View, Action, PageFn<View, State>, Handler>;
+/// type App = TuiPages<View, Action, PageFn<View, State, Action>, Handler>;
 /// //                  builder: .page_fn(page_spec)   // coerces for you
 /// ```
 ///
@@ -184,7 +225,7 @@ impl<O> PageSpec<O> {
 /// [`pages`](TuiPagesBuilder::pages): it pins this pointer type and coerces the
 /// fn item at the call site, so the application never writes
 /// `page_spec as PageFn<…>`.
-pub type PageFn<V, S, O = ()> = fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<O>;
+pub type PageFn<V, S, A = (), O = ()> = fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<A, O>;
 
 /// The common shape of a [`TuiPages`] application: pages described by a plain
 /// [`PageFn`].
@@ -195,28 +236,28 @@ pub type PageFn<V, S, O = ()> = fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<
 /// and state types to be repeated inside `PageFn<…>`:
 ///
 /// ```ignore
-/// // the long form names View / State / Overlay twice
-/// type App = TuiPages<View, Action, PageFn<View, State, Overlay>, Handler, Overlay>;
+/// // the long form repeats application types
+/// type App = TuiPages<View, Action, PageFn<View, State, Action, Control>, Handler, Control>;
 /// // this alias names each once
-/// type App = TuiApp<View, Action, State, Handler, Overlay>;
+/// type App = TuiApp<View, Action, State, Handler, Control>;
 /// ```
 ///
-/// `O` (overlay) and `M` (modal payload) default to `()`, so an app with
+/// `O` (control identity) and `M` (modal payload) default to `()`, so an app with
 /// neither writes `TuiApp<View, Action, State, Handler>`. Build it with
 /// [`TuiPages::builder`] + [`page_fn`](TuiPagesBuilder::page_fn); the resulting
 /// type *is* a `TuiApp`, so `fn build() -> App` lines up with no extra effort.
 pub type TuiApp<V, A, S, Handler, O = (), M = (), Hooks = NoCanvasHooks> =
-    TuiPages<V, A, PageFn<V, S, O>, Handler, O, M, Hooks>;
+    TuiPages<V, A, PageFn<V, S, A, O>, Handler, O, M, Hooks>;
 
-pub trait PageProvider<V, S: ?Sized, O = ()> {
-    fn page_spec(&self, view: &V, state: &S, focus: Option<&FocusTarget<O>>) -> PageSpec<O>;
+pub trait PageProvider<V, S: ?Sized, A, O = ()> {
+    fn page_spec(&self, view: &V, state: &S, focus: Option<&FocusTarget<O>>) -> PageSpec<A, O>;
 }
 
-impl<V, S: ?Sized, O, F> PageProvider<V, S, O> for F
+impl<V, S: ?Sized, A, O, F> PageProvider<V, S, A, O> for F
 where
-    F: Fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<O>,
+    F: Fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<A, O>,
 {
-    fn page_spec(&self, view: &V, state: &S, focus: Option<&FocusTarget<O>>) -> PageSpec<O> {
+    fn page_spec(&self, view: &V, state: &S, focus: Option<&FocusTarget<O>>) -> PageSpec<A, O> {
         self(view, state, focus)
     }
 }

@@ -13,7 +13,7 @@ use ratatui::{
 use tui_pages::prelude::*;
 use tui_pages::theme::ThemeStyles;
 
-use crate::app::{App, AppState, Overlay, View};
+use crate::app::{App, AppState, Control, View};
 use crate::{editor, form, help};
 
 pub fn render(frame: &mut Frame, tui: &App, state: &mut AppState) {
@@ -87,7 +87,7 @@ fn render_status(
     frame: &mut Frame,
     area: Rect,
     state: &AppState,
-    focus: Option<&FocusTarget<Overlay>>,
+    focus: Option<&FocusTarget<Control>>,
     styles: &ThemeStyles,
 ) {
     let status_fg = styles.muted.fg.unwrap_or(Color::DarkGray);

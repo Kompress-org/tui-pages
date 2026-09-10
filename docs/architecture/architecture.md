@@ -226,3 +226,16 @@ pub enum TuiPagesError<E> {
 This gives consumers one stable result shape while keeping application failures
 application-owned. More runtime variants should only be added when the runtime
 has real fallible states that should not be represented as no-ops.
+
+### Declarative button activation
+
+`PageSpec<Action, Control>::button(Control::Save, Action::Save)` registers a
+focus target and its activation action. `Control` also identifies custom
+controls and named overlays. The runtime dispatches the focused button's action
+through normal action layers and the application handler. Registration order
+sets navigation order; `tui.is_focused(Control::Save)` queries identity.
+
+An `on_navigation(NavigationAction::Activate, ...)` override runs first. A handled
+outcome consumes activation; `continue_routing()` defers to the button action,
+then built-in focus activation if the action also continues. Overlay and modal
+focus cannot activate a background button.

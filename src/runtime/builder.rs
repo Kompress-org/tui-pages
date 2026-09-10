@@ -90,10 +90,13 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         self
     }
 
-    pub fn pages<NextPages>(
+    pub fn pages<S: ?Sized, NextPages>(
         self,
         pages: NextPages,
-    ) -> TuiPagesBuilder<V, A, O, M, NextPages, Handler, Hooks> {
+    ) -> TuiPagesBuilder<V, A, O, M, NextPages, Handler, Hooks>
+    where
+        NextPages: PageProvider<V, S, A, O>,
+    {
         TuiPagesBuilder {
             initial_view: self.initial_view,
             fallback_view: self.fallback_view,
@@ -132,8 +135,8 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     /// ```
     pub fn page_fn<S>(
         self,
-        page_fn: PageFn<V, S, O>,
-    ) -> TuiPagesBuilder<V, A, O, M, PageFn<V, S, O>, Handler, Hooks> {
+        page_fn: PageFn<V, S, A, O>,
+    ) -> TuiPagesBuilder<V, A, O, M, PageFn<V, S, A, O>, Handler, Hooks> {
         self.pages(page_fn)
     }
 

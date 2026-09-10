@@ -17,56 +17,52 @@ pub enum View {
     Editor,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    Clear,
+    Quit,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Activate the focused control.
-    Activate,
+    Clear,
+    Quit,
 }
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, State> for Handler {
+impl TuiActionHandler<View, Action, State, Control> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View>,
+        _ctx: ActionContext<View, Control>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
+        _runtime: RuntimeContext<'_, Action, Control>,
+    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
         Ok(match action {
-            // Enter: activate the focused button. The textarea widget builder
-            // handles Enter on the textarea to enter edit mode.
-            Action::Activate => match ctx.focus {
-                Some(FocusTarget::Button(0)) => {
-                    clear_textarea(state);
-                    ActionOutcome::none()
-                }
-                Some(FocusTarget::Button(1)) => ActionOutcome::effect(TuiEffect::Quit),
-                _ => ActionOutcome::none(),
-            },
+            Action::Clear => {
+                clear_textarea(state);
+                ActionOutcome::none()
+            }
+            Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         })
     }
 }
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
-    // One canvas field for the single textarea, then the two buttons:
-    // [CanvasField(0), Button(0), Button(1)].
-    PageSpec::new().focus(
-        PageFocusBuilder::new()
-            .canvas_field(0)
-            .button(0)
-            .button(1),
-    )
+fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+    PageSpec::new()
+        .focus(PageFocusBuilder::new().canvas_field(0))
+        .button(Control::Clear, Action::Clear)
+        .button(Control::Quit, Action::Quit)
 }
 
-pub fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
+pub fn build() -> TuiApp<View, Action, State, Handler, Control, (), CanvasHooks> {
     TuiPages::builder(View::Editor)
         .page_fn(page_spec)
         .handler(Handler)
-        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Attach the textarea widget - it handles enter/edit/exit flow internally.
         // Canvas actions (i/a for modes, j/k/h/l for movement) are handled by
         // the builder and never reach our Action type.

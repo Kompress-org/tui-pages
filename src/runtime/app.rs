@@ -58,6 +58,15 @@ where
             .expect("TuiPages buffer always contains at least one view")
     }
 
+    /// Whether the named button, custom control, or overlay currently has focus.
+    pub fn is_focused(&self, control: O) -> bool {
+        match self.focus.current() {
+            Some(FocusTarget::Button(current) | FocusTarget::Custom(current)
+                | FocusTarget::Overlay(current)) => current == control,
+            _ => false,
+        }
+    }
+
     pub fn pages(&self) -> &Pages {
         &self.pages
     }
@@ -85,7 +94,7 @@ where
 
     pub fn refresh_page<S: ?Sized>(&mut self, state: &S)
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
@@ -434,14 +443,20 @@ where
     /// preserved across redraws), but the section item counts are always
     /// refreshed — a list may grow or shrink while its `Section` target stays
     /// the same.
-    fn sync_focus_to_spec(&mut self, spec: PageSpec<O>) {
+    fn sync_focus_to_spec(&mut self, spec: PageSpec<A, O>) {
         let PageSpec {
             focus_targets,
             section_items,
             ..
         } = spec;
         if self.focus.targets() != focus_targets.as_slice() {
+            let previous = self.focus.current();
             self.focus.register_page(focus_targets);
+            if let Some(target @ (FocusTarget::Button(_) | FocusTarget::Custom(_))) = previous {
+                if self.focus.targets().contains(&target) {
+                    self.focus.set_focus(target);
+                }
+            }
         }
         self.focus.set_section_items(section_items);
     }
@@ -452,7 +467,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -594,7 +609,7 @@ where
     ) -> TuiPagesResult<LayerResult<A, TuiPagesOutput<A>>, Handler::Error>
     where
         Handler: TuiActionHandler<V, A, S, O, M>,
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
         match owner {
@@ -657,22 +672,7 @@ where
                                 (routing, quit_requested)
                             }
                             BindingTarget::Navigation(action) => {
-                                let mut quit_requested = false;
-                                if let Some(override_action) =
-                                    self.navigation_overrides.get(&action).cloned()
-                                {
-                                    let (routing, quit, _) =
-                                        self.dispatch_action(override_action, state)?;
-                                    quit_requested |= quit;
-                                    if routing == ActionRouting::Handled {
-                                        return Ok(LayerResult::Handled(TuiPagesOutput::new(
-                                            TuiPagesStatus::ActionHandled,
-                                            quit_requested,
-                                        )));
-                                    }
-                                }
-                                quit_requested |= self.apply_effect(action.to_effect(), state);
-                                (ActionRouting::Handled, quit_requested)
+                                (ActionRouting::Handled, self.dispatch_navigation(action, state)?)
                             }
                             BindingTarget::Macro(action_macro) => {
                                 let (quit_requested, _) = self.dispatch_action_macro(
@@ -744,7 +744,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -795,7 +795,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -824,7 +824,7 @@ where
 
     pub fn apply_effect<S: ?Sized>(&mut self, effect: TuiEffect<V, O, M>, state: &S) -> bool
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         match effect {
             TuiEffect::None => false,
@@ -881,13 +881,52 @@ where
         }
     }
 
-    fn current_page_spec<S: ?Sized>(&self, state: &S) -> PageSpec<O>
+    fn current_page_spec<S: ?Sized>(&self, state: &S) -> PageSpec<A, O>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         let view = self.current_view();
         let focus = self.focus.current();
         self.pages.page_spec(view, state, focus.as_ref())
+    }
+
+    fn dispatch_navigation<S: ?Sized>(
+        &mut self,
+        navigation: NavigationAction,
+        state: &mut S,
+    ) -> TuiPagesResult<bool, Handler::Error>
+    where
+        Pages: PageProvider<V, S, A, O>,
+        Handler: TuiActionHandler<V, A, S, O, M>,
+        Hooks: HookDispatch<S, V, A, O, M>,
+    {
+        let mut quit_requested = false;
+        if let Some(action) = self.navigation_overrides.get(&navigation).cloned() {
+            let (routing, quit, _) = self.dispatch_action(action, state)?;
+            quit_requested |= quit;
+            if routing == ActionRouting::Handled {
+                return Ok(quit_requested);
+            }
+        }
+
+        if navigation == NavigationAction::Activate {
+            if let Some(FocusTarget::Button(control)) = self.focus.current() {
+                let spec = self.current_page_spec(state);
+                let action = spec.button_actions.into_iter()
+                    .find(|(candidate, _)| candidate == &control)
+                    .map(|(_, action)| action);
+                if let Some(action) = action {
+                    let (routing, quit, _) = self.dispatch_action(action, state)?;
+                    quit_requested |= quit;
+                    if routing == ActionRouting::Handled {
+                        return Ok(quit_requested);
+                    }
+                }
+            }
+        }
+
+        quit_requested |= self.apply_effect(navigation.to_effect(), state);
+        Ok(quit_requested)
     }
 
     fn dispatch_action<S: ?Sized>(
@@ -896,7 +935,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<(ActionRouting, bool, ActionExecution), Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -962,7 +1001,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<(bool, Option<ActionTicket>), Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -997,7 +1036,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<ActionMacroResume, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -1021,7 +1060,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<bool, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
         Hooks: HookDispatch<S, V, A, O, M>,
     {
@@ -1045,7 +1084,7 @@ where
 
     fn apply_outcome<S: ?Sized>(&mut self, outcome: ActionOutcome<V, O, M>, state: &S) -> bool
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         let mut quit_requested = false;
         for effect in outcome.effects {
@@ -1056,7 +1095,7 @@ where
 
     fn switch_buffer<S: ?Sized>(&mut self, forward: bool, state: &S)
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         if self.buffer.history.len() <= 1 {
             return;
@@ -1084,7 +1123,7 @@ where
         state: &S,
     ) -> crate::canvas::DefaultCursorBehavior
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
@@ -1097,7 +1136,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         self.handle_key_inner(key, state)
@@ -1109,7 +1148,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         self.handle_paste_inner(text, state)
@@ -1121,7 +1160,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         match event {
@@ -1137,7 +1176,7 @@ where
         state: &mut S,
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         self.submit_command_inner(input, state)
@@ -1154,7 +1193,7 @@ where
     pub fn default_cursor_behavior<S>(&mut self, state: &S) -> crate::canvas::DefaultCursorBehavior
     where
         S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
     {
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
@@ -1173,7 +1212,7 @@ where
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
         S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         self.handle_key_inner(key, state)
@@ -1186,7 +1225,7 @@ where
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
         S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         self.handle_paste_inner(text, state)
@@ -1199,7 +1238,7 @@ where
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
         S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         match event {
@@ -1216,7 +1255,7 @@ where
     ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
     where
         S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, O>,
+        Pages: PageProvider<V, S, A, O>,
         Handler: TuiActionHandler<V, A, S, O, M>,
     {
         self.submit_command_inner(input, state)

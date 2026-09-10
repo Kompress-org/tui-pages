@@ -37,7 +37,7 @@ mod tests {
         }
     }
 
-    fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec {
+    fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<Action> {
         PageSpec::new()
     }
 
@@ -74,7 +74,7 @@ mod tests {
         _view: &View,
         _state: &(usize, usize),
         _focus: Option<&FocusTarget>,
-    ) -> PageSpec {
+    ) -> PageSpec<Action> {
         PageSpec::new()
     }
 
@@ -152,7 +152,7 @@ mod tests {
         _view: &View,
         _state: &Vec<&'static str>,
         _focus: Option<&FocusTarget>,
-    ) -> PageSpec {
+    ) -> PageSpec<Action> {
         PageSpec::new()
     }
 
@@ -358,11 +358,11 @@ mod tests {
         _view: &View,
         _state: &MacroState,
         _focus: Option<&FocusTarget>,
-    ) -> PageSpec {
+    ) -> PageSpec<MacroAction> {
         PageSpec::new()
     }
 
-    fn macro_app() -> TuiPages<View, MacroAction, PageFn<View, MacroState>, MacroHandler> {
+    fn macro_app() -> TuiPages<View, MacroAction, PageFn<View, MacroState, MacroAction>, MacroHandler> {
         let registry = crate::keybindings::ActionRegistry::from_entries(vec![
             crate::input::BindableActionInfo::new(MacroAction::Save, "save", "Save"),
             crate::input::BindableActionInfo::new(MacroAction::Exit, "exit", "Exit"),

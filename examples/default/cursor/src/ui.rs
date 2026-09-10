@@ -1,5 +1,5 @@
 // examples/default/cursor/src/ui.rs
-use crate::app::View;
+use crate::app::{Control, View};
 use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -13,7 +13,7 @@ pub struct Hitboxes {
     pub buttons: [Rect; 2],
 }
 
-pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget>) -> Hitboxes {
+pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget<Control>>) -> Hitboxes {
     let rows = Layout::vertical([
         Constraint::Length(5),
         Constraint::Length(3),
@@ -42,8 +42,8 @@ pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget>) -> Hitb
         },
         "Quit",
     ];
-    for (index, label) in labels.into_iter().enumerate() {
-        let focused = focus == Some(FocusTarget::Button(index));
+    for (index, (control, label)) in [Control::Primary, Control::Quit].into_iter().zip(labels).enumerate() {
+        let focused = focus == Some(FocusTarget::Button(control));
         let style = if focused {
             Style::default()
                 .fg(Color::Black)
@@ -72,9 +72,10 @@ pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget>) -> Hitb
     }
 }
 
-pub fn button_at(hitboxes: Hitboxes, column: u16, row: u16) -> Option<usize> {
+pub fn button_at(hitboxes: Hitboxes, column: u16, row: u16) -> Option<Control> {
     hitboxes
         .buttons
         .iter()
-        .position(|area| area.contains((column, row).into()))
+        .zip([Control::Primary, Control::Quit])
+        .find_map(|(area, control)| area.contains((column, row).into()).then_some(control))
 }

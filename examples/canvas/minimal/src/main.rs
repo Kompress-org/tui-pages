@@ -3,6 +3,8 @@
 
 mod app;
 
+use app::Control;
+
 use anyhow::Result;
 use ratatui::layout::{Alignment, Constraint, Layout};
 use ratatui::style::{Color, Modifier, Style};
@@ -88,11 +90,11 @@ pub fn clear_form(state: &mut State) {
 }
 
 /// The two buttons below the form.
-const BUTTON_LABELS: [&str; 2] = ["Clear", "Quit"];
+const BUTTONS: [(Control, &str); 2] = [(Control::Clear, "Clear"), (Control::Quit, "Quit")];
 
-/// Draw the form and the two buttons. `focused_button` is the index of the
+/// Draw the form and the two buttons. `focused_button` is the identity of the
 /// focused button, or `None` while focus is inside the canvas.
-fn render(frame: &mut Frame, focused_button: Option<usize>, state: &State) {
+fn render(frame: &mut Frame, focused_button: Option<Control>, state: &State) {
     let area = frame.area();
     let rows = Layout::vertical([
         Constraint::Length(6), // the two form fields
@@ -105,8 +107,8 @@ fn render(frame: &mut Frame, focused_button: Option<usize>, state: &State) {
 
     let cols =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).split(rows[1]);
-    for (index, label) in BUTTON_LABELS.iter().enumerate() {
-        let focused = focused_button == Some(index);
+    for (index, (control, label)) in BUTTONS.iter().enumerate() {
+        let focused = focused_button == Some(*control);
         let style = if focused {
             Style::default()
                 .fg(Color::Black)

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `FocusTarget::Button` and `Custom` now carry the application's
+  typed control ID, shared with `Overlay`. `PageSpec<A, O>`, `PageFn<V, S, A, O>`,
+  and `PageProvider<V, S, A, O>` now include the application action type;
+  `NavigationRouter` declares its control type through `type Control`.
+- Register button behavior with `.button(Control::Save, Action::Save)` on
+  `PageSpec`. Activation dispatches through normal action layers and the handler;
+  a navigation override runs first and can consume or defer activation.
+  `tui.is_focused(Control::Save)` checks focus by identity, which survives
+  reordering a page's named controls.
+
 - **Breaking:** runtime navigation presets now execute focus, buffer, pane,
   activation, and quit effects directly. Application handlers no longer receive
   wrapped navigation actions from these presets. Register application-specific

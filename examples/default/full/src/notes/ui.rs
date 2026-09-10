@@ -8,13 +8,13 @@ use ratatui::{
 use tui_pages::FocusTarget;
 
 use super::logic;
-use crate::app::{AppState, Overlay};
+use crate::app::{AppState, Control};
 
 pub fn render(
     frame: &mut Frame,
     area: Rect,
     state: &AppState,
-    focus: Option<FocusTarget<Overlay>>,
+    focus: Option<FocusTarget<Control>>,
 ) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
@@ -76,7 +76,7 @@ pub fn render(
         .constraints([Constraint::Length(3), Constraint::Min(0)])
         .split(cols[1]);
 
-    crate::ui::render_button(frame, rows[0], "Back to Home", focus.clone(), 0);
+    crate::ui::render_button(frame, rows[0], "Back to Home", focus.clone(), Control::BackHome);
 
     let detail = match state.selected_note {
         Some(i) => format!("Selected:\n\n  {}", logic::NOTES[i]),
