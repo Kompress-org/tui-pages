@@ -33,16 +33,7 @@ impl View {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Standard navigation actions provided by the keybinding presets
-    /// (buffer / pane cycling, splits, quit).
-    Nav(NavigationAction),
     Open(View),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
 }
 
 pub type App = TuiApp<View, Action, (), Handler>;
@@ -62,7 +53,6 @@ impl TuiActionHandler<View, Action, ()> for Handler {
     ) -> Result<ActionOutcome<View>, Self::Error> {
         let effect = match action {
             Action::Open(view) => TuiEffect::Navigate(view),
-            Action::Nav(nav) => nav.to_effect(),
         };
         Ok(ActionOutcome::effect(effect))
     }

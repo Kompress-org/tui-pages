@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** runtime navigation presets now execute focus, buffer, pane,
+  activation, and quit effects directly. Application handlers no longer receive
+  wrapped navigation actions from these presets. Register application-specific
+  behavior with `.on_navigation(NavigationAction::Activate, Action::Activate)`
+  or an override for another navigation action. A handled outcome replaces the
+  default; `continue_routing()` requests it. Runtime preset/config methods no
+  longer require `From<NavigationAction>` on the application action type.
+- Built-in navigation key hints carry navigation metadata unless an application
+  override is registered. `key_for_navigation` and `keys_for_navigation` expose
+  live navigation bindings; application key lookups include override bindings.
+
 ## [v0.8.46] — 2026-08-16
 
 ### Added

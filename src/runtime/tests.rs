@@ -435,6 +435,9 @@ mod tests {
             BindingTarget::Action(action) => {
                 panic!("expected a macro target, got the single action {action:?}")
             }
+            BindingTarget::Navigation(action) => {
+                panic!("expected a macro target, got navigation {action:?}")
+            }
         }
     }
 

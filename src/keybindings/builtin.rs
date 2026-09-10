@@ -206,10 +206,7 @@ where
     bind_builtin_navigation_defaults(BuiltinNavigationPreset::Helix, map);
 }
 
-impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks>
-where
-    A: From<NavigationAction>,
-{
+impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks> {
     pub fn builtin_navigation_defaults(mut self, preset: BuiltinNavigationPreset) -> Self {
         bind_builtin_general_defaults(preset, self.input_registry.map_mut(modes::GENERAL.as_str()));
         bind_builtin_global_defaults(preset, self.input_registry.map_mut(modes::GLOBAL.as_str()));

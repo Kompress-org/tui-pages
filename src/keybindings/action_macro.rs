@@ -45,16 +45,8 @@ impl<A> ActionMacro<A> {
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum BindingTarget<A> {
     Action(A),
+    Navigation(crate::keybindings::NavigationAction),
     Macro(ActionMacro<A>),
-}
-
-impl<A> BindingTarget<A> {
-    pub fn first_action(&self) -> &A {
-        match self {
-            Self::Action(action) => action,
-            Self::Macro(action_macro) => action_macro.first_action(),
-        }
-    }
 }
 
 /// Targets appear inside keybinding notices, which format actions with `{:?}`.
@@ -65,17 +57,15 @@ impl<A: fmt::Debug> fmt::Debug for BindingTarget<A> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Action(action) => fmt::Debug::fmt(action, formatter),
+            Self::Navigation(action) => fmt::Debug::fmt(action, formatter),
             Self::Macro(action_macro) => write!(formatter, "macro {:?}", action_macro.name()),
         }
     }
 }
 
-impl<A> From<crate::keybindings::NavigationAction> for BindingTarget<A>
-where
-    A: From<crate::keybindings::NavigationAction>,
-{
+impl<A> From<crate::keybindings::NavigationAction> for BindingTarget<A> {
     fn from(action: crate::keybindings::NavigationAction) -> Self {
-        Self::Action(A::from(action))
+        Self::Navigation(action)
     }
 }
 

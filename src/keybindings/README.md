@@ -15,14 +15,50 @@ Page-level default keymaps for **tui-pages** (focus, quit, buffers, panes).
 | `presets/emacs.toml` | GNU Emacs key data → `.emacs_defaults()` |
 | `presets/helix.toml` | Helix key data → `.helix_defaults()` |
 
+## Runtime-owned navigation
+
+Calling `.vim_defaults()`, `.emacs_defaults()`, or `.helix_defaults()` installs
+navigation that the runtime executes directly. The application's action enum
+does not need a `Nav` variant or `From<NavigationAction>` implementation.
+A navigation-only app can use `std::convert::Infallible` as its action type and
+omit `.handler(...)`; the default `()` handler supports that empty action type.
+Workspace bindings remain opt-in through `.vim_navigation_defaults()` and the
+corresponding Emacs/Helix methods.
+
+Use an explicit override for application-specific activation or quit handling:
+
+```rust,ignore
+TuiPages::builder(View::Home)
+    .page_fn(page_spec)
+    .handler(Handler)
+    .vim_defaults()
+    .on_navigation(NavigationAction::Activate, Action::Activate)
+    .on_navigation(NavigationAction::Quit, Action::ConfirmQuit)
+    .build();
+```
+
+Overrides run through the normal application action layers and handler.
+`ActionOutcome::none()` consumes the action, allowing a handler to veto Quit;
+`ActionOutcome::continue_routing()` requests the built-in behavior. Return
+`TuiEffect::Quit` after confirmation. Overrides follow the navigation action
+across preset remaps and user keybindings. `key_for_navigation` and
+`keys_for_navigation` expose its live keys; `key_for` and `keys_for` also include
+navigation keys mapped to an application override.
+
+Built-in navigation names are available automatically to `keybindings_toml`
+and runtime configuration reloads. An application action registry only needs
+application-specific entries. Low-level `InputRegistry`/preset helpers still
+map navigation into the caller's chosen action type for manually driven input.
+
 ## Directional Helix focus
 
 Helix binds `h/j/k/l` and the arrow keys to `FocusLeft`, `FocusDown`,
 `FocusUp`, and `FocusRight`. Tab and Shift+Tab retain linear next/previous
-focus. A page with directional navigation should handle these actions before
-calling `try_standard_navigation_action`. The standard handler is the linear
-fallback: left/up become previous, right/down become next. It does not infer
-spatial relationships from rendered widgets.
+focus. The runtime applies the linear fallback automatically: left/up become
+previous, right/down become next. A page with spatial navigation can override
+individual directions with `on_navigation(NavigationAction::FocusLeft,
+Action::MoveLeft)`. A handled outcome replaces the default; a
+`continue_routing()` outcome lets the runtime apply its linear fallback.
 
 ## Add another editor
 

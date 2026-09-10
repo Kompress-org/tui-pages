@@ -19,16 +19,8 @@ pub enum View {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Standard navigation actions provided by the keybinding presets.
-    /// Activate is per-page — the handler decides what "enter" means for the
-    /// currently focused target (here: clear textarea / quit).
-    Nav(NavigationAction),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
+    /// Activate the focused control.
+    Activate,
 }
 
 pub struct Handler;
@@ -47,7 +39,7 @@ impl TuiActionHandler<View, Action, State> for Handler {
         Ok(match action {
             // Enter: activate the focused button. The textarea widget builder
             // handles Enter on the textarea to enter edit mode.
-            Action::Nav(NavigationAction::Activate) => match ctx.focus {
+            Action::Activate => match ctx.focus {
                 Some(FocusTarget::Button(0)) => {
                     clear_textarea(state);
                     ActionOutcome::none()
@@ -55,7 +47,6 @@ impl TuiActionHandler<View, Action, State> for Handler {
                 Some(FocusTarget::Button(1)) => ActionOutcome::effect(TuiEffect::Quit),
                 _ => ActionOutcome::none(),
             },
-            Action::Nav(nav) => ActionOutcome::effect(nav.to_effect()),
         })
     }
 }
@@ -75,6 +66,7 @@ pub fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
     TuiPages::builder(View::Editor)
         .page_fn(page_spec)
         .handler(Handler)
+        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Attach the textarea widget - it handles enter/edit/exit flow internally.
         // Canvas actions (i/a for modes, j/k/h/l for movement) are handled by
         // the builder and never reach our Action type.

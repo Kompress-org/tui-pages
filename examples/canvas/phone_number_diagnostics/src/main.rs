@@ -177,23 +177,6 @@ impl canvas::CanvasWidgetState for State {
     }
 }
 
-struct Handler;
-
-impl TuiActionHandler<(), NavigationAction, State> for Handler {
-    type Error = std::convert::Infallible;
-    type Layer = ();
-
-    fn handle_action(
-        &mut self,
-        action: NavigationAction,
-        _ctx: ActionContext<()>,
-        _state: &mut State,
-        _runtime: RuntimeContext<'_, NavigationAction>,
-    ) -> Result<ActionOutcome<()>, Self::Error> {
-        Ok(ActionOutcome::effect(action.to_effect()))
-    }
-}
-
 fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
     let focus = PageFocusBuilder::new().canvas_form_editor();
     PageSpec::new()
@@ -201,10 +184,9 @@ fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpe
         .canvas_editor(&state.editor)
 }
 
-fn build() -> TuiApp<(), NavigationAction, State, Handler, (), (), CanvasHooks> {
+fn build() -> TuiApp<(), std::convert::Infallible, State, (), (), (), CanvasHooks> {
     TuiPages::builder(())
         .page_fn(page_spec)
-        .handler(Handler)
         .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .helix_defaults()
         .build()

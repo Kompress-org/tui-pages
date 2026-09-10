@@ -11,14 +11,8 @@ pub enum View {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Standard navigation actions provided by the keybinding presets.
-    Nav(NavigationAction),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
+    /// Activate the focused control.
+    Activate,
 }
 
 pub type App = TuiApp<View, Action, (), Handler>;
@@ -39,7 +33,7 @@ impl TuiActionHandler<View, Action, ()> for Handler {
         match action {
             // Activate is per-page — let the page decide what "enter" means
             // for the currently focused target.
-            Action::Nav(NavigationAction::Activate) => match (ctx.current_view, ctx.focus) {
+            Action::Activate => match (ctx.current_view, ctx.focus) {
                 (View::Home, Some(FocusTarget::Button(0))) => {
                     Ok(ActionOutcome::effect(TuiEffect::Navigate(View::About)))
                 }
@@ -51,7 +45,6 @@ impl TuiActionHandler<View, Action, ()> for Handler {
                 }
                 _ => Ok(ActionOutcome::none()),
             },
-            Action::Nav(nav) => Ok(ActionOutcome::effect(nav.to_effect())),
         }
     }
 }
@@ -66,6 +59,7 @@ pub fn build() -> App {
     let mut app = TuiPages::builder(View::Home)
         .page_fn(page_spec)
         .handler(Handler)
+        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Vim preset covers the full surface: focus movement (tab/arrows/hjkl),
         // activate (enter), leave section (esc), and quit (ctrl+c).
         .vim_defaults()

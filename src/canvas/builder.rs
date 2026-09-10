@@ -113,6 +113,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             fallback_view: self.fallback_view,
             input_registry: self.input_registry,
             command_registry: self.command_registry,
+            navigation_overrides: self.navigation_overrides,
             command_timeout_ms: self.command_timeout_ms,
             focus_wrap: self.focus_wrap,
             reserve_command_line: self.reserve_command_line,

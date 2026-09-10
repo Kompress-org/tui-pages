@@ -53,44 +53,15 @@ enum View {
     Editor,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Action {
-    Nav(NavigationAction),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Self::Nav(value)
-    }
-}
-
-struct Handler;
-
-impl TuiActionHandler<View, Action, State> for Handler {
-    type Error = std::convert::Infallible;
-    type Layer = ();
-
-    fn handle_action(
-        &mut self,
-        action: Action,
-        _ctx: ActionContext<View>,
-        _state: &mut State,
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
-        Ok(match action {
-            Action::Nav(nav) => ActionOutcome::effect(nav.to_effect()),
-        })
-    }
-}
+type Action = std::convert::Infallible;
 
 fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
     PageSpec::new().focus(PageFocusBuilder::new().canvas_field(0))
 }
 
-fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
+fn build() -> TuiApp<View, Action, State, (), (), (), CanvasHooks> {
     TuiPages::builder(View::Editor)
         .page_fn(page_spec)
-        .handler(Handler)
         .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Vim)
         .vim_defaults()
         .build()

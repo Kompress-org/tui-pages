@@ -39,20 +39,13 @@ pub enum View {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Standard navigation actions provided by the keybinding presets.
-    /// Activate is per-page — the page decides what "enter" means for the
-    /// currently focused target (button) on its own page.
-    Nav(NavigationAction),
+    /// Activate the focused control.
+    Activate,
+    Quit,
     GotoForm,
     GotoEditor,
     GotoHelp,
     OpenPalette,
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
 }
 
 /// The Form page's backing data: two fields the editor reads and writes.
@@ -247,8 +240,8 @@ fn global_action(
     state: &mut AppState,
 ) -> Option<ActionOutcome<View, Overlay, DialogData<Purpose>>> {
     Some(match action {
-        Action::Nav(NavigationAction::Activate) => return None,
-        Action::Nav(nav) => ActionOutcome::effect(nav.to_effect()),
+        Action::Activate => return None,
+        Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         Action::GotoForm => ActionOutcome::effect(TuiEffect::Navigate(View::Form)),
         Action::GotoEditor => ActionOutcome::effect(TuiEffect::Navigate(View::Editor)),
         Action::GotoHelp => ActionOutcome::effect(TuiEffect::Navigate(View::Help)),
@@ -278,6 +271,7 @@ pub fn build() -> App {
     TuiPages::builder(View::Form)
         .page_fn(page_spec)
         .handler(Handler)
+        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Attach the two canvas widgets. Each handles its own canvas keys
         // (i/a for modes, j/k/h/l movement, enter/edit/exit) internally, so
         // those never reach our Action type.
@@ -297,6 +291,6 @@ pub fn build() -> App {
         .command("Go to Form", ["f", "form"], Action::GotoForm)
         .command("Go to Editor", ["e", "editor"], Action::GotoEditor)
         .command("Go to Help", ["?", "help"], Action::GotoHelp)
-        .command("Quit", ["q", "quit"], Action::Nav(NavigationAction::Quit))
+        .command("Quit", ["q", "quit"], Action::Quit)
         .build()
 }

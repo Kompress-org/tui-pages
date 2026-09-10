@@ -22,7 +22,7 @@ pub fn handle(
     state: &mut AppState,
 ) -> ActionOutcome<View, Overlay> {
     match action {
-        Action::Nav(NavigationAction::Activate) => match &ctx.focus {
+        Action::Activate => match &ctx.focus {
             Some(FocusTarget::SectionItem {
                 section: logic::SECTION,
                 item,

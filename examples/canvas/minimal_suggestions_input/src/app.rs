@@ -16,16 +16,8 @@ pub enum View {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Standard navigation actions provided by the keybinding presets.
-    /// Activate is per-page — the handler decides what "enter" means for the
-    /// currently focused target (here: clear input / quit).
-    Nav(NavigationAction),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
+    /// Activate the focused control.
+    Activate,
 }
 
 pub struct Handler;
@@ -44,7 +36,7 @@ impl TuiActionHandler<View, Action, State> for Handler {
         Ok(match action {
             // Enter on a button activates it. Enter on the input is handled by the
             // widget builder (it enters edit mode) and never reaches here.
-            Action::Nav(NavigationAction::Activate) => match ctx.focus {
+            Action::Activate => match ctx.focus {
                 Some(FocusTarget::Button(0)) => {
                     clear_input(state);
                     ActionOutcome::none()
@@ -52,7 +44,6 @@ impl TuiActionHandler<View, Action, State> for Handler {
                 Some(FocusTarget::Button(1)) => ActionOutcome::effect(TuiEffect::Quit),
                 _ => ActionOutcome::none(),
             },
-            Action::Nav(nav) => ActionOutcome::effect(nav.to_effect()),
         })
     }
 }
@@ -67,6 +58,7 @@ pub fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
     TuiPages::builder(View::Input)
         .page_fn(page_spec)
         .handler(Handler)
+        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Attach the text input widget - it handles enter/edit/exit and the
         // inline suggestion suffix internally.
         .canvas_textinput_widget(0)

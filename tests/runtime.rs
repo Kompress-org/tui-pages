@@ -105,10 +105,7 @@ next_buffer = ["n"]
 
     let output = tui.handle_key(key(KeyCode::Char('n')), &mut state).unwrap();
     assert_eq!(output.status, TuiPagesStatus::ActionHandled);
-    assert_eq!(
-        state.handled,
-        vec![Action::Nav(NavigationAction::NextBuffer)]
-    );
+    assert!(state.handled.is_empty());
 }
 
 fn key(code: KeyCode) -> KeyEvent {
@@ -489,4 +486,207 @@ fn legacy_zero_layer_handler_runs_handle_action_exactly_as_before() {
     // result is treated as handled.
     assert_eq!(state.trace, vec!["legacy-handle-action"]);
     assert_eq!(output.status, TuiPagesStatus::ActionHandled);
+}
+
+mod automatic_navigation {
+    use super::*;
+    use tui_pages::{BuiltinNavigationPreset, PageFocusBuilder, TuiApp};
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum AppAction {
+        Activate,
+        Veto,
+        Pass,
+        Fail,
+    }
+
+    #[derive(Default)]
+    struct AppState {
+        actions: Vec<AppAction>,
+    }
+
+    struct AppHandler;
+
+    impl TuiActionHandler<View, AppAction, AppState> for AppHandler {
+        type Error = &'static str;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            action: AppAction,
+            _ctx: ActionContext<View>,
+            state: &mut AppState,
+            _runtime: RuntimeContext<'_, AppAction>,
+        ) -> Result<ActionOutcome<View>, Self::Error> {
+            state.actions.push(action.clone());
+            match action {
+                AppAction::Activate => Ok(ActionOutcome::effect(TuiEffect::Navigate(View::Settings))),
+                AppAction::Veto => Ok(ActionOutcome::none()),
+                AppAction::Pass => Ok(ActionOutcome::continue_routing()),
+                AppAction::Fail => Err("navigation rejected"),
+            }
+        }
+    }
+
+    fn pages(_view: &View, _state: &AppState, _focus: Option<&FocusTarget>) -> PageSpec {
+        PageSpec::new().focus(PageFocusBuilder::new().button(0).button(1))
+    }
+
+    type App = TuiApp<View, AppAction, AppState, AppHandler>;
+
+    fn send_navigation(app: &mut App, state: &mut AppState, action: NavigationAction) -> bool {
+        let binding = app.key_for_navigation(action).expect("preset supplies the binding");
+        let mut quit = false;
+        for chord in tui_pages::try_parse_binding(&binding).unwrap() {
+            quit |= app.handle_key(KeyEvent::new(chord.code, chord.modifiers), state)
+                .unwrap().quit_requested;
+        }
+        quit
+    }
+
+    #[test]
+    fn navigation_only_apps_need_no_handler() {
+        let mut app = TuiPages::<View, std::convert::Infallible>::builder(View::Home)
+            .pages(|_: &View, _: &(), _: Option<&FocusTarget>| {
+                PageSpec::new().focus(PageFocusBuilder::new().button(0).button(1))
+            })
+            .vim_defaults()
+            .build();
+        app.handle_key(key(KeyCode::Tab), &mut ()).unwrap();
+        assert_eq!(app.focus.current(), Some(FocusTarget::Button(1)));
+        assert!(app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL), &mut ())
+            .unwrap().quit_requested);
+    }
+
+    #[test]
+    fn presets_handle_focus_and_quit_without_application_navigation_actions() {
+        for preset in [BuiltinNavigationPreset::Vim, BuiltinNavigationPreset::Emacs, BuiltinNavigationPreset::Helix] {
+            let mut app: App = TuiPages::builder(View::Home)
+                .page_fn(pages)
+                .handler(AppHandler)
+                .builtin_navigation_defaults(preset)
+                .build();
+            let mut state = AppState::default();
+            app.refresh_page(&state);
+            assert!(!send_navigation(&mut app, &mut state, NavigationAction::FocusNext));
+            assert_eq!(app.focus.current(), Some(FocusTarget::Button(1)));
+            assert!(!send_navigation(&mut app, &mut state, NavigationAction::FocusPrev));
+            assert_eq!(app.focus.current(), Some(FocusTarget::Button(0)));
+            assert!(send_navigation(&mut app, &mut state, NavigationAction::Quit));
+            assert!(state.actions.is_empty());
+        }
+    }
+
+    #[test]
+    fn workspace_navigation_uses_runtime_effects() {
+        let mut app: App = TuiPages::builder(View::Home)
+            .page_fn(pages)
+            .handler(AppHandler)
+            .vim_navigation_defaults()
+            .build();
+        let mut state = AppState::default();
+        app.apply_effect(TuiEffect::Navigate(View::Settings), &state);
+        send_navigation(&mut app, &mut state, NavigationAction::PrevBuffer);
+        assert_eq!(app.current_view(), &View::Home);
+        send_navigation(&mut app, &mut state, NavigationAction::NextBuffer);
+        assert_eq!(app.current_view(), &View::Settings);
+        send_navigation(&mut app, &mut state, NavigationAction::SplitVertical);
+        assert_eq!(app.buffer.panes().len(), 2);
+        send_navigation(&mut app, &mut state, NavigationAction::ClosePane);
+        assert_eq!(app.buffer.panes().len(), 1);
+        send_navigation(&mut app, &mut state, NavigationAction::CloseBuffer);
+        assert_eq!(app.current_view(), &View::Home);
+        assert!(state.actions.is_empty());
+    }
+
+    #[test]
+    fn activation_enters_sections_without_an_override() {
+        let mut app = TuiPages::<View, AppAction>::builder(View::Home)
+            .pages(|_: &View, _: &AppState, _: Option<&FocusTarget>| {
+                PageSpec::new().focus(PageFocusBuilder::new().section_with_items(0, 2))
+            })
+            .handler(AppHandler)
+            .vim_defaults()
+            .build();
+        let mut state = AppState::default();
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 0, item: 0 }));
+        app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(0)));
+        assert!(state.actions.is_empty());
+    }
+
+    #[test]
+    fn activation_override_follows_config_and_runtime_remaps() {
+        let mut app: App = TuiPages::builder(View::Home)
+            .on_navigation(NavigationAction::Activate, AppAction::Activate)
+            .page_fn(pages)
+            .handler(AppHandler)
+            .vim_defaults()
+            .action_registry(tui_pages::ActionRegistry::from_entries(vec![
+                tui_pages::BindableActionInfo::new(AppAction::Activate, "open_settings", "Open settings"),
+            ]))
+            .keybindings_toml("[keymap.general]\nactivate = [\"g a\"]")
+            .unwrap()
+            .build();
+        let mut state = AppState::default();
+        let waiting = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+        let TuiPagesStatus::Waiting(hints) = waiting.status else { panic!("expected activation hint") };
+        assert!(hints.iter().any(|hint| hint.action.action() == Some(&AppAction::Activate)));
+        app.handle_key(key(KeyCode::Char('a')), &mut state).unwrap();
+        assert_eq!(app.current_view(), &View::Settings);
+        assert_eq!(state.actions, vec![AppAction::Activate]);
+        assert_eq!(app.key_for(&AppAction::Activate), app.key_for_navigation(NavigationAction::Activate));
+
+        app.remap_navigation_preset_toml("[general]\nmode = \"general\"\nactivate = [\"space\"]").unwrap();
+        app.apply_effect(TuiEffect::Navigate(View::Home), &state);
+        app.handle_key(key(KeyCode::Char(' ')), &mut state).unwrap();
+        assert_eq!(app.current_view(), &View::Settings);
+        assert_eq!(state.actions.len(), 2);
+    }
+
+    #[test]
+    fn navigation_overrides_can_veto_continue_or_fail() {
+        for (action, expected_quit) in [(AppAction::Veto, false), (AppAction::Pass, true)] {
+            let mut app: App = TuiPages::builder(View::Home)
+                .page_fn(pages)
+                .handler(AppHandler)
+                .vim_defaults()
+                .on_navigation(NavigationAction::Quit, action.clone())
+                .build();
+            let mut state = AppState::default();
+            assert_eq!(send_navigation(&mut app, &mut state, NavigationAction::Quit), expected_quit);
+            assert_eq!(state.actions, vec![action]);
+        }
+        let mut app: App = TuiPages::builder(View::Home)
+            .page_fn(pages)
+            .handler(AppHandler)
+            .vim_defaults()
+            .on_navigation(NavigationAction::Quit, AppAction::Fail)
+            .build();
+        assert_eq!(
+            app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL), &mut AppState::default()),
+            Err(tui_pages::TuiPagesError::Handler("navigation rejected")),
+        );
+    }
+
+    #[test]
+    fn navigation_config_round_trips_without_an_application_registry() {
+        let mut app: App = TuiPages::builder(View::Home)
+            .page_fn(pages)
+            .handler(AppHandler)
+            .emacs_defaults()
+            .build();
+        let mut state = AppState::default();
+        let waiting = app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL), &mut state).unwrap();
+        let TuiPagesStatus::Waiting(hints) = waiting.status else { panic!("expected navigation hints") };
+        assert!(hints.iter().any(|hint| hint.action.layer_action() == Some("quit")));
+        app.apply_keybindings_toml("[keymap.global]\nquit = [\"ctrl+q\"]").unwrap();
+        assert!(!app.input_active());
+        let exported = app.export_keybindings_toml().unwrap();
+        app.apply_keybindings_toml(&exported).unwrap();
+        assert_eq!(app.keys_for_navigation(NavigationAction::Quit), vec!["Ctrl+q".to_string()]);
+        assert!(send_navigation(&mut app, &mut state, NavigationAction::Quit));
+        assert!(state.actions.is_empty());
+    }
 }

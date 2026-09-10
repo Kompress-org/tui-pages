@@ -70,35 +70,7 @@ enum View {
     Form,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Action {
-    Nav(NavigationAction),
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Self::Nav(value)
-    }
-}
-
-struct Handler;
-
-impl TuiActionHandler<View, Action, State> for Handler {
-    type Error = std::convert::Infallible;
-    type Layer = ();
-
-    fn handle_action(
-        &mut self,
-        action: Action,
-        _ctx: ActionContext<View>,
-        _state: &mut State,
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
-        Ok(match action {
-            Action::Nav(nav) => ActionOutcome::effect(nav.to_effect()),
-        })
-    }
-}
+type Action = std::convert::Infallible;
 
 fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageSpec {
     PageSpec::new()
@@ -106,10 +78,9 @@ fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageS
         .canvas_editor(&state.editor)
 }
 
-fn build() -> TuiApp<View, Action, State, Handler, (), (), CanvasHooks> {
+fn build() -> TuiApp<View, Action, State, (), (), (), CanvasHooks> {
     TuiPages::builder(View::Form)
         .page_fn(page_spec)
-        .handler(Handler)
         .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .helix_defaults()
         .build()

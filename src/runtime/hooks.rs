@@ -218,3 +218,13 @@ fn binding_target_registry<A>(actions: InputRegistry<A>) -> InputRegistry<Bindin
     }
     registry
 }
+
+fn runtime_action_registry<A>(
+    actions: Option<crate::keybindings::ActionRegistry<A>>,
+) -> crate::keybindings::ActionRegistry<BindingTarget<A>> {
+    let mut registry = actions
+        .unwrap_or_else(|| crate::keybindings::ActionRegistry::from_entries(Vec::new()))
+        .map(BindingTarget::Action);
+    registry.extend(crate::input::navigation_bindable_actions::<BindingTarget<A>>());
+    registry
+}

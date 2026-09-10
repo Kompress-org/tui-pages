@@ -29,16 +29,11 @@ pub enum View {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    Nav(NavigationAction),
+    /// Activate the focused control.
+    Activate,
     ToggleSidebar,
     SaveConfig,
     CycleToggleKey,
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
 }
 
 #[derive(Default)]
@@ -79,7 +74,7 @@ impl TuiActionHandler<View, Action, State> for Handler {
             }
             // Enter on a focused button runs that button's action — each button
             // is just a clickable twin of a keybinding.
-            Action::Nav(NavigationAction::Activate) => {
+            Action::Activate => {
                 match ctx.focus {
                     Some(FocusTarget::Button(BTN_TOGGLE)) => toggle_sidebar(state),
                     Some(FocusTarget::Button(BTN_SAVE)) => state.save_requested = true,
@@ -91,7 +86,7 @@ impl TuiActionHandler<View, Action, State> for Handler {
                 }
                 Ok(ActionOutcome::none())
             }
-            Action::Nav(nav) => Ok(ActionOutcome::effect(nav.to_effect())),
+
         }
     }
 }
@@ -122,10 +117,10 @@ fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> Page
         .modes(vec![modes::GENERAL, modes::GLOBAL])
 }
 
-/// The app's vocabulary: built-in navigation actions + this app's own, each
-/// tagged with the config name it answers to. Load and save both use it.
+/// The app's vocabulary, tagged with config names for load and save.
+/// The runtime registers built-in navigation names automatically.
 fn action_registry() -> ActionRegistry<Action> {
-    let mut registry = ActionRegistry::navigation();
+    let mut registry = ActionRegistry::from_entries(Vec::new());
     registry.extend([
         BindableActionInfo::new(Action::ToggleSidebar, "toggle_sidebar", "Show/hide the sidebar"),
         BindableActionInfo::new(Action::SaveConfig, "save_config", "Write keybindings to config.toml"),
@@ -144,8 +139,9 @@ fn build_app(config_toml: &str) -> Result<App> {
     let app = TuiPages::builder(View::Main)
         .page_fn(page_spec)
         .handler(Handler)
+        .on_navigation(NavigationAction::Activate, Action::Activate)
         // A built-in fallback so Ctrl+C always quits even with an empty config.
-        .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
+        .vim_defaults()
         .action_registry(action_registry())
         .keybindings_toml(config_toml)
         .context("config.toml has invalid keybindings")?
@@ -178,7 +174,8 @@ fn main() -> Result<()> {
         let toggle_key = current_key(&app, &Action::ToggleSidebar);
         let save_key = current_key(&app, &Action::SaveConfig);
         let cycle_key = current_key(&app, &Action::CycleToggleKey);
-        let quit_key = current_key(&app, &Action::Nav(NavigationAction::Quit));
+        let quit_key = app.key_for_navigation(NavigationAction::Quit)
+            .unwrap_or_else(|| "(unbound)".to_string());
         let buttons = [
             format!("Toggle sidebar  ({toggle_key})"),
             format!("Save to config.toml  ({save_key})"),

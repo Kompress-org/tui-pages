@@ -4,6 +4,7 @@ pub struct TuiPagesBuilder<V, A, O = (), M = (), Pages = (), Handler = (), Hooks
     pub(crate) fallback_view: Option<V>,
     pub(crate) input_registry: InputRegistry<BindingTarget<A>>,
     pub(crate) command_registry: CommandRegistry<A>,
+    pub(crate) navigation_overrides: HashMap<NavigationAction, A>,
     pub(crate) command_timeout_ms: u64,
     pub(crate) focus_wrap: FocusWrap,
     pub(crate) reserve_command_line: bool,
@@ -30,6 +31,7 @@ impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
             fallback_view: None,
             input_registry: InputRegistry::empty(),
             command_registry: CommandRegistry::new(),
+            navigation_overrides: HashMap::new(),
             command_timeout_ms: 1000,
             focus_wrap: FocusWrap::default(),
             reserve_command_line: cfg!(feature = "command-line"),
@@ -55,10 +57,9 @@ impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
 
 impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks> {
     /// Supply the table that maps `[keymap.*]` action *names* to the app's
-    /// action type `A`, used to load and export keybindings. When unset, the
-    /// crate defaults to [`ActionRegistry::navigation`](crate::keybindings::ActionRegistry::navigation).
-    /// Build one from `navigation_bindable_actions()` /
-    /// `canvas_bindable_actions()` plus the app's own bindable actions.
+    /// action type `A`, used to load and export keybindings. Built-in navigation
+    /// names are registered automatically; only application actions need entries.
+    /// Explicit application entries take precedence when names overlap.
     pub fn action_registry(mut self, registry: crate::keybindings::ActionRegistry<A>) -> Self {
         self.action_registry = Some(registry);
         self
@@ -98,6 +99,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             fallback_view: self.fallback_view,
             input_registry: self.input_registry,
             command_registry: self.command_registry,
+            navigation_overrides: self.navigation_overrides,
             command_timeout_ms: self.command_timeout_ms,
             focus_wrap: self.focus_wrap,
             reserve_command_line: self.reserve_command_line,
@@ -144,6 +146,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             fallback_view: self.fallback_view,
             input_registry: self.input_registry,
             command_registry: self.command_registry,
+            navigation_overrides: self.navigation_overrides,
             command_timeout_ms: self.command_timeout_ms,
             focus_wrap: self.focus_wrap,
             reserve_command_line: self.reserve_command_line,
@@ -200,6 +203,17 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
                 .map_mut(mode.as_str())
                 .bind(sequence, BindingTarget::Action(action));
         }
+        self
+    }
+
+    /// Override a built-in navigation action with an application action.
+    ///
+    /// The application action runs through the normal handler and action layers.
+    /// A handled outcome replaces the built-in behavior (including `none()` to
+    /// veto it); `continue_routing()` lets the runtime apply its default effect.
+    /// The override follows navigation preset remaps and user keybindings.
+    pub fn on_navigation(mut self, navigation: NavigationAction, action: A) -> Self {
+        self.navigation_overrides.insert(navigation, action);
         self
     }
 
@@ -269,6 +283,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         TuiPages {
             input: InputPipeline::new(self.input_registry),
             commands: CommandResolver::new(self.command_registry, self.command_timeout_ms),
+            navigation_overrides: self.navigation_overrides,
             focus,
             buffer: BufferState::new(self.initial_view),
             pages: self.pages,
@@ -281,8 +296,8 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
             keybinding_store: self.keybinding_store,
             keybinding_report: self.keybinding_report,
             keybinding_inheritances: self.keybinding_inheritances,
-            action_registry: self.action_registry.map(|registry| {
-                let mut registry = registry.map(BindingTarget::Action);
+            action_registry: Some({
+                let mut registry = runtime_action_registry(self.action_registry);
                 self.action_macros.extend_action_registry(&mut registry);
                 registry
             }),
@@ -297,7 +312,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
 
 impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks>
 where
-    A: Clone + PartialEq + From<NavigationAction>,
+    A: Clone + PartialEq,
 {
     /// Parse and apply tui-pages' generic keybinding TOML.
     ///
@@ -319,11 +334,7 @@ where
         mut self,
         config: KeybindingConfig,
     ) -> Result<Self, KeybindingConfigError> {
-        let mut actions = self
-            .action_registry
-            .clone()
-            .unwrap_or_else(crate::keybindings::ActionRegistry::navigation)
-            .map(BindingTarget::Action);
+        let mut actions = runtime_action_registry(self.action_registry.clone());
         self.action_macros.extend_action_registry(&mut actions);
         let (store, registry, report) = BindingStore::with_user_config_and_inheritances(
             &self.input_registry,

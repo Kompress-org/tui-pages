@@ -20,8 +20,10 @@ enum AppAction {
 }
 ```
 
-The library does not know what those actions mean. Key maps and commands only
-resolve key events / command input to application actions.
+The library does not know what application actions mean. Key maps resolve
+keys to either application actions or runtime-owned navigation actions.
+Commands resolve command input to application actions. Presets install
+runtime navigation directly; applications do not need to wrap or forward it.
 
 The application handler interprets those actions and returns library effects.
 
@@ -150,7 +152,10 @@ let mut runtime = TuiPages::<AppView, AppAction, AppState>::builder(AppView::Hom
 ```
 
 Any key or command can map to any action. The library does not define
-application actions.
+application actions. Built-in navigation executes directly unless overridden
+with `.on_navigation(NavigationAction::Activate, AppAction::Activate)`.
+Overrides use the normal action handler; a handled outcome replaces the
+built-in behavior, while `continue_routing()` requests the default effect.
 
 ## Modes
 

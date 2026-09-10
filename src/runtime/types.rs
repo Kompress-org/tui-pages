@@ -252,6 +252,9 @@ pub struct RuntimeContext<'a, A, O = (), M = ()> {
     pub action_ticket: ActionTicket,
 }
 
+/// Handles application actions. Navigation presets execute in the runtime;
+/// use [`TuiPagesBuilder::on_navigation`] to route a navigation action through
+/// this handler and its action layers instead.
 pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
     type Error;
     type Layer: Copy + 'static;
@@ -300,6 +303,21 @@ pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
         _runtime: RuntimeContext<'_, A, O, M>,
     ) -> Result<ActionOutcome<V, O, M>, Self::Error> {
         Ok(ActionOutcome::none())
+    }
+}
+
+impl<V, S: ?Sized, O, M> TuiActionHandler<V, std::convert::Infallible, S, O, M> for () {
+    type Error = std::convert::Infallible;
+    type Layer = ();
+
+    fn handle_action(
+        &mut self,
+        action: std::convert::Infallible,
+        _ctx: ActionContext<V, O>,
+        _state: &mut S,
+        _runtime: RuntimeContext<'_, std::convert::Infallible, O, M>,
+    ) -> Result<ActionOutcome<V, O, M>, Self::Error> {
+        match action {}
     }
 }
 

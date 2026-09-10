@@ -2,6 +2,7 @@
 pub struct TuiPages<V, A, Pages = (), Handler = (), O = (), M = (), Hooks = NoCanvasHooks> {
     pub(crate) input: InputPipeline<BindingTarget<A>>,
     pub commands: CommandResolver<A>,
+    navigation_overrides: HashMap<NavigationAction, A>,
     pub focus: FocusManager<O, M>,
     pub buffer: BufferState<V>,
     pages: Pages,
@@ -149,7 +150,13 @@ where
         A: PartialEq,
     {
         self.keys_matching(
-            |target| matches!(target, BindingTarget::Action(bound) if bound == action),
+            |target| match target {
+                BindingTarget::Action(bound) => bound == action,
+                BindingTarget::Navigation(navigation) => {
+                    self.navigation_overrides.get(navigation) == Some(action)
+                }
+                BindingTarget::Macro(_) => false,
+            },
         )
     }
 
@@ -171,6 +178,18 @@ where
         self.keys_matching(
             |target| matches!(target, BindingTarget::Macro(bound) if bound.name() == name),
         )
+    }
+
+    /// The first live keybinding for a built-in navigation action.
+    pub fn key_for_navigation(&self, action: NavigationAction) -> Option<String> {
+        self.keys_for_navigation(action).into_iter().next()
+    }
+
+    /// All live keybindings for a built-in navigation action, including remaps.
+    pub fn keys_for_navigation(&self, action: NavigationAction) -> Vec<String> {
+        self.keys_matching(|target| {
+            matches!(target, BindingTarget::Navigation(bound) if *bound == action)
+        })
     }
 
     fn keys_matching(&self, matches_target: impl Fn(&BindingTarget<A>) -> bool) -> Vec<String> {
@@ -229,7 +248,7 @@ where
         source: &str,
     ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
     where
-        A: Clone + PartialEq + From<NavigationAction>,
+        A: Clone + PartialEq,
     {
         let config = KeybindingConfig::from_toml(source)?;
         let builtin = self.keybinding_builtin_registry();
@@ -263,7 +282,7 @@ where
     /// schema instead of replacing their application config with this output.
     pub fn export_keybindings_toml(&self) -> Result<String, KeybindingConfigError>
     where
-        A: Clone + PartialEq + From<NavigationAction>,
+        A: Clone + PartialEq,
     {
         let actions = self
             .action_registry
@@ -637,6 +656,24 @@ where
                                     self.dispatch_action(action, state)?;
                                 (routing, quit_requested)
                             }
+                            BindingTarget::Navigation(action) => {
+                                let mut quit_requested = false;
+                                if let Some(override_action) =
+                                    self.navigation_overrides.get(&action).cloned()
+                                {
+                                    let (routing, quit, _) =
+                                        self.dispatch_action(override_action, state)?;
+                                    quit_requested |= quit;
+                                    if routing == ActionRouting::Handled {
+                                        return Ok(LayerResult::Handled(TuiPagesOutput::new(
+                                            TuiPagesStatus::ActionHandled,
+                                            quit_requested,
+                                        )));
+                                    }
+                                }
+                                quit_requested |= self.apply_effect(action.to_effect(), state);
+                                (ActionRouting::Handled, quit_requested)
+                            }
                             BindingTarget::Macro(action_macro) => {
                                 let (quit_requested, _) = self.dispatch_action_macro(
                                     action_macro.into_actions().collect(),
@@ -659,7 +696,20 @@ where
                             .into_iter()
                             .map(|hint| match hint.action {
                                 crate::input::HintTarget::Action(target) => {
-                                    InputHint::action(hint.key, target.first_action().clone())
+                                    match target {
+                                        BindingTarget::Action(action) => InputHint::action(hint.key, action),
+                                        BindingTarget::Macro(action_macro) => {
+                                            InputHint::action(hint.key, action_macro.first_action().clone())
+                                        }
+                                        BindingTarget::Navigation(action) => {
+                                            if let Some(override_action) = self.navigation_overrides.get(&action) {
+                                                InputHint::action(hint.key, override_action.clone())
+                                            } else {
+                                                let info = action.info();
+                                                InputHint::layer(hint.key, info.name, info.description)
+                                            }
+                                        }
+                                    }
                                 }
                                 crate::input::HintTarget::Layer { name, description } => {
                                     InputHint::layer(hint.key, name, description)

@@ -21,19 +21,13 @@ pub enum View {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Standard navigation actions provided by the keybinding presets
-    /// (focus movement, leave section, quit, buffer/pane splits, etc.).
-    Nav(NavigationAction),
+    /// Activate the focused control.
+    Activate,
+    Quit,
     GotoHome,
     GotoNotes,
     GotoHelp,
     OpenPalette,
-}
-
-impl From<NavigationAction> for Action {
-    fn from(value: NavigationAction) -> Self {
-        Action::Nav(value)
-    }
 }
 
 #[derive(Debug, Default)]
@@ -75,12 +69,8 @@ impl TuiActionHandler<View, Action, AppState, Overlay> for Handler {
 
 fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<View, Overlay>> {
     let outcome = match action {
-        Action::Nav(nav) => match nav {
-            // Activate is per-page — let the page decide what "enter" means
-            // for the currently focused target.
-            NavigationAction::Activate => return None,
-            nav => ActionOutcome::effect(nav.to_effect()),
-        },
+        Action::Activate => return None,
+        Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
         Action::GotoHome => ActionOutcome::effect(TuiEffect::Navigate(View::Home)),
         Action::GotoNotes => ActionOutcome::effect(TuiEffect::Navigate(View::Notes)),
         Action::GotoHelp => ActionOutcome::effect(TuiEffect::Navigate(View::Help)),
@@ -111,6 +101,7 @@ pub fn build() -> App {
     let mut app = TuiPages::builder(View::Home)
         .page_fn(page_spec)
         .handler(Handler)
+        .on_navigation(NavigationAction::Activate, Action::Activate)
         // Vim preset covers the standard navigation: focus movement (j/k/l/h,
         // arrows, tab), activate (enter), leave section (esc), quit (ctrl+c),
         // and the workspace operations (next/prev/close buffer, next/close
@@ -128,7 +119,7 @@ pub fn build() -> App {
         .command("Go to Home", ["h", "home"], Action::GotoHome)
         .command("Go to Notes", ["n", "notes"], Action::GotoNotes)
         .command("Go to Help", ["?", "help"], Action::GotoHelp)
-        .command("Quit", ["q", "quit"], Action::Nav(NavigationAction::Quit))
+        .command("Quit", ["q", "quit"], Action::Quit)
         .build();
 
     app.refresh_page(&AppState::default());
