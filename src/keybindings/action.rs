@@ -120,7 +120,7 @@ impl NavigationAction {
         name.parse().ok()
     }
 
-    pub fn to_effect<V, O, M>(self) -> TuiEffect<V, O, M> {
+    pub fn to_effect<C: crate::TuiApplication>(self) -> TuiEffect<C> {
         match self {
             // Spatial page handlers consume directional actions before this linear fallback.
             NavigationAction::FocusDown | NavigationAction::FocusRight
@@ -332,17 +332,17 @@ pub fn navigation_action_infos() -> &'static [NavigationActionInfo] {
     NavigationAction::infos()
 }
 
-pub fn navigation_action_outcome<V, O, M>(action: NavigationAction) -> ActionOutcome<V, O, M> {
+pub fn navigation_action_outcome<C: crate::TuiApplication>(action: NavigationAction) -> ActionOutcome<C> {
     ActionOutcome::effect(action.to_effect())
 }
 
 /// Dispatch when `action` encodes a [`NavigationAction`] via a one-to-one [`From`] impl.
-pub fn try_standard_navigation_action<A, V, O, M>(action: &A) -> Option<ActionOutcome<V, O, M>>
+pub fn try_standard_navigation_action<C: crate::TuiApplication>(action: &C::Action) -> Option<ActionOutcome<C>>
 where
-    A: PartialEq + From<NavigationAction>,
+    C::Action: PartialEq + From<NavigationAction>,
 {
     for nav in NavigationAction::all() {
-        if *action == A::from(nav) {
+        if *action == C::Action::from(nav) {
             return Some(navigation_action_outcome(nav));
         }
     }
@@ -362,6 +362,35 @@ mod tests {
     impl From<NavigationAction> for TestAction {
         fn from(v: NavigationAction) -> Self {
             TestAction::Nav(v)
+        }
+    }
+
+    struct AppTypes;
+
+    impl crate::TuiApplication for AppTypes {
+        type View = ();
+        type Action = TestAction;
+        type Control = ();
+        type Modal = ();
+        type Pages = crate::PageFn<Self, ()>;
+        type Handler = Handler;
+        type Hooks = crate::NoCanvasHooks;
+    }
+
+    struct Handler;
+
+    impl crate::TuiActionHandler<AppTypes, ()> for Handler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            _action: TestAction,
+            _ctx: crate::ActionContext<AppTypes>,
+            _state: &mut (),
+            _runtime: crate::RuntimeContext<'_, AppTypes>,
+        ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
+            Ok(ActionOutcome::none())
         }
     }
 
@@ -421,7 +450,7 @@ mod tests {
             (NavigationAction::FocusDown, FocusIntent::Next),
             (NavigationAction::FocusRight, FocusIntent::Next),
         ] {
-            let outcome: ActionOutcome<(), (), ()> = navigation_action_outcome(action);
+            let outcome: ActionOutcome<AppTypes> = navigation_action_outcome(action);
             assert_eq!(outcome.effects, vec![TuiEffect::Focus(intent)]);
         }
     }
@@ -429,11 +458,11 @@ mod tests {
     #[test]
     fn try_standard_navigation_action_dispatches_effects() {
         let action = TestAction::Nav(NavigationAction::FocusNext);
-        let outcome: ActionOutcome<(), (), ()> =
+        let outcome: ActionOutcome<AppTypes> =
             try_standard_navigation_action(&action).expect("nav action");
         assert_eq!(outcome.effects, vec![TuiEffect::Focus(FocusIntent::Next)]);
         assert!(
-            try_standard_navigation_action::<TestAction, (), (), ()>(&TestAction::Custom).is_none()
+            try_standard_navigation_action::<AppTypes>(&TestAction::Custom).is_none()
         );
     }
 }

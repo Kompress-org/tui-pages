@@ -1,41 +1,106 @@
-#[derive(Debug, Clone)]
-pub struct TuiPages<V, A, Pages = (), Handler = (), O = (), M = (), Hooks = NoCanvasHooks> {
-    pub(crate) input: InputPipeline<BindingTarget<A>>,
-    pub commands: CommandResolver<A>,
-    navigation_overrides: HashMap<NavigationAction, A>,
-    pub focus: FocusManager<O, M>,
-    pub buffer: BufferState<V>,
-    pages: Pages,
-    handler: Handler,
-    fallback_view: V,
+/// The coordination runtime for the types declared by [`TuiApplication`].
+pub struct TuiPages<C: TuiApplication> {
+    pub(crate) input: InputPipeline<BindingTarget<C::Action>>,
+    pub commands: CommandResolver<C::Action>,
+    navigation_overrides: HashMap<NavigationAction, C::Action>,
+    pub focus: FocusManager<C::Control, C::Modal>,
+    pub buffer: BufferState<C::View>,
+    pages: C::Pages,
+    handler: C::Handler,
+    fallback_view: C::View,
     reserve_command_line: bool,
-    pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<A>>,
+    pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<C::Action>>,
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) input_router: InputRouter,
-    keybinding_store: Option<BindingStore<BindingTarget<A>>>,
-    keybinding_report: Option<KeybindingReport<BindingTarget<A>>>,
-    keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<A>>>,
-    action_registry: Option<crate::keybindings::ActionRegistry<BindingTarget<A>>>,
-    pending_action_macros: HashMap<ActionTicket, VecDeque<A>>,
+    keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
+    keybinding_report: Option<KeybindingReport<BindingTarget<C::Action>>>,
+    keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<C::Action>>>,
+    action_registry: Option<crate::keybindings::ActionRegistry<BindingTarget<C::Action>>>,
+    pending_action_macros: HashMap<ActionTicket, VecDeque<C::Action>>,
     next_action_ticket: u64,
     #[cfg(feature = "canvas")]
     canvas_keybinding_profile: CanvasKeybindingProfileHandle,
-    _hooks: PhantomData<Hooks>,
+    _hooks: PhantomData<C::Hooks>,
 }
 
-impl<V, A, O, M> TuiPages<V, A, (), (), O, M>
+impl<C: TuiApplication> Clone for TuiPages<C>
 where
-    V: Clone + PartialEq,
+    C::Pages: Clone,
+    C::Handler: Clone,
+    C::Modal: Clone,
 {
-    pub fn builder(initial_view: V) -> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
-        TuiPagesBuilder::new(initial_view)
+    fn clone(&self) -> Self {
+        Self {
+            input: self.input.clone(),
+            commands: self.commands.clone(),
+            navigation_overrides: self.navigation_overrides.clone(),
+            focus: self.focus.clone(),
+            buffer: self.buffer.clone(),
+            pages: self.pages.clone(),
+            handler: self.handler.clone(),
+            fallback_view: self.fallback_view.clone(),
+            reserve_command_line: self.reserve_command_line,
+            text_input_mapper: self.text_input_mapper,
+            key_hooks: self.key_hooks.clone(),
+            input_router: self.input_router.clone(),
+            keybinding_store: self.keybinding_store.clone(),
+            keybinding_report: self.keybinding_report.clone(),
+            keybinding_inheritances: self.keybinding_inheritances.clone(),
+            action_registry: self.action_registry.clone(),
+            pending_action_macros: self.pending_action_macros.clone(),
+            next_action_ticket: self.next_action_ticket,
+            #[cfg(feature = "canvas")]
+            canvas_keybinding_profile: self.canvas_keybinding_profile.clone(),
+            _hooks: self._hooks,
+        }
     }
 }
 
-impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hooks> {
-    /// The body of [`reset_input_routing`](Self::reset_input_routing), free of
-    /// that method's `impl` bounds so the keybinding-preset remaps can reach it
-    /// too.
+impl<C: TuiApplication> fmt::Debug for TuiPages<C>
+where
+    C::View: fmt::Debug,
+    C::Action: fmt::Debug,
+    C::Pages: fmt::Debug,
+    C::Handler: fmt::Debug,
+    C::Control: fmt::Debug,
+    C::Modal: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut value = f.debug_struct("TuiPages");
+        value.field("input", &self.input);
+        value.field("commands", &self.commands);
+        value.field("navigation_overrides", &self.navigation_overrides);
+        value.field("focus", &self.focus);
+        value.field("buffer", &self.buffer);
+        value.field("pages", &self.pages);
+        value.field("handler", &self.handler);
+        value.field("fallback_view", &self.fallback_view);
+        value.field("reserve_command_line", &self.reserve_command_line);
+        value.field("text_input_mapper", &self.text_input_mapper);
+        value.field("key_hooks", &self.key_hooks);
+        value.field("input_router", &self.input_router);
+        value.field("keybinding_store", &self.keybinding_store);
+        value.field("keybinding_report", &self.keybinding_report);
+        value.field("keybinding_inheritances", &self.keybinding_inheritances);
+        value.field("action_registry", &self.action_registry);
+        value.field("pending_action_macros", &self.pending_action_macros);
+        value.field("next_action_ticket", &self.next_action_ticket);
+        #[cfg(feature = "canvas")]
+        value.field("canvas_keybinding_profile", &self.canvas_keybinding_profile);
+        value.field("_hooks", &self._hooks);
+        value.finish()
+    }
+}
+
+impl<C: TuiApplication> TuiPages<C> {
+    /// Start with the initial view, page provider, and action handler. When
+    /// `C::Pages` is [`PageFn<C, S>`](PageFn), free functions and noncapturing
+    /// closures coerce directly to the required function pointer.
+    pub fn builder(initial_view: C::View, pages: C::Pages, handler: C::Handler) -> TuiPagesBuilder<C> {
+        TuiPagesBuilder::new(initial_view, pages, handler)
+    }
+
+    /// Clear partially matched input without borrowing application state.
     pub(crate) fn clear_input_routing(&mut self) {
         self.input.reset();
         self.input_router.reset();
@@ -44,22 +109,15 @@ impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hoo
         }
         self.pending_action_macros.clear();
     }
-}
 
-impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hooks>
-where
-    V: Clone + PartialEq,
-    A: Clone,
-    O: Clone + PartialEq,
-{
-    pub fn current_view(&self) -> &V {
+    pub fn current_view(&self) -> &C::View {
         self.buffer
             .get_active_view()
             .expect("TuiPages buffer always contains at least one view")
     }
 
     /// Whether the named button, custom control, or overlay currently has focus.
-    pub fn is_focused(&self, control: O) -> bool {
+    pub fn is_focused(&self, control: C::Control) -> bool {
         match self.focus.current() {
             Some(FocusTarget::Button(current) | FocusTarget::Custom(current)
                 | FocusTarget::Overlay(current)) => current == control,
@@ -67,19 +125,19 @@ where
         }
     }
 
-    pub fn pages(&self) -> &Pages {
+    pub fn pages(&self) -> &C::Pages {
         &self.pages
     }
 
-    pub fn pages_mut(&mut self) -> &mut Pages {
+    pub fn pages_mut(&mut self) -> &mut C::Pages {
         &mut self.pages
     }
 
-    pub fn handler(&self) -> &Handler {
+    pub fn handler(&self) -> &C::Handler {
         &self.handler
     }
 
-    pub fn handler_mut(&mut self) -> &mut Handler {
+    pub fn handler_mut(&mut self) -> &mut C::Handler {
         &mut self.handler
     }
 
@@ -94,7 +152,7 @@ where
 
     pub fn refresh_page<S: ?Sized>(&mut self, state: &S)
     where
-        Pages: PageProvider<V, S, A, O>,
+        C::Pages: PageProvider<C, S>,
     {
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
@@ -123,7 +181,7 @@ where
 
     /// Take the diagnostics from the most recent keymap load or rebind, if any
     /// are still unread. See [`RuntimeKeybindingReport`].
-    pub fn take_keybinding_report(&mut self) -> Option<RuntimeKeybindingReport<A>> {
+    pub fn take_keybinding_report(&mut self) -> Option<RuntimeKeybindingReport<C::Action>> {
         self.keybinding_report
             .take()
             .map(RuntimeKeybindingReport::new)
@@ -143,9 +201,9 @@ where
     /// ```ignore
     /// let hint = app.key_for(&Action::ToggleSidebar).unwrap_or_else(|| "(unbound)".into());
     /// ```
-    pub fn key_for(&self, action: &A) -> Option<String>
+    pub fn key_for(&self, action: &C::Action) -> Option<String>
     where
-        A: PartialEq,
+        C::Action: PartialEq,
     {
         self.keys_for(action).into_iter().next()
     }
@@ -154,9 +212,9 @@ where
     /// display and sorted for stable output. Use for actions that may carry
     /// more than one binding; for the common single-binding case reach for
     /// [`key_for`](Self::key_for).
-    pub fn keys_for(&self, action: &A) -> Vec<String>
+    pub fn keys_for(&self, action: &C::Action) -> Vec<String>
     where
-        A: PartialEq,
+        C::Action: PartialEq,
     {
         self.keys_matching(
             |target| match target {
@@ -201,7 +259,7 @@ where
         })
     }
 
-    fn keys_matching(&self, matches_target: impl Fn(&BindingTarget<A>) -> bool) -> Vec<String> {
+    fn keys_matching(&self, matches_target: impl Fn(&BindingTarget<C::Action>) -> bool) -> Vec<String> {
         let mut keys: Vec<String> = self
             .input
             .registry
@@ -225,9 +283,9 @@ where
         keys
     }
 
-    fn keybinding_builtin_registry(&self) -> InputRegistry<BindingTarget<A>>
+    fn keybinding_builtin_registry(&self) -> InputRegistry<BindingTarget<C::Action>>
     where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         self.keybinding_store
             .as_ref()
@@ -237,10 +295,10 @@ where
 
     fn set_keybinding_store_and_registry(
         &mut self,
-        store: BindingStore<BindingTarget<A>>,
-        report: KeybindingReport<BindingTarget<A>>,
+        store: BindingStore<BindingTarget<C::Action>>,
+        report: KeybindingReport<BindingTarget<C::Action>>,
     ) where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         self.input.registry = store.effective_registry();
         self.keybinding_store = Some(store);
@@ -255,9 +313,9 @@ where
     pub fn apply_keybindings_toml(
         &mut self,
         source: &str,
-    ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
+    ) -> Result<RuntimeKeybindingReport<C::Action>, KeybindingConfigError>
     where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         let config = KeybindingConfig::from_toml(source)?;
         let builtin = self.keybinding_builtin_registry();
@@ -291,7 +349,7 @@ where
     /// schema instead of replacing their application config with this output.
     pub fn export_keybindings_toml(&self) -> Result<String, KeybindingConfigError>
     where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         let actions = self
             .action_registry
@@ -313,10 +371,10 @@ where
         &mut self,
         mode: impl Into<String>,
         sequence: &str,
-        action: A,
-    ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
+        action: C::Action,
+    ) -> Result<RuntimeKeybindingReport<C::Action>, KeybindingConfigError>
     where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         let mode = mode.into();
         let sequence =
@@ -346,7 +404,7 @@ where
 
     pub fn reset_keybindings_to_defaults(&mut self)
     where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         if let Some(mut store) = self.keybinding_store.clone() {
             store.user_keymap.bindings.clear();
@@ -380,9 +438,9 @@ where
         mode: crate::canvas::AppMode,
         action_name: &str,
         sequences: Vec<String>,
-    ) -> Result<RuntimeKeybindingReport<A>, KeybindingConfigError>
+    ) -> Result<RuntimeKeybindingReport<C::Action>, KeybindingConfigError>
     where
-        A: Clone + PartialEq,
+        C::Action: Clone + PartialEq,
     {
         let Some(action) = crate::canvas::CanvasKeyAction::from_name(action_name) else {
             return Err(KeybindingConfigError::CanvasAction {
@@ -443,7 +501,7 @@ where
     /// preserved across redraws), but the section item counts are always
     /// refreshed — a list may grow or shrink while its `Section` target stays
     /// the same.
-    fn sync_focus_to_spec(&mut self, spec: PageSpec<A, O>) {
+    fn sync_focus_to_spec(&mut self, spec: PageSpec<C>) {
         let PageSpec {
             focus_targets,
             section_items,
@@ -465,11 +523,11 @@ where
         &mut self,
         key: KeyEvent,
         state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         self.flush_hook_sequence_resets(state);
         let spec = self.current_page_spec(state);
@@ -477,7 +535,7 @@ where
         let page_accepts_text_input = spec.accepts_text_input;
         self.sync_focus_to_spec(spec);
 
-        let ctx = ActionContext {
+        let ctx = ActionContext::<C> {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
             has_overlay: self.focus.has_overlay(),
@@ -556,14 +614,14 @@ where
     /// layer resolved the sequence first.
     fn abandon_sequences<S: ?Sized>(&mut self, owners: &[LayerOwner], state: &mut S)
     where
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Hooks: TuiHooks<C, S>,
     {
         for owner in owners {
             match owner {
                 LayerOwner::Keymap => self.input.reset(),
                 LayerOwner::Hook(index) => {
                     if let Some(hook) = self.key_hooks.get_mut(*index) {
-                        Hooks::abandon_hook_sequence(hook, state);
+                        <C::Hooks as HookDispatch<C, S>>::abandon_hook_sequence(hook, state);
                         hook.reset_sequence = false;
                     }
                 }
@@ -573,11 +631,11 @@ where
 
     fn flush_hook_sequence_resets<S: ?Sized>(&mut self, state: &mut S)
     where
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Hooks: TuiHooks<C, S>,
     {
         for hook in &mut self.key_hooks {
             if hook.reset_sequence {
-                Hooks::abandon_hook_sequence(hook, state);
+                <C::Hooks as HookDispatch<C, S>>::abandon_hook_sequence(hook, state);
                 hook.reset_sequence = false;
             }
         }
@@ -585,13 +643,13 @@ where
 
     fn focused_hook_context<S: ?Sized>(
         &self,
-        ctx: &ActionContext<V, O>,
+        ctx: &ActionContext<C>,
         state: &S,
     ) -> Option<(usize, InputLayerContext)>
     where
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Hooks: TuiHooks<C, S>,
     {
-        Hooks::focused_hook_context(&self.key_hooks, ctx, state)
+        <C::Hooks as HookDispatch<C, S>>::focused_hook_context(&self.key_hooks, ctx, state)
     }
 
     /// Offer a key to a single input layer and normalise its outcome into a
@@ -601,21 +659,21 @@ where
         &mut self,
         owner: LayerOwner,
         key: KeyEvent,
-        ctx: &ActionContext<V, O>,
+        ctx: &ActionContext<C>,
         modes: &[ModeId],
         accepts_text_input: bool,
         focus_accepts_mapped_text: bool,
         state: &mut S,
-    ) -> TuiPagesResult<LayerResult<A, TuiPagesOutput<A>>, Handler::Error>
+    ) -> TuiPagesResult<C, S, LayerResult<C::Action, TuiPagesOutput<C::Action>>>
     where
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Pages: PageProvider<V, S, A, O>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         match owner {
             LayerOwner::Hook(index) => {
                 let response =
-                    Hooks::dispatch_hook(&mut self.key_hooks[index], key, ctx.clone(), state);
+                    <C::Hooks as HookDispatch<C, S>>::dispatch_hook(&mut self.key_hooks[index], key, ctx.clone(), state);
                 match response {
                     None => Ok(LayerResult::Ignored(None, false)),
                     Some(response) => {
@@ -742,26 +800,26 @@ where
         &mut self,
         text: &str,
         state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         self.clear_input_routing();
         self.flush_hook_sequence_resets(state);
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
 
-        let ctx = ActionContext {
+        let ctx = ActionContext::<C> {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
             has_overlay: self.focus.has_overlay(),
         };
 
-        let mut paste_response: Option<KeyHookOutcome<V, A, O, M>> = None;
+        let mut paste_response: Option<KeyHookOutcome<C>> = None;
         for hook in &mut self.key_hooks {
-            let response = Hooks::paste_hook(hook, text, ctx.clone(), state);
+            let response = <C::Hooks as HookDispatch<C, S>>::paste_hook(hook, text, ctx.clone(), state);
             if let Some(response) = response {
                 paste_response = Some(response);
                 break;
@@ -793,11 +851,10 @@ where
         &mut self,
         input: &str,
         state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         match self.commands.process(input) {
             CommandResponse::Execute(action) => {
@@ -822,9 +879,9 @@ where
         }
     }
 
-    pub fn apply_effect<S: ?Sized>(&mut self, effect: TuiEffect<V, O, M>, state: &S) -> bool
+    pub fn apply_effect<S: ?Sized>(&mut self, effect: TuiEffect<C>, state: &S) -> bool
     where
-        Pages: PageProvider<V, S, A, O>,
+        C::Pages: PageProvider<C, S>,
     {
         match effect {
             TuiEffect::None => false,
@@ -881,9 +938,9 @@ where
         }
     }
 
-    fn current_page_spec<S: ?Sized>(&self, state: &S) -> PageSpec<A, O>
+    fn current_page_spec<S: ?Sized>(&self, state: &S) -> PageSpec<C>
     where
-        Pages: PageProvider<V, S, A, O>,
+        C::Pages: PageProvider<C, S>,
     {
         let view = self.current_view();
         let focus = self.focus.current();
@@ -894,11 +951,10 @@ where
         &mut self,
         navigation: NavigationAction,
         state: &mut S,
-    ) -> TuiPagesResult<bool, Handler::Error>
+    ) -> TuiPagesResult<C, S, bool>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         let mut quit_requested = false;
         if let Some(action) = self.navigation_overrides.get(&navigation).cloned() {
@@ -931,23 +987,22 @@ where
 
     fn dispatch_action<S: ?Sized>(
         &mut self,
-        action: A,
+        action: C::Action,
         state: &mut S,
-    ) -> TuiPagesResult<(ActionRouting, bool, ActionExecution), Handler::Error>
+    ) -> TuiPagesResult<C, S, (ActionRouting, bool, ActionExecution)>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         let action_ticket = self.allocate_action_ticket();
-        let ctx = ActionContext {
+        let ctx = ActionContext::<C> {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
             has_overlay: self.focus.has_overlay(),
         };
         let mut quit_requested = false;
 
-        let runtime = RuntimeContext {
+        let runtime = RuntimeContext::<C> {
             focus: &mut self.focus,
             commands: &mut self.commands,
             action_ticket,
@@ -956,8 +1011,8 @@ where
             .begin_action(&action, &ctx, state, runtime)
             .map_err(TuiPagesError::Handler)?;
 
-        for &layer in Handler::action_layers() {
-            let runtime = RuntimeContext {
+        for &layer in <C::Handler as TuiActionHandler<C, S>>::action_layers() {
+            let runtime = RuntimeContext::<C> {
                 focus: &mut self.focus,
                 commands: &mut self.commands,
                 action_ticket,
@@ -974,7 +1029,7 @@ where
             }
         }
 
-        let runtime = RuntimeContext {
+        let runtime = RuntimeContext::<C> {
             focus: &mut self.focus,
             commands: &mut self.commands,
             action_ticket,
@@ -997,13 +1052,12 @@ where
 
     fn dispatch_action_macro<S: ?Sized>(
         &mut self,
-        mut actions: VecDeque<A>,
+        mut actions: VecDeque<C::Action>,
         state: &mut S,
-    ) -> TuiPagesResult<(bool, Option<ActionTicket>), Handler::Error>
+    ) -> TuiPagesResult<C, S, (bool, Option<ActionTicket>)>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         let mut quit_requested = false;
         while let Some(action) = actions.pop_front() {
@@ -1028,17 +1082,15 @@ where
         Ok((quit_requested, None))
     }
 
-    #[allow(private_bounds)]
     pub fn resume_action_macro<S: ?Sized>(
         &mut self,
         ticket: ActionTicket,
         succeeded: bool,
         state: &mut S,
-    ) -> TuiPagesResult<ActionMacroResume, Handler::Error>
+    ) -> TuiPagesResult<C, S, ActionMacroResume>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         let Some(actions) = self.pending_action_macros.remove(&ticket) else {
             return Ok(ActionMacroResume::NotFound);
@@ -1058,19 +1110,18 @@ where
         &mut self,
         chord: KeyChord,
         state: &mut S,
-    ) -> TuiPagesResult<bool, Handler::Error>
+    ) -> TuiPagesResult<C, S, bool>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-        Hooks: HookDispatch<S, V, A, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         let action_ticket = self.allocate_action_ticket();
-        let ctx = ActionContext {
+        let ctx = ActionContext::<C> {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
             has_overlay: self.focus.has_overlay(),
         };
-        let runtime = RuntimeContext {
+        let runtime = RuntimeContext::<C> {
             focus: &mut self.focus,
             commands: &mut self.commands,
             action_ticket,
@@ -1082,9 +1133,9 @@ where
         Ok(self.apply_outcome(outcome, state))
     }
 
-    fn apply_outcome<S: ?Sized>(&mut self, outcome: ActionOutcome<V, O, M>, state: &S) -> bool
+    fn apply_outcome<S: ?Sized>(&mut self, outcome: ActionOutcome<C>, state: &S) -> bool
     where
-        Pages: PageProvider<V, S, A, O>,
+        C::Pages: PageProvider<C, S>,
     {
         let mut quit_requested = false;
         for effect in outcome.effects {
@@ -1095,7 +1146,7 @@ where
 
     fn switch_buffer<S: ?Sized>(&mut self, forward: bool, state: &S)
     where
-        Pages: PageProvider<V, S, A, O>,
+        C::Pages: PageProvider<C, S>,
     {
         if self.buffer.history.len() <= 1 {
             return;
@@ -1109,59 +1160,54 @@ where
         self.buffer.sync_active_pane_to_active_buffer();
         self.refresh_page(state);
     }
-}
 
-impl<V, A, Pages, Handler, O, M> TuiPages<V, A, Pages, Handler, O, M, NoCanvasHooks>
-where
-    V: Clone + PartialEq,
-    A: Clone,
-    O: Clone + PartialEq,
-{
     #[cfg(feature = "canvas")]
     pub fn default_cursor_behavior<S: ?Sized>(
-        &mut self,
-        state: &S,
+        &mut self, state: &S,
     ) -> crate::canvas::DefaultCursorBehavior
     where
-        Pages: PageProvider<V, S, A, O>,
+        C::Pages: PageProvider<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         let spec = self.current_page_spec(state);
         self.sync_focus_to_spec(spec);
-        crate::canvas::DefaultCursorBehavior::Hidden
+        let ctx = ActionContext::<C> {
+            current_view: self.current_view().clone(),
+            focus: self.focus.current(),
+            has_overlay: self.focus.has_overlay(),
+        };
+        <C::Hooks as HookDispatch<C, S>>::cursor_behavior(&self.key_hooks, &ctx, state)
     }
 
     pub fn handle_key<S: ?Sized>(
-        &mut self,
-        key: KeyEvent,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+        &mut self, key: KeyEvent, state: &mut S,
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         self.handle_key_inner(key, state)
     }
 
     pub fn handle_paste<S: ?Sized>(
-        &mut self,
-        text: &str,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+        &mut self, text: &str, state: &mut S,
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         self.handle_paste_inner(text, state)
     }
 
     pub fn handle_event<S: ?Sized>(
-        &mut self,
-        event: Event,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+        &mut self, event: Event, state: &mut S,
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
+        C::Hooks: TuiHooks<C, S>,
     {
         match event {
             Event::Key(key) => self.handle_key_inner(key, state),
@@ -1171,92 +1217,11 @@ where
     }
 
     pub fn submit_command<S: ?Sized>(
-        &mut self,
-        input: &str,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
+        &mut self, input: &str, state: &mut S,
+    ) -> TuiPagesResult<C, S>
     where
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-    {
-        self.submit_command_inner(input, state)
-    }
-}
-
-#[cfg(feature = "canvas")]
-impl<V, A, Pages, Handler, O, M> TuiPages<V, A, Pages, Handler, O, M, CanvasHooks>
-where
-    V: Clone + PartialEq,
-    A: Clone,
-    O: Clone + PartialEq,
-{
-    pub fn default_cursor_behavior<S>(&mut self, state: &S) -> crate::canvas::DefaultCursorBehavior
-    where
-        S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, A, O>,
-    {
-        let spec = self.current_page_spec(state);
-        self.sync_focus_to_spec(spec);
-        let ctx = ActionContext {
-            current_view: self.current_view().clone(),
-            focus: self.focus.current(),
-            has_overlay: self.focus.has_overlay(),
-        };
-        <CanvasHooks as HookDispatch<S, V, A, O, M>>::cursor_behavior(&self.key_hooks, &ctx, state)
-    }
-
-    pub fn handle_key<S>(
-        &mut self,
-        key: KeyEvent,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
-    where
-        S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-    {
-        self.handle_key_inner(key, state)
-    }
-
-    pub fn handle_paste<S>(
-        &mut self,
-        text: &str,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
-    where
-        S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-    {
-        self.handle_paste_inner(text, state)
-    }
-
-    pub fn handle_event<S>(
-        &mut self,
-        event: Event,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
-    where
-        S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
-    {
-        match event {
-            Event::Key(key) => self.handle_key_inner(key, state),
-            Event::Paste(text) => self.handle_paste_inner(&text, state),
-            _ => Ok(TuiPagesOutput::new(TuiPagesStatus::Cancelled, false)),
-        }
-    }
-
-    pub fn submit_command<S>(
-        &mut self,
-        input: &str,
-        state: &mut S,
-    ) -> TuiPagesResult<TuiPagesOutput<A>, Handler::Error>
-    where
-        S: crate::canvas::CanvasWidgetState + ?Sized,
-        Pages: PageProvider<V, S, A, O>,
-        Handler: TuiActionHandler<V, A, S, O, M>,
+        C::Pages: PageProvider<C, S>,
+        C::Handler: TuiActionHandler<C, S>,
     {
         self.submit_command_inner(input, state)
     }

@@ -113,13 +113,12 @@ pub mod modes {
 }
 
 /// The current page's focus order, activation actions, and input modes.
-/// `A` is the application action type; `O` identifies buttons, custom controls,
-/// and overlays. Register buttons with [`button`](Self::button).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The application supplies its action and control types. Register buttons
+/// with [`button`](Self::button).
 #[non_exhaustive]
-pub struct PageSpec<A = (), O = ()> {
-    pub focus_targets: Vec<FocusTarget<O>>,
-    button_actions: Vec<(O, A)>,
+pub struct PageSpec<C: TuiApplication> {
+    pub focus_targets: Vec<FocusTarget<C::Control>>,
+    button_actions: Vec<(C::Control, C::Action)>,
     /// `(section_id, item_count)` for sections the runtime may enter on its
     /// own. Populated by [`PageSpec::focus`] from
     /// [`PageFocusBuilder::section_with_items`](crate::PageFocusBuilder::section_with_items);
@@ -129,7 +128,55 @@ pub struct PageSpec<A = (), O = ()> {
     pub accepts_text_input: bool,
 }
 
-impl<A, O> Default for PageSpec<A, O> {
+impl<C: TuiApplication> Clone for PageSpec<C> {
+    fn clone(&self) -> Self {
+        Self {
+            focus_targets: self.focus_targets.clone(),
+            button_actions: self.button_actions.clone(),
+            section_items: self.section_items.clone(),
+            modes: self.modes.clone(),
+            accepts_text_input: self.accepts_text_input,
+        }
+    }
+}
+
+impl<C: TuiApplication> fmt::Debug for PageSpec<C>
+where
+    C::Action: fmt::Debug,
+    C::Control: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut value = f.debug_struct("PageSpec");
+        value.field("focus_targets", &self.focus_targets);
+        value.field("button_actions", &self.button_actions);
+        value.field("section_items", &self.section_items);
+        value.field("modes", &self.modes);
+        value.field("accepts_text_input", &self.accepts_text_input);
+        value.finish()
+    }
+}
+
+impl<C: TuiApplication> PartialEq for PageSpec<C>
+where
+    C::Action: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.focus_targets == other.focus_targets
+            && self.button_actions == other.button_actions
+            && self.section_items == other.section_items
+            && self.modes == other.modes
+            && self.accepts_text_input == other.accepts_text_input
+    }
+}
+
+impl<C: TuiApplication> Eq for PageSpec<C>
+where
+    C::Action: Eq,
+    C::Control: Eq,
+{}
+
+
+impl<C: TuiApplication> Default for PageSpec<C> {
     fn default() -> Self {
         Self {
             focus_targets: Vec::new(),
@@ -141,13 +188,13 @@ impl<A, O> Default for PageSpec<A, O> {
     }
 }
 
-impl<A, O> PageSpec<A, O> {
+impl<C: TuiApplication> PageSpec<C> {
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Replace focus targets, clearing previously registered button actions and section counts.
-    pub fn focus_targets(mut self, targets: Vec<FocusTarget<O>>) -> Self {
+    pub fn focus_targets(mut self, targets: Vec<FocusTarget<C::Control>>) -> Self {
         self.focus_targets = targets;
         self.button_actions.clear();
         self.section_items.clear();
@@ -160,7 +207,7 @@ impl<A, O> PageSpec<A, O> {
     /// [`section_with_items`](crate::PageFocusBuilder::section_with_items), so
     /// the runtime can enter the section on its own. Previously registered button
     /// actions are cleared; append buttons after this call.
-    pub fn focus(mut self, builder: crate::PageFocusBuilder<O>) -> Self {
+    pub fn focus(mut self, builder: crate::PageFocusBuilder<C::Control>) -> Self {
         let (targets, section_items) = builder.into_parts();
         self.focus_targets = targets;
         self.button_actions.clear();
@@ -177,9 +224,7 @@ impl<A, O> PageSpec<A, O> {
         self.accepts_text_input = accepts_text_input;
         self
     }
-}
 
-impl<A, O: Clone + PartialEq> PageSpec<A, O> {
     /// Append a named button and the application action to dispatch on activation.
     /// Registration order determines focus order; control identity is independent
     /// of that order. Call after `focus`/`focus_targets`, which replace the list.
@@ -189,16 +234,18 @@ impl<A, O: Clone + PartialEq> PageSpec<A, O> {
     /// `continue_routing()` to allow the button action.
     ///
     /// ```
-    /// use tui_pages::PageSpec;
+    /// use tui_pages::{PageSpec, TuiApplication};
     /// #[derive(Clone, PartialEq)]
     /// enum Control { Save }
+    /// #[derive(Clone)]
     /// enum Action { Save }
-    /// let page = PageSpec::new().button(Control::Save, Action::Save);
-    /// assert_eq!(page.focus_targets.len(), 1);
+    /// fn page<C: TuiApplication<Action = Action, Control = Control>>() -> PageSpec<C> {
+    ///     PageSpec::new().button(Control::Save, Action::Save)
+    /// }
     /// ```
     ///
     /// Panics if the button identity is already registered on this page.
-    pub fn button(mut self, control: O, action: A) -> Self {
+    pub fn button(mut self, control: C::Control, action: C::Action) -> Self {
         let target = FocusTarget::Button(control.clone());
         assert!(
             !self.focus_targets.contains(&target),
@@ -210,63 +257,130 @@ impl<A, O: Clone + PartialEq> PageSpec<A, O> {
     }
 }
 
-/// A plain function that maps `(view, state, focus)` to a [`PageSpec`].
+/// The types that belong to one application. Runtime state remains owned by
+/// the caller and is borrowed for each event.
 ///
-/// Most apps describe their pages with a free function; this alias spells out
-/// the signature so a `type App = TuiPages<…>` alias can name the page
-/// provider:
+/// Use [`PageFn<Self, S>`](PageFn) for pages described by a free function, or a
+/// custom [`PageProvider`]. Choose [`NoCanvasHooks`] for ordinary applications
+/// and `CanvasHooks` with a `CanvasWidgetState` when registering canvas widgets.
 ///
-/// ```ignore
-/// type App = TuiPages<View, Action, PageFn<View, State, Action>, Handler>;
-/// //                  builder: .page_fn(page_spec)   // coerces for you
+/// Declare this once; handlers, pages, contexts, and effects then name the same
+/// application. The marker itself needs no `Clone`, `Debug`, or `Default` impl.
+/// State is chosen by each operation: a provider can support several state
+/// adapters, while a handler only needs to support state used to execute actions.
+/// State borrows are independent of the application's lifetime.
+///
+/// ```
+/// use tui_pages::prelude::*;
+/// use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+///
+/// struct MyApp;
+/// #[derive(Clone, PartialEq)]
+/// enum View { Home }
+/// #[derive(Clone, PartialEq)]
+/// enum Control { Save }
+/// #[derive(Clone)]
+/// enum Action { Save }
+/// struct Handler;
+///
+/// impl TuiApplication for MyApp {
+///     type View = View;
+///     type Action = Action;
+///     type Control = Control;
+///     type Modal = ();
+///     type Pages = PageFn<Self, usize>;
+///     type Handler = Handler;
+///     type Hooks = NoCanvasHooks;
+/// }
+///
+/// impl TuiActionHandler<MyApp, usize> for Handler {
+///     type Error = std::convert::Infallible;
+///     type Layer = ();
+///
+///     fn handle_action(
+///         &mut self, action: Action, _ctx: ActionContext<MyApp>,
+///         saves: &mut usize, _runtime: RuntimeContext<'_, MyApp>,
+///     ) -> Result<ActionOutcome<MyApp>, Self::Error> {
+///         match action {
+///             Action::Save => *saves += 1,
+///         }
+///         Ok(ActionOutcome::none())
+///     }
+/// }
+///
+/// fn pages(_view: &View, _state: &usize, _focus: Option<&FocusTarget<Control>>)
+///     -> PageSpec<MyApp>
+/// {
+///     PageSpec::new().button(Control::Save, Action::Save)
+/// }
+///
+/// let mut app = TuiPages::<MyApp>::builder(View::Home, pages, Handler)
+///     .vim_defaults().build();
+/// let mut saves = 0;
+/// app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &mut saves).unwrap();
+/// assert_eq!(saves, 1);
+/// assert!(app.is_focused(Control::Save));
 /// ```
 ///
-/// Pass the function to [`page_fn`](TuiPagesBuilder::page_fn) rather than
-/// [`pages`](TuiPagesBuilder::pages): it pins this pointer type and coerces the
-/// fn item at the call site, so the application never writes
-/// `page_spec as PageFn<…>`.
-pub type PageFn<V, S, A = (), O = ()> = fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<A, O>;
-
-/// The common shape of a [`TuiPages`] application: pages described by a plain
-/// [`PageFn`].
+/// A page cannot dispatch an action outside its application's action type:
 ///
-/// [`TuiPages`] carries the page provider as its own type parameter so an
-/// advanced caller can plug in any [`PageProvider`]. Almost no one needs that —
-/// pages are a free function — and spelling the provider out forces the view
-/// and state types to be repeated inside `PageFn<…>`:
-///
-/// ```ignore
-/// // the long form repeats application types
-/// type App = TuiPages<View, Action, PageFn<View, State, Action, Control>, Handler, Control>;
-/// // this alias names each once
-/// type App = TuiApp<View, Action, State, Handler, Control>;
+/// ```compile_fail
+/// use tui_pages::{PageSpec, TuiApplication};
+/// #[derive(Clone, PartialEq)]
+/// enum Control { Save }
+/// #[derive(Clone)]
+/// enum Action { Save }
+/// enum OtherAction { Delete }
+/// fn page<C: TuiApplication<Action = Action, Control = Control>>() -> PageSpec<C> {
+///     PageSpec::new().button(Control::Save, OtherAction::Delete)
+/// }
 /// ```
-///
-/// `O` (control identity) and `M` (modal payload) default to `()`, so an app with
-/// neither writes `TuiApp<View, Action, State, Handler>`. Build it with
-/// [`TuiPages::builder`] + [`page_fn`](TuiPagesBuilder::page_fn); the resulting
-/// type *is* a `TuiApp`, so `fn build() -> App` lines up with no extra effort.
-pub type TuiApp<V, A, S, Handler, O = (), M = (), Hooks = NoCanvasHooks> =
-    TuiPages<V, A, PageFn<V, S, A, O>, Handler, O, M, Hooks>;
-
-pub trait PageProvider<V, S: ?Sized, A, O = ()> {
-    fn page_spec(&self, view: &V, state: &S, focus: Option<&FocusTarget<O>>) -> PageSpec<A, O>;
+pub trait TuiApplication: Sized {
+    type View: Clone + PartialEq;
+    type Action: Clone;
+    type Control: Clone + PartialEq;
+    type Modal;
+    type Pages;
+    type Handler;
+    type Hooks;
 }
 
-impl<V, S: ?Sized, A, O, F> PageProvider<V, S, A, O> for F
+/// A page function for one application. The builder coerces free functions
+/// to this pointer type when `TuiApplication::Pages` is `PageFn<Self, S>`.
+/// Use a custom provider to support multiple state types with one runtime.
+pub type PageFn<C, S> = fn(
+    &<C as TuiApplication>::View,
+    &S,
+    Option<&FocusTarget<<C as TuiApplication>::Control>>,
+) -> PageSpec<C>;
+
+pub trait PageProvider<C: TuiApplication, S: ?Sized> {
+    fn page_spec(
+        &self,
+        view: &C::View,
+        state: &S,
+        focus: Option<&FocusTarget<C::Control>>,
+    ) -> PageSpec<C>;
+}
+
+impl<C: TuiApplication, S: ?Sized, F> PageProvider<C, S> for F
 where
-    F: Fn(&V, &S, Option<&FocusTarget<O>>) -> PageSpec<A, O>,
+    F: Fn(&C::View, &S, Option<&FocusTarget<C::Control>>) -> PageSpec<C>,
 {
-    fn page_spec(&self, view: &V, state: &S, focus: Option<&FocusTarget<O>>) -> PageSpec<A, O> {
+    fn page_spec(
+        &self,
+        view: &C::View,
+        state: &S,
+        focus: Option<&FocusTarget<C::Control>>,
+    ) -> PageSpec<C> {
         self(view, state, focus)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TuiEffect<V, O = (), M = ()> {
+pub enum TuiEffect<C: TuiApplication> {
     None,
-    Focus(FocusIntent<O, M>),
-    Navigate(V),
+    Focus(FocusIntent<C::Control, C::Modal>),
+    Navigate(C::View),
     NextBuffer,
     PreviousBuffer,
     CloseBuffer,
@@ -278,25 +392,139 @@ pub enum TuiEffect<V, O = (), M = ()> {
     Quit,
 }
 
-pub type ActionOutcome<V, O = (), M = ()> = RoutingOutcome<TuiEffect<V, O, M>>;
+impl<C: TuiApplication> Clone for TuiEffect<C>
+where
+    C::Modal: Clone,
+{
+    fn clone(&self) -> Self {
+        match self {
+            Self::None => Self::None,
+            Self::NextBuffer => Self::NextBuffer,
+            Self::PreviousBuffer => Self::PreviousBuffer,
+            Self::CloseBuffer => Self::CloseBuffer,
+            Self::ClosePane => Self::ClosePane,
+            Self::NextPane => Self::NextPane,
+            Self::PreviousPane => Self::PreviousPane,
+            Self::RefreshPage => Self::RefreshPage,
+            Self::Quit => Self::Quit,
+            Self::Focus(value) => Self::Focus(value.clone()),
+            Self::Navigate(value) => Self::Navigate(value.clone()),
+            Self::SplitPane(value) => Self::SplitPane(*value),
+        }
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionContext<V, O = ()> {
-    pub current_view: V,
-    pub focus: Option<FocusTarget<O>>,
+impl<C: TuiApplication> fmt::Debug for TuiEffect<C>
+where
+    C::View: fmt::Debug,
+    C::Control: fmt::Debug,
+    C::Modal: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => f.write_str("None"),
+            Self::NextBuffer => f.write_str("NextBuffer"),
+            Self::PreviousBuffer => f.write_str("PreviousBuffer"),
+            Self::CloseBuffer => f.write_str("CloseBuffer"),
+            Self::ClosePane => f.write_str("ClosePane"),
+            Self::NextPane => f.write_str("NextPane"),
+            Self::PreviousPane => f.write_str("PreviousPane"),
+            Self::RefreshPage => f.write_str("RefreshPage"),
+            Self::Quit => f.write_str("Quit"),
+            Self::Focus(value) => f.debug_tuple("Focus").field(value).finish(),
+            Self::Navigate(value) => f.debug_tuple("Navigate").field(value).finish(),
+            Self::SplitPane(value) => f.debug_tuple("SplitPane").field(value).finish(),
+        }
+    }
+}
+
+impl<C: TuiApplication> PartialEq for TuiEffect<C>
+where
+    C::Modal: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, Self::None) => true,
+            (Self::NextBuffer, Self::NextBuffer) => true,
+            (Self::PreviousBuffer, Self::PreviousBuffer) => true,
+            (Self::CloseBuffer, Self::CloseBuffer) => true,
+            (Self::ClosePane, Self::ClosePane) => true,
+            (Self::NextPane, Self::NextPane) => true,
+            (Self::PreviousPane, Self::PreviousPane) => true,
+            (Self::RefreshPage, Self::RefreshPage) => true,
+            (Self::Quit, Self::Quit) => true,
+            (Self::Focus(left), Self::Focus(right)) => left == right,
+            (Self::Navigate(left), Self::Navigate(right)) => left == right,
+            (Self::SplitPane(left), Self::SplitPane(right)) => left == right,
+            _ => false,
+        }
+    }
+}
+
+impl<C: TuiApplication> Eq for TuiEffect<C>
+where
+    C::View: Eq,
+    C::Control: Eq,
+    C::Modal: Eq,
+{}
+
+pub type ActionOutcome<C> = RoutingOutcome<TuiEffect<C>>;
+
+pub struct ActionContext<C: TuiApplication> {
+    pub current_view: C::View,
+    pub focus: Option<FocusTarget<C::Control>>,
     pub has_overlay: bool,
 }
 
-pub struct RuntimeContext<'a, A, O = (), M = ()> {
-    pub focus: &'a mut FocusManager<O, M>,
-    pub commands: &'a mut CommandResolver<A>,
+impl<C: TuiApplication> Clone for ActionContext<C> {
+    fn clone(&self) -> Self {
+        Self {
+            current_view: self.current_view.clone(),
+            focus: self.focus.clone(),
+            has_overlay: self.has_overlay,
+        }
+    }
+}
+
+impl<C: TuiApplication> fmt::Debug for ActionContext<C>
+where
+    C::View: fmt::Debug,
+    C::Control: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut value = f.debug_struct("ActionContext");
+        value.field("current_view", &self.current_view);
+        value.field("focus", &self.focus);
+        value.field("has_overlay", &self.has_overlay);
+        value.finish()
+    }
+}
+
+impl<C: TuiApplication> PartialEq for ActionContext<C> {
+    fn eq(&self, other: &Self) -> bool {
+        self.current_view == other.current_view
+            && self.focus == other.focus
+            && self.has_overlay == other.has_overlay
+    }
+}
+
+impl<C: TuiApplication> Eq for ActionContext<C>
+where
+    C::View: Eq,
+    C::Control: Eq,
+{}
+
+
+pub struct RuntimeContext<'a, C: TuiApplication> {
+    pub focus: &'a mut FocusManager<C::Control, C::Modal>,
+    pub commands: &'a mut CommandResolver<C::Action>,
     pub action_ticket: ActionTicket,
 }
 
 /// Handles application actions. Navigation presets execute in the runtime;
 /// use [`TuiPagesBuilder::on_navigation`] to route a navigation action through
 /// this handler and its action layers instead.
-pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
+pub trait TuiActionHandler<C: TuiApplication, S: ?Sized> {
     type Error;
     type Layer: Copy + 'static;
 
@@ -308,10 +536,10 @@ pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
     /// Prepare application routing state once before any registered layer runs.
     fn begin_action(
         &mut self,
-        _action: &A,
-        _ctx: &ActionContext<V, O>,
+        _action: &C::Action,
+        _ctx: &ActionContext<C>,
         _state: &mut S,
-        _runtime: RuntimeContext<'_, A, O, M>,
+        _runtime: RuntimeContext<'_, C>,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -320,44 +548,44 @@ pub trait TuiActionHandler<V, A, S: ?Sized, O = (), M = ()> {
     fn handle_action_layer(
         &mut self,
         _layer: Self::Layer,
-        _action: &A,
-        _ctx: &ActionContext<V, O>,
+        _action: &C::Action,
+        _ctx: &ActionContext<C>,
         _state: &mut S,
-        _runtime: RuntimeContext<'_, A, O, M>,
-    ) -> Result<ActionOutcome<V, O, M>, Self::Error> {
+        _runtime: RuntimeContext<'_, C>,
+    ) -> Result<ActionOutcome<C>, Self::Error> {
         Ok(ActionOutcome::continue_routing())
     }
 
     fn handle_action(
         &mut self,
-        action: A,
-        ctx: ActionContext<V, O>,
+        action: C::Action,
+        ctx: ActionContext<C>,
         state: &mut S,
-        runtime: RuntimeContext<'_, A, O, M>,
-    ) -> Result<ActionOutcome<V, O, M>, Self::Error>;
+        runtime: RuntimeContext<'_, C>,
+    ) -> Result<ActionOutcome<C>, Self::Error>;
 
     fn handle_text(
         &mut self,
         _chord: KeyChord,
-        _ctx: ActionContext<V, O>,
+        _ctx: ActionContext<C>,
         _state: &mut S,
-        _runtime: RuntimeContext<'_, A, O, M>,
-    ) -> Result<ActionOutcome<V, O, M>, Self::Error> {
+        _runtime: RuntimeContext<'_, C>,
+    ) -> Result<ActionOutcome<C>, Self::Error> {
         Ok(ActionOutcome::none())
     }
 }
 
-impl<V, S: ?Sized, O, M> TuiActionHandler<V, std::convert::Infallible, S, O, M> for () {
+impl<C: TuiApplication<Action = std::convert::Infallible>, S: ?Sized> TuiActionHandler<C, S> for () {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: std::convert::Infallible,
-        _ctx: ActionContext<V, O>,
+        _ctx: ActionContext<C>,
         _state: &mut S,
-        _runtime: RuntimeContext<'_, std::convert::Infallible, O, M>,
-    ) -> Result<ActionOutcome<V, O, M>, Self::Error> {
+        _runtime: RuntimeContext<'_, C>,
+    ) -> Result<ActionOutcome<C>, Self::Error> {
         match action {}
     }
 }
@@ -386,7 +614,13 @@ impl<E> From<E> for TuiPagesError<E> {
     }
 }
 
-pub type TuiPagesResult<T, E> = Result<T, TuiPagesError<E>>;
+/// A runtime result for the handler's implementation over the supplied state `S`.
+/// Event methods return `TuiPagesOutput` by default; operations such as macro
+/// resumption select a different value type.
+pub type TuiPagesResult<C, S, T = TuiPagesOutput<<C as TuiApplication>::Action>> = Result<
+    T,
+    TuiPagesError<<<C as TuiApplication>::Handler as TuiActionHandler<C, S>>::Error>,
+>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TuiPagesStatus<A> {

@@ -555,7 +555,7 @@ fn normalize_shift(mut key: KeyEvent) -> KeyEvent {
     key
 }
 
-fn focused_canvas_field<V, O>(ctx: &ActionContext<V, O>, index: usize) -> bool {
+fn focused_canvas_field<C: TuiApplication>(ctx: &ActionContext<C>, index: usize) -> bool {
     matches!(
         ctx.focus.as_ref(),
         Some(FocusTarget::CanvasField(field) | FocusTarget::InternalCanvasField(field))

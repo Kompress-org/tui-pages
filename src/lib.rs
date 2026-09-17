@@ -143,7 +143,7 @@ pub use runtime::CommandLineAreas;
 pub use runtime::{
     ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
     PageSpec, RuntimeBindingNotice, RuntimeContext, RuntimeKeybindingReport, TuiActionHandler,
-    TuiApp, TuiEffect, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput, TuiPagesResult,
+    TuiApplication, TuiHooks, TuiEffect, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput, TuiPagesResult,
     TuiPagesStatus, modes,
 };
 pub use terminal::{TerminalGuard, enter as enter_terminal};
@@ -171,8 +171,8 @@ pub mod prelude {
         NavigationConflictPolicy, NavigationPreset, NavigationPresetError, NavigationPresetIssue,
         NoCanvasHooks, PageFn, PageFocusBuilder, PageProvider, PageSpec,
         ParseBuiltinNavigationPresetError, ParseKeyError, RoutingOutcome, RuntimeContext,
-        TerminalGuard, TuiActionHandler, TuiApp, TuiEffect, TuiPages,
-        TuiPagesOutput, TuiPagesStatus, VimAction, define_buttons, modes, parse_binding,
+        TerminalGuard, TuiActionHandler, TuiApplication, TuiHooks, TuiEffect, TuiPages,
+        TuiPagesOutput, TuiPagesResult, TuiPagesStatus, VimAction, define_buttons, modes, parse_binding,
         try_parse_binding,
     };
     pub use crate::{

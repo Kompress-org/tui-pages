@@ -53,19 +53,31 @@ pub struct State {
     pub cycle_requested: bool,
 }
 
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = ();
+    type Pages = PageFn<Self, State>;
+    type Handler = Handler;
+    type Hooks = NoCanvasHooks;
+}
+
 struct Handler;
 
-impl TuiActionHandler<View, Action, State, Control> for Handler {
+impl TuiActionHandler<AppTypes, State> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View, Control>,
+        _ctx: ActionContext<AppTypes>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action, Control>,
-    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         match action {
             Action::ToggleSidebar => {
                 toggle_sidebar(state);
@@ -92,7 +104,7 @@ fn toggle_sidebar(state: &mut State) {
     );
 }
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .button(Control::ToggleSidebar, Action::ToggleSidebar)
         .button(Control::SaveConfig, Action::SaveConfig)
@@ -116,12 +128,10 @@ fn config_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config.toml")
 }
 
-type App = TuiApp<View, Action, State, Handler, Control>;
+type App = TuiPages<AppTypes>;
 
 fn build_app(config_toml: &str) -> Result<App> {
-    let app = TuiPages::builder(View::Main)
-        .page_fn(page_spec)
-        .handler(Handler)
+    let app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
         // A built-in fallback so Ctrl+C always quits even with an empty config.
         .vim_defaults()
         .action_registry(action_registry())

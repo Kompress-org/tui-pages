@@ -13,7 +13,7 @@ use crate::input::{
     CanvasRoutingPrecedence, InputHint, KeyChord, KeyMap,
 };
 use crate::runtime::{
-    ActionContext, ActionOutcome, CanvasHooks, InputLayerContext, KeyHook, KeyHookKind,
+    ActionContext, ActionOutcome, TuiApplication, CanvasHooks, InputLayerContext, KeyHook, KeyHookKind,
     KeyHookOutcome, KeyHookRouting, ModeId, PageSpec, TuiEffect, TuiPagesBuilder, TuiPagesStatus,
     modes,
 };

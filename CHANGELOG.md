@@ -9,10 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** declare application types once with `TuiApplication`.
+  `TuiPages`, `TuiPagesBuilder`, `PageSpec`, `PageProvider`, `PageFn`,
+  `TuiActionHandler`, `ActionContext`, `RuntimeContext`, `TuiEffect`, and
+  `ActionOutcome` now take the application type. `PageProvider<C, S>`,
+  `PageFn<C, S>`, and `TuiActionHandler<C, S>` also name their state type.
+  `TuiPagesResult<C, S, T>` derives the error from the handler implementation for
+  `S` and defaults to event output. The former `TuiApp` alias is removed.
+  Construct with `TuiPages::<MyApp>::builder(view, pages, handler)`
+  instead of the `.pages(...)` / `.page_fn(...)` / `.handler(...)` chain.
+  State is selected per operation and remains externally owned; one runtime
+  can accept different borrowed or unsized adapters for events and rendering.
+  `CanvasHooks` requires the supplied state to implement `CanvasWidgetState`
+  when used; ordinary applications use `NoCanvasHooks`.
 - **Breaking:** `FocusTarget::Button` and `Custom` now carry the application's
-  typed control ID, shared with `Overlay`. `PageSpec<A, O>`, `PageFn<V, S, A, O>`,
-  and `PageProvider<V, S, A, O>` now include the application action type;
-  `NavigationRouter` declares its control type through `type Control`.
+  typed control ID, shared with `Overlay`. `NavigationRouter` declares its
+  control type through `type Control`.
 - Register button behavior with `.button(Control::Save, Action::Save)` on
   `PageSpec`. Activation dispatches through normal action layers and the handler;
   a navigation override runs first and can consume or defer activation.

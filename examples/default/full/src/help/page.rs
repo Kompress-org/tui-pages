@@ -1,18 +1,18 @@
 // examples/default/full/src/help/page.rs
 use tui_pages::prelude::*;
 
-use crate::app::{Action, AppState, Control, View};
+use crate::app::{AppTypes, Action, AppState};
 
 // Help has nothing to focus and no actions of its own — it only declares the
 // modes its keys live in.
-pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
+pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     PageSpec::new().modes(vec![modes::GENERAL, modes::GLOBAL])
 }
 
 pub fn handle(
     _action: Action,
-    _ctx: &ActionContext<View, Control>,
+    _ctx: &ActionContext<AppTypes>,
     _state: &mut AppState,
-) -> ActionOutcome<View, Control> {
+) -> ActionOutcome<AppTypes> {
     ActionOutcome::none()
 }

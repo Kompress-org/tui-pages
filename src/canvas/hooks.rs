@@ -1,9 +1,9 @@
-fn hook_outcome<V, A, O, M>(
-    status: TuiPagesStatus<A>,
-    outcome: ActionOutcome<V, O, M>,
+fn hook_outcome<C: TuiApplication>(
+    status: TuiPagesStatus<C::Action>,
+    outcome: ActionOutcome<C>,
     routing: KeyHookRouting,
     canvas_mutation: Option<CanvasMutation>,
-) -> Option<KeyHookOutcome<V, A, O, M>> {
+) -> Option<KeyHookOutcome<C>> {
     Some(KeyHookOutcome {
         status,
         outcome,
@@ -12,7 +12,7 @@ fn hook_outcome<V, A, O, M>(
     })
 }
 
-fn hook_focus_outcome<V, A, O, M>(intent: FocusIntent<O, M>) -> Option<KeyHookOutcome<V, A, O, M>> {
+fn hook_focus_outcome<C: TuiApplication>(intent: FocusIntent<C::Control, C::Modal>) -> Option<KeyHookOutcome<C>> {
     hook_outcome(
         TuiPagesStatus::ActionHandled,
         ActionOutcome::effect(TuiEffect::Focus(intent)),
@@ -21,15 +21,15 @@ fn hook_focus_outcome<V, A, O, M>(intent: FocusIntent<O, M>) -> Option<KeyHookOu
     )
 }
 
-fn hook_status_outcome<V, A, O, M>(
-    status: TuiPagesStatus<A>,
-) -> Option<KeyHookOutcome<V, A, O, M>> {
+fn hook_status_outcome<C: TuiApplication>(
+    status: TuiPagesStatus<C::Action>,
+) -> Option<KeyHookOutcome<C>> {
     hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Handled, None)
 }
 
-fn hook_pending_outcome<V, A, O, M>(
-    status: TuiPagesStatus<A>,
-) -> Option<KeyHookOutcome<V, A, O, M>> {
+fn hook_pending_outcome<C: TuiApplication>(
+    status: TuiPagesStatus<C::Action>,
+) -> Option<KeyHookOutcome<C>> {
     hook_outcome(status, ActionOutcome::none(), KeyHookRouting::Pending, None)
 }
 
@@ -40,9 +40,9 @@ fn hook_pending_outcome<V, A, O, M>(
 /// continuation visible instead of silently dropping the ones that do not
 /// convert. An empty hint list is normal — a pending count, operator, or
 /// literal-char capture has no fixed menu — and simply shows no menu.
-fn hook_waiting_outcome<V, A, O, M>(
+fn hook_waiting_outcome<C: TuiApplication>(
     hints: Vec<(KeyStroke, CanvasKeyAction)>,
-) -> Option<KeyHookOutcome<V, A, O, M>> {
+) -> Option<KeyHookOutcome<C>> {
     let hints = hints
         .into_iter()
         .map(|(stroke, action)| {
@@ -56,10 +56,10 @@ fn hook_waiting_outcome<V, A, O, M>(
     hook_pending_outcome(TuiPagesStatus::Waiting(hints))
 }
 
-fn hook_status_outcome_with_mutation<V, A, O, M>(
-    status: TuiPagesStatus<A>,
+fn hook_status_outcome_with_mutation<C: TuiApplication>(
+    status: TuiPagesStatus<C::Action>,
     canvas_mutation: Option<CanvasMutation>,
-) -> Option<KeyHookOutcome<V, A, O, M>> {
+) -> Option<KeyHookOutcome<C>> {
     hook_outcome(
         status,
         ActionOutcome::none(),
@@ -89,14 +89,11 @@ where
     }
 }
 
-pub(crate) fn canvas_hook_context<V, S, O>(
+pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Sized>(
     kind: &KeyHookKind,
-    ctx: &ActionContext<V, O>,
+    ctx: &ActionContext<C>,
     state: &S,
-) -> Option<InputLayerContext>
-where
-    S: CanvasWidgetState + ?Sized,
-{
+) -> Option<InputLayerContext> {
     match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
             if !ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {
@@ -137,14 +134,11 @@ where
     }
 }
 
-pub(crate) fn canvas_hook_cursor_behavior<V, S, O>(
+pub(crate) fn canvas_hook_cursor_behavior<C: TuiApplication, S: CanvasWidgetState + ?Sized>(
     kind: &KeyHookKind,
-    ctx: &ActionContext<V, O>,
+    ctx: &ActionContext<C>,
     state: &S,
-) -> Option<DefaultCursorBehavior>
-where
-    S: CanvasWidgetState + ?Sized,
-{
+) -> Option<DefaultCursorBehavior> {
     match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
             let editor = state.canvas_form_editor_ref(*id)?;
@@ -228,15 +222,12 @@ fn install_textinput_profile(
     }
 }
 
-pub(crate) fn dispatch_canvas_key_hook<V, A, S, O, M>(
+pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState + ?Sized>(
     kind: &mut KeyHookKind,
     key: KeyEvent,
-    ctx: ActionContext<V, O>,
+    ctx: ActionContext<C>,
     state: &mut S,
-) -> Option<KeyHookOutcome<V, A, O, M>>
-where
-    S: CanvasWidgetState + ?Sized,
-{
+) -> Option<KeyHookOutcome<C>> {
     match kind {
         KeyHookKind::CanvasFormEditor {
             id,
@@ -523,15 +514,12 @@ where
 /// but only when that widget currently holds focus (and, for the text widgets,
 /// has been entered for editing). Mirrors the focus gating in
 /// [`dispatch_canvas_key_hook`] so paste routes exactly like typed input.
-pub(crate) fn dispatch_canvas_paste_hook<V, A, S, O, M>(
+pub(crate) fn dispatch_canvas_paste_hook<C: TuiApplication, S: CanvasWidgetState + ?Sized>(
     kind: &mut KeyHookKind,
     text: &str,
-    ctx: ActionContext<V, O>,
+    ctx: ActionContext<C>,
     state: &mut S,
-) -> Option<KeyHookOutcome<V, A, O, M>>
-where
-    S: CanvasWidgetState + ?Sized,
-{
+) -> Option<KeyHookOutcome<C>> {
     let handled = match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
             if !ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {

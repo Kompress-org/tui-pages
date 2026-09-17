@@ -55,13 +55,24 @@ enum View {
 
 type Action = std::convert::Infallible;
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<Action> {
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = ();
+    type Modal = ();
+    type Pages = PageFn<Self, State>;
+    type Handler = ();
+    type Hooks = CanvasHooks;
+}
+
+fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
     PageSpec::new().focus(PageFocusBuilder::new().canvas_field(0))
 }
 
-fn build() -> TuiApp<View, Action, State, (), (), (), CanvasHooks> {
-    TuiPages::builder(View::Editor)
-        .page_fn(page_spec)
+fn build() -> TuiPages<AppTypes> {
+    TuiPages::<AppTypes>::builder(View::Editor, page_spec, ())
         .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .helix_defaults()
         .build()

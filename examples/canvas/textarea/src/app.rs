@@ -29,19 +29,31 @@ pub enum Action {
     Quit,
 }
 
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = ();
+    type Pages = PageFn<Self, State>;
+    type Handler = Handler;
+    type Hooks = CanvasHooks;
+}
+
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, State, Control> for Handler {
+impl TuiActionHandler<AppTypes, State> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View, Control>,
+        _ctx: ActionContext<AppTypes>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action, Control>,
-    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         Ok(match action {
             Action::Clear => {
                 clear_textarea(state);
@@ -52,17 +64,15 @@ impl TuiActionHandler<View, Action, State, Control> for Handler {
     }
 }
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_field(0))
         .button(Control::Clear, Action::Clear)
         .button(Control::Quit, Action::Quit)
 }
 
-pub fn build() -> TuiApp<View, Action, State, Handler, Control, (), CanvasHooks> {
-    TuiPages::builder(View::Editor)
-        .page_fn(page_spec)
-        .handler(Handler)
+pub fn build() -> TuiPages<AppTypes> {
+    TuiPages::<AppTypes>::builder(View::Editor, page_spec, Handler)
         // Attach the textarea widget - it handles enter/edit/exit flow internally.
         // Canvas actions (i/a for modes, j/k/h/l for movement) are handled by
         // the builder and never reach our Action type.

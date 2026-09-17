@@ -2,9 +2,9 @@
 use tui_pages::prelude::*;
 
 use super::logic;
-use crate::app::{Action, AppState, Control, Purpose, View};
+use crate::app::{AppTypes, Action, AppState, Control};
 
-pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
+pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     // The editor owns movement between its fields; buttons are page controls.
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_fields(3))
@@ -15,9 +15,9 @@ pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
 
 pub fn handle(
     action: Action,
-    _ctx: &ActionContext<View, Control>,
+    _ctx: &ActionContext<AppTypes>,
     state: &mut AppState,
-) -> ActionOutcome<View, Control, DialogData<Purpose>> {
+) -> ActionOutcome<AppTypes> {
     match action {
         Action::Login => {
             ActionOutcome::effect(TuiEffect::Focus(logic::login_dialog(state).show_intent()))

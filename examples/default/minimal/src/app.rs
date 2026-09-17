@@ -21,21 +21,33 @@ pub enum Action {
     Quit,
 }
 
-pub type App = TuiApp<View, Action, (), Handler, Control>;
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = ();
+    type Pages = PageFn<Self, ()>;
+    type Handler = Handler;
+    type Hooks = NoCanvasHooks;
+}
+
+pub type App = TuiPages<AppTypes>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, (), Control> for Handler {
+impl TuiActionHandler<AppTypes, ()> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View, Control>,
+        _ctx: ActionContext<AppTypes>,
         _state: &mut (),
-        _runtime: RuntimeContext<'_, Action, Control>,
-    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         Ok(match action {
             Action::GoTo(view) => ActionOutcome::effect(TuiEffect::Navigate(view)),
             Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
@@ -43,7 +55,7 @@ impl TuiActionHandler<View, Action, (), Control> for Handler {
     }
 }
 
-fn page_spec(view: &View, _state: &(), _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+fn page_spec(view: &View, _state: &(), _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     let destination = match view {
         View::Home => View::About,
         View::About => View::Home,
@@ -54,9 +66,7 @@ fn page_spec(view: &View, _state: &(), _focus: Option<&FocusTarget<Control>>) ->
 }
 
 pub fn build() -> App {
-    let mut app = TuiPages::builder(View::Home)
-        .page_fn(page_spec)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Home, page_spec, Handler)
         // Vim preset covers the full surface: focus movement (tab/arrows/hjkl),
         // activate (enter), leave section (esc), and quit (ctrl+c).
         .vim_defaults()

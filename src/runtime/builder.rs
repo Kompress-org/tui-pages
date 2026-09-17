@@ -1,31 +1,100 @@
-#[derive(Debug, Clone)]
-pub struct TuiPagesBuilder<V, A, O = (), M = (), Pages = (), Handler = (), Hooks = NoCanvasHooks> {
-    pub(crate) initial_view: V,
-    pub(crate) fallback_view: Option<V>,
-    pub(crate) input_registry: InputRegistry<BindingTarget<A>>,
-    pub(crate) command_registry: CommandRegistry<A>,
-    pub(crate) navigation_overrides: HashMap<NavigationAction, A>,
+/// Configures bindings, navigation, and widgets for one application.
+/// The page provider and handler are supplied when the builder is created.
+pub struct TuiPagesBuilder<C: TuiApplication> {
+    pub(crate) initial_view: C::View,
+    pub(crate) fallback_view: Option<C::View>,
+    pub(crate) input_registry: InputRegistry<BindingTarget<C::Action>>,
+    pub(crate) command_registry: CommandRegistry<C::Action>,
+    pub(crate) navigation_overrides: HashMap<NavigationAction, C::Action>,
     pub(crate) command_timeout_ms: u64,
     pub(crate) focus_wrap: FocusWrap,
     pub(crate) reserve_command_line: bool,
-    pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<A>>,
+    pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<C::Action>>,
     pub(crate) key_hooks: Vec<KeyHook>,
-    pub(crate) keybinding_store: Option<BindingStore<BindingTarget<A>>>,
-    pub(crate) keybinding_report: Option<KeybindingReport<BindingTarget<A>>>,
-    pub(crate) keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<A>>>,
-    pub(crate) action_registry: Option<crate::keybindings::ActionRegistry<A>>,
-    pub(crate) action_macros: ActionMacroRegistry<A>,
+    pub(crate) keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
+    pub(crate) keybinding_report: Option<KeybindingReport<BindingTarget<C::Action>>>,
+    pub(crate) keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<C::Action>>>,
+    pub(crate) action_registry: Option<crate::keybindings::ActionRegistry<C::Action>>,
+    pub(crate) action_macros: ActionMacroRegistry<C::Action>,
     #[cfg(feature = "canvas")]
     pub(crate) canvas_keybinding_profile: CanvasKeybindingProfileHandle,
-    pub(crate) pages: Pages,
-    pub(crate) handler: Handler,
-    pub(crate) _overlay: PhantomData<O>,
-    pub(crate) _modal: PhantomData<M>,
-    pub(crate) _hooks: PhantomData<Hooks>,
+    pub(crate) pages: C::Pages,
+    pub(crate) handler: C::Handler,
+    pub(crate) _overlay: PhantomData<C::Control>,
+    pub(crate) _modal: PhantomData<C::Modal>,
+    pub(crate) _hooks: PhantomData<C::Hooks>,
 }
 
-impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
-    pub fn new(initial_view: V) -> Self {
+impl<C: TuiApplication> Clone for TuiPagesBuilder<C>
+where
+    C::Pages: Clone,
+    C::Handler: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            initial_view: self.initial_view.clone(),
+            fallback_view: self.fallback_view.clone(),
+            input_registry: self.input_registry.clone(),
+            command_registry: self.command_registry.clone(),
+            navigation_overrides: self.navigation_overrides.clone(),
+            command_timeout_ms: self.command_timeout_ms,
+            focus_wrap: self.focus_wrap,
+            reserve_command_line: self.reserve_command_line,
+            text_input_mapper: self.text_input_mapper,
+            key_hooks: self.key_hooks.clone(),
+            keybinding_store: self.keybinding_store.clone(),
+            keybinding_report: self.keybinding_report.clone(),
+            keybinding_inheritances: self.keybinding_inheritances.clone(),
+            action_registry: self.action_registry.clone(),
+            action_macros: self.action_macros.clone(),
+            #[cfg(feature = "canvas")]
+            canvas_keybinding_profile: self.canvas_keybinding_profile.clone(),
+            pages: self.pages.clone(),
+            handler: self.handler.clone(),
+            _overlay: self._overlay,
+            _modal: self._modal,
+            _hooks: self._hooks,
+        }
+    }
+}
+
+impl<C: TuiApplication> fmt::Debug for TuiPagesBuilder<C>
+where
+    C::View: fmt::Debug,
+    C::Action: fmt::Debug,
+    C::Pages: fmt::Debug,
+    C::Handler: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut value = f.debug_struct("TuiPagesBuilder");
+        value.field("initial_view", &self.initial_view);
+        value.field("fallback_view", &self.fallback_view);
+        value.field("input_registry", &self.input_registry);
+        value.field("command_registry", &self.command_registry);
+        value.field("navigation_overrides", &self.navigation_overrides);
+        value.field("command_timeout_ms", &self.command_timeout_ms);
+        value.field("focus_wrap", &self.focus_wrap);
+        value.field("reserve_command_line", &self.reserve_command_line);
+        value.field("text_input_mapper", &self.text_input_mapper);
+        value.field("key_hooks", &self.key_hooks);
+        value.field("keybinding_store", &self.keybinding_store);
+        value.field("keybinding_report", &self.keybinding_report);
+        value.field("keybinding_inheritances", &self.keybinding_inheritances);
+        value.field("action_registry", &self.action_registry);
+        value.field("action_macros", &self.action_macros);
+        #[cfg(feature = "canvas")]
+        value.field("canvas_keybinding_profile", &self.canvas_keybinding_profile);
+        value.field("pages", &self.pages);
+        value.field("handler", &self.handler);
+        value.field("_overlay", &self._overlay);
+        value.field("_modal", &self._modal);
+        value.field("_hooks", &self._hooks);
+        value.finish()
+    }
+}
+
+impl<C: TuiApplication> TuiPagesBuilder<C> {
+    pub fn new(initial_view: C::View, pages: C::Pages, handler: C::Handler) -> Self {
         Self {
             initial_view,
             fallback_view: None,
@@ -46,21 +115,19 @@ impl<V, A, O, M> TuiPagesBuilder<V, A, O, M, (), (), NoCanvasHooks> {
             canvas_keybinding_profile: Rc::new(RefCell::new(CanvasKeybindingProfileState::new(
                 crate::canvas::BuiltinCanvasKeybindingPreset::Vim.profile(),
             ))),
-            pages: (),
-            handler: (),
+            pages,
+            handler,
             _overlay: PhantomData,
             _modal: PhantomData,
             _hooks: PhantomData,
         }
     }
-}
 
-impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks> {
     /// Supply the table that maps `[keymap.*]` action *names* to the app's
-    /// action type `A`, used to load and export keybindings. Built-in navigation
+    /// action type `C::Action`, used to load and export keybindings. Built-in navigation
     /// names are registered automatically; only application actions need entries.
     /// Explicit application entries take precedence when names overlap.
-    pub fn action_registry(mut self, registry: crate::keybindings::ActionRegistry<A>) -> Self {
+    pub fn action_registry(mut self, registry: crate::keybindings::ActionRegistry<C::Action>) -> Self {
         self.action_registry = Some(registry);
         self
     }
@@ -68,10 +135,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     /// Load ordered action macros. Call this after [`Self::action_registry`]
     /// and before [`Self::keybindings_toml`] so macro names can be bound like
     /// ordinary actions in the keymap configuration.
-    pub fn action_macros_toml(mut self, source: &str) -> Result<Self, ActionMacroError>
-    where
-        A: Clone,
-    {
+    pub fn action_macros_toml(mut self, source: &str) -> Result<Self, ActionMacroError> {
         let actions = self
             .action_registry
             .as_ref()
@@ -80,7 +144,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         Ok(self)
     }
 
-    pub fn fallback_view(mut self, fallback_view: V) -> Self {
+    pub fn fallback_view(mut self, fallback_view: C::View) -> Self {
         self.fallback_view = Some(fallback_view);
         self
     }
@@ -88,86 +152,6 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     pub fn command_timeout_ms(mut self, timeout_ms: u64) -> Self {
         self.command_timeout_ms = timeout_ms;
         self
-    }
-
-    pub fn pages<S: ?Sized, NextPages>(
-        self,
-        pages: NextPages,
-    ) -> TuiPagesBuilder<V, A, O, M, NextPages, Handler, Hooks>
-    where
-        NextPages: PageProvider<V, S, A, O>,
-    {
-        TuiPagesBuilder {
-            initial_view: self.initial_view,
-            fallback_view: self.fallback_view,
-            input_registry: self.input_registry,
-            command_registry: self.command_registry,
-            navigation_overrides: self.navigation_overrides,
-            command_timeout_ms: self.command_timeout_ms,
-            focus_wrap: self.focus_wrap,
-            reserve_command_line: self.reserve_command_line,
-            text_input_mapper: self.text_input_mapper,
-            key_hooks: self.key_hooks,
-            keybinding_store: self.keybinding_store,
-            keybinding_report: self.keybinding_report,
-            keybinding_inheritances: self.keybinding_inheritances,
-            action_registry: self.action_registry,
-            action_macros: self.action_macros,
-            #[cfg(feature = "canvas")]
-            canvas_keybinding_profile: self.canvas_keybinding_profile,
-            pages,
-            handler: self.handler,
-            _overlay: PhantomData,
-            _modal: PhantomData,
-            _hooks: PhantomData,
-        }
-    }
-
-    /// Set the page provider to a plain `fn`, coercing it to [`PageFn`] at the
-    /// call site so the application never writes `page_spec as PageFn<…>`.
-    ///
-    /// `.pages(f)` keeps the fn *item* type, which a `type App = TuiPages<…>`
-    /// alias cannot name; this method pins the [`PageFn`] pointer type the
-    /// alias uses, so `.page_fn(page_spec)` just works:
-    ///
-    /// ```ignore
-    /// TuiPages::builder(View::Home).page_fn(page_spec).handler(Handler).build()
-    /// ```
-    pub fn page_fn<S>(
-        self,
-        page_fn: PageFn<V, S, A, O>,
-    ) -> TuiPagesBuilder<V, A, O, M, PageFn<V, S, A, O>, Handler, Hooks> {
-        self.pages(page_fn)
-    }
-
-    pub fn handler<NextHandler>(
-        self,
-        handler: NextHandler,
-    ) -> TuiPagesBuilder<V, A, O, M, Pages, NextHandler, Hooks> {
-        TuiPagesBuilder {
-            initial_view: self.initial_view,
-            fallback_view: self.fallback_view,
-            input_registry: self.input_registry,
-            command_registry: self.command_registry,
-            navigation_overrides: self.navigation_overrides,
-            command_timeout_ms: self.command_timeout_ms,
-            focus_wrap: self.focus_wrap,
-            reserve_command_line: self.reserve_command_line,
-            text_input_mapper: self.text_input_mapper,
-            key_hooks: self.key_hooks,
-            keybinding_store: self.keybinding_store,
-            keybinding_report: self.keybinding_report,
-            keybinding_inheritances: self.keybinding_inheritances,
-            action_registry: self.action_registry,
-            action_macros: self.action_macros,
-            #[cfg(feature = "canvas")]
-            canvas_keybinding_profile: self.canvas_keybinding_profile,
-            pages: self.pages,
-            handler,
-            _overlay: PhantomData,
-            _modal: PhantomData,
-            _hooks: PhantomData,
-        }
     }
 
     /// Set how focus navigation behaves at the ends of a list — clamp (default)
@@ -188,7 +172,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     /// The mapper only runs when the current focus target is a canvas target
     /// and the current [`PageSpec`] accepts text input. This keeps command bars,
     /// palettes, and other text overlays on their normal `handle_text` path.
-    pub fn text_input_mapper(mut self, mapper: fn(KeyChord) -> Option<A>) -> Self {
+    pub fn text_input_mapper(mut self, mapper: fn(KeyChord) -> Option<C::Action>) -> Self {
         self.text_input_mapper = Some(mapper);
         self
     }
@@ -196,7 +180,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     pub fn keymap(
         mut self,
         mode: impl Into<ModeId>,
-        configure: impl FnOnce(&mut KeyMap<A>),
+        configure: impl FnOnce(&mut KeyMap<C::Action>),
     ) -> Self {
         let mode = mode.into();
         let mut map = KeyMap::new(mode.as_str());
@@ -215,12 +199,12 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     /// A handled outcome replaces the built-in behavior (including `none()` to
     /// veto it); `continue_routing()` lets the runtime apply its default effect.
     /// The override follows navigation preset remaps and user keybindings.
-    pub fn on_navigation(mut self, navigation: NavigationAction, action: A) -> Self {
+    pub fn on_navigation(mut self, navigation: NavigationAction, action: C::Action) -> Self {
         self.navigation_overrides.insert(navigation, action);
         self
     }
 
-    pub fn bind(mut self, mode: impl Into<ModeId>, binding: &str, action: A) -> Self {
+    pub fn bind(mut self, mode: impl Into<ModeId>, binding: &str, action: C::Action) -> Self {
         let mode = mode.into();
         self.input_registry
             .map_mut(mode.as_str())
@@ -233,7 +217,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     /// runtime rebinds layer. Use when the app builds its defaults as a whole
     /// [`InputRegistry`] rather than one `.bind()` at a time; call it before
     /// [`keybindings_toml`](Self::keybindings_toml) so the config layers on top.
-    pub fn input_registry(mut self, registry: InputRegistry<A>) -> Self {
+    pub fn input_registry(mut self, registry: InputRegistry<C::Action>) -> Self {
         self.input_registry = binding_target_registry(registry);
         self
     }
@@ -241,9 +225,9 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     pub fn inherit_keybinding(
         mut self,
         target_mode: impl Into<ModeId>,
-        target_action: A,
+        target_action: C::Action,
         source_mode: impl Into<ModeId>,
-        source_action: A,
+        source_action: C::Action,
     ) -> Self {
         self.keybinding_inheritances
             .push(KeybindingInheritance::new(
@@ -259,10 +243,9 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         mut self,
         action_name: impl Into<String>,
         aliases: I,
-        action: A,
+        action: C::Action,
     ) -> Self
     where
-        A: Clone,
         I: IntoIterator<Item = Alias>,
         Alias: Into<String>,
     {
@@ -271,11 +254,7 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
         self
     }
 
-    pub fn build(self) -> TuiPages<V, A, Pages, Handler, O, M, Hooks>
-    where
-        V: Clone + PartialEq,
-        A: Clone,
-    {
+    pub fn build(self) -> TuiPages<C> {
         let fallback_view = self
             .fallback_view
             .unwrap_or_else(|| self.initial_view.clone());
@@ -313,9 +292,9 @@ impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handl
     }
 }
 
-impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks>
+impl<C: TuiApplication> TuiPagesBuilder<C>
 where
-    A: Clone + PartialEq,
+    C::Action: Clone + PartialEq,
 {
     /// Parse and apply tui-pages' generic keybinding TOML.
     ///

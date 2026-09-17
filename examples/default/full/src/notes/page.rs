@@ -2,9 +2,9 @@
 use tui_pages::prelude::*;
 
 use super::logic;
-use crate::app::{Action, AppState, Control, View};
+use crate::app::{AppTypes, Action, AppState, Control};
 
-pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
+pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     // The item count rides along with the section, so the runtime can step
     // through the list on its own once it's entered.
     PageSpec::new()
@@ -18,9 +18,9 @@ pub fn page_spec(_state: &AppState) -> PageSpec<Action, Control> {
 
 pub fn handle(
     action: Action,
-    ctx: &ActionContext<View, Control>,
+    ctx: &ActionContext<AppTypes>,
     state: &mut AppState,
-) -> ActionOutcome<View, Control> {
+) -> ActionOutcome<AppTypes> {
     match action {
         Action::Activate => match &ctx.focus {
             Some(FocusTarget::SectionItem {

@@ -36,21 +36,33 @@ pub enum Action {
     Open(View),
 }
 
-pub type App = TuiApp<View, Action, (), Handler>;
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = ();
+    type Modal = ();
+    type Pages = PageFn<Self, ()>;
+    type Handler = Handler;
+    type Hooks = NoCanvasHooks;
+}
+
+pub type App = TuiPages<AppTypes>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, ()> for Handler {
+impl TuiActionHandler<AppTypes, ()> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View>,
+        _ctx: ActionContext<AppTypes>,
         _state: &mut (),
-        _runtime: RuntimeContext<'_, Action>,
-    ) -> Result<ActionOutcome<View>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         let effect = match action {
             Action::Open(view) => TuiEffect::Navigate(view),
         };
@@ -60,17 +72,15 @@ impl TuiActionHandler<View, Action, ()> for Handler {
 
 // This example is about buffers, not focus, so the page declares no focus
 // targets — just the modes its key bindings live in.
-fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<Action> {
+fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
     PageSpec::new().modes(vec![modes::GENERAL, modes::GLOBAL])
 }
 
 pub fn build() -> App {
-    let mut app = TuiPages::builder(View::Editor)
+    let mut app = TuiPages::<AppTypes>::builder(View::Editor, page_spec, Handler)
         // Buffer and pane cycling honor the wrap policy too: with Wrap, NextBuffer
         // off the last buffer returns to the first (try it at the ends).
         .focus_wrap(FocusWrap::Wrap)
-        .page_fn(page_spec)
-        .handler(Handler)
         // Vim preset covers the standard navigation: next/prev/close buffer
         // (]/[/x), next/prev/close pane (ctrl+n/ctrl+p/ctrl+w), vertical and
         // horizontal splits (ctrl+s/ctrl+d), and quit (ctrl+c). The 1/2/3

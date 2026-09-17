@@ -20,40 +20,64 @@ mod tests {
         }
     }
 
+    struct AppTypes;
+
+    impl TuiApplication for AppTypes {
+        type View = View;
+        type Action = Action;
+        type Control = ();
+        type Modal = ();
+        type Pages = PageFn<Self, ()>;
+        type Handler = Handler;
+        type Hooks = NoCanvasHooks;
+    }
+
     struct Handler;
 
-    impl TuiActionHandler<View, Action, ()> for Handler {
+    impl TuiActionHandler<AppTypes, ()> for Handler {
         type Error = std::convert::Infallible;
         type Layer = ();
 
         fn handle_action(
             &mut self,
             _action: Action,
-            _ctx: ActionContext<View>,
+            _ctx: ActionContext<AppTypes>,
             _state: &mut (),
-            _runtime: RuntimeContext<'_, Action>,
-        ) -> Result<ActionOutcome<View>, Self::Error> {
+            _runtime: RuntimeContext<'_, AppTypes>,
+        ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
             Ok(ActionOutcome::none())
         }
     }
 
-    fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<Action> {
+    fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
         PageSpec::new()
+    }
+
+    struct ContinueAppTypes;
+
+    impl TuiApplication for ContinueAppTypes {
+        type View = View;
+        type Action = Action;
+        type Control = ();
+        type Modal = ();
+        type Pages = PageFn<Self, (usize, usize)>;
+        type Handler = ContinueHandler;
+        type Hooks = NoCanvasHooks;
     }
 
     struct ContinueHandler;
 
-    impl TuiActionHandler<View, Action, (usize, usize)> for ContinueHandler {
+    impl TuiActionHandler<ContinueAppTypes, (usize, usize)> for ContinueHandler {
         type Error = std::convert::Infallible;
         type Layer = ();
 
         fn handle_action(
             &mut self,
             _action: Action,
-            _ctx: ActionContext<View>,
+            _ctx: ActionContext<ContinueAppTypes>,
             state: &mut (usize, usize),
-            _runtime: RuntimeContext<'_, Action>,
-        ) -> Result<ActionOutcome<View>, Self::Error> {
+            _runtime: RuntimeContext<'_, ContinueAppTypes>,
+        ) -> Result<ActionOutcome<ContinueAppTypes>, Self::Error> {
             state.0 += 1;
             Ok(ActionOutcome::continue_routing())
         }
@@ -61,10 +85,10 @@ mod tests {
         fn handle_text(
             &mut self,
             _chord: KeyChord,
-            _ctx: ActionContext<View>,
+            _ctx: ActionContext<ContinueAppTypes>,
             state: &mut (usize, usize),
-            _runtime: RuntimeContext<'_, Action>,
-        ) -> Result<ActionOutcome<View>, Self::Error> {
+            _runtime: RuntimeContext<'_, ContinueAppTypes>,
+        ) -> Result<ActionOutcome<ContinueAppTypes>, Self::Error> {
             state.1 += 1;
             Ok(ActionOutcome::none())
         }
@@ -74,7 +98,7 @@ mod tests {
         _view: &View,
         _state: &(usize, usize),
         _focus: Option<&FocusTarget>,
-    ) -> PageSpec<Action> {
+    ) -> PageSpec<ContinueAppTypes> {
         PageSpec::new()
     }
 
@@ -85,6 +109,18 @@ mod tests {
         Application,
     }
 
+    struct LayerAppTypes;
+
+    impl TuiApplication for LayerAppTypes {
+        type View = View;
+        type Action = Action;
+        type Control = ();
+        type Modal = ();
+        type Pages = PageFn<Self, Vec<&'static str>>;
+        type Handler = LayeredHandler;
+        type Hooks = NoCanvasHooks;
+    }
+
     struct LayeredHandler;
 
     impl Default for LayeredHandler {
@@ -93,7 +129,7 @@ mod tests {
         }
     }
 
-    impl TuiActionHandler<View, Action, Vec<&'static str>> for LayeredHandler {
+    impl TuiActionHandler<LayerAppTypes, Vec<&'static str>> for LayeredHandler {
         type Error = std::convert::Infallible;
         type Layer = TestActionLayer;
 
@@ -108,9 +144,9 @@ mod tests {
         fn begin_action(
             &mut self,
             _action: &Action,
-            _ctx: &ActionContext<View>,
+            _ctx: &ActionContext<LayerAppTypes>,
             state: &mut Vec<&'static str>,
-            _runtime: RuntimeContext<'_, Action>,
+            _runtime: RuntimeContext<'_, LayerAppTypes>,
         ) -> Result<(), Self::Error> {
             state.push("begin");
             Ok(())
@@ -120,10 +156,10 @@ mod tests {
             &mut self,
             layer: Self::Layer,
             action: &Action,
-            _ctx: &ActionContext<View>,
+            _ctx: &ActionContext<LayerAppTypes>,
             state: &mut Vec<&'static str>,
-            _runtime: RuntimeContext<'_, Action>,
-        ) -> Result<ActionOutcome<View>, Self::Error> {
+            _runtime: RuntimeContext<'_, LayerAppTypes>,
+        ) -> Result<ActionOutcome<LayerAppTypes>, Self::Error> {
             state.push(match layer {
                 TestActionLayer::Choice => "choice",
                 TestActionLayer::Page => "page",
@@ -139,10 +175,10 @@ mod tests {
         fn handle_action(
             &mut self,
             _action: Action,
-            _ctx: ActionContext<View>,
+            _ctx: ActionContext<LayerAppTypes>,
             state: &mut Vec<&'static str>,
-            _runtime: RuntimeContext<'_, Action>,
-        ) -> Result<ActionOutcome<View>, Self::Error> {
+            _runtime: RuntimeContext<'_, LayerAppTypes>,
+        ) -> Result<ActionOutcome<LayerAppTypes>, Self::Error> {
             state.push("default");
             Ok(ActionOutcome::none())
         }
@@ -152,15 +188,13 @@ mod tests {
         _view: &View,
         _state: &Vec<&'static str>,
         _focus: Option<&FocusTarget>,
-    ) -> PageSpec<Action> {
+    ) -> PageSpec<LayerAppTypes> {
         PageSpec::new()
     }
 
     #[test]
     fn runtime_traverses_registered_action_layers_and_stops_when_handled() {
-        let mut app = TuiPages::<View, Action>::builder(View::Main)
-            .page_fn(layered_page_spec)
-            .handler(LayeredHandler::default())
+        let mut app = TuiPages::<LayerAppTypes>::builder(View::Main, layered_page_spec, LayeredHandler::default())
             .bind(modes::GLOBAL, "x", Action::Nav(NavigationAction::Quit))
             .build();
         let mut state = Vec::new();
@@ -179,9 +213,7 @@ mod tests {
 
     #[test]
     fn runtime_reaches_the_default_handler_after_all_registered_layers_continue() {
-        let mut app = TuiPages::<View, Action>::builder(View::Main)
-            .page_fn(layered_page_spec)
-            .handler(LayeredHandler::default())
+        let mut app = TuiPages::<LayerAppTypes>::builder(View::Main, layered_page_spec, LayeredHandler::default())
             .bind(modes::GLOBAL, "x", Action::Unhandled)
             .build();
         let mut state = Vec::new();
@@ -203,9 +235,7 @@ mod tests {
 
     #[test]
     fn continued_actions_automatically_reach_the_next_input_layer() {
-        let mut app = TuiPages::<View, Action>::builder(View::Main)
-            .page_fn(stateful_page_spec)
-            .handler(ContinueHandler)
+        let mut app = TuiPages::<ContinueAppTypes>::builder(View::Main, stateful_page_spec, ContinueHandler)
             .bind(modes::GLOBAL, "x", Action::Nav(NavigationAction::Quit))
             .build();
         let mut state = (0, 0);
@@ -226,9 +256,7 @@ mod tests {
 
     #[test]
     fn runtime_rebind_keymap_and_reset_restore_defaults() {
-        let mut app = TuiPages::<View, Action>::builder(View::Main)
-            .page_fn(page_spec)
-            .handler(Handler)
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
             .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
             .build();
 
@@ -266,9 +294,7 @@ mod tests {
     fn export_keybindings_toml_round_trips_and_is_idempotent() {
         // Config override (`focus_next = j` in general) + a runtime rebind
         // (`quit = ctrl+q` in global), exported and reloaded into a fresh app.
-        let mut app = TuiPages::<View, Action>::builder(View::Main)
-            .page_fn(page_spec)
-            .handler(Handler)
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
             .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
             .keybindings_toml("[keymap.general]\nfocus_next = [\"j\"]\n")
             .unwrap()
@@ -278,9 +304,7 @@ mod tests {
 
         let exported = app.export_keybindings_toml().unwrap();
 
-        let reloaded = TuiPages::<View, Action>::builder(View::Main)
-            .page_fn(page_spec)
-            .handler(Handler)
+        let reloaded = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
             .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
             .keybindings_toml(&exported)
             .unwrap()
@@ -324,19 +348,31 @@ mod tests {
         fail_save: bool,
     }
 
+    struct MacroAppTypes;
+
+    impl TuiApplication for MacroAppTypes {
+        type View = View;
+        type Action = MacroAction;
+        type Control = ();
+        type Modal = ();
+        type Pages = PageFn<Self, MacroState>;
+        type Handler = MacroHandler;
+        type Hooks = NoCanvasHooks;
+    }
+
     struct MacroHandler;
 
-    impl TuiActionHandler<View, MacroAction, MacroState> for MacroHandler {
+    impl TuiActionHandler<MacroAppTypes, MacroState> for MacroHandler {
         type Error = std::convert::Infallible;
         type Layer = ();
 
         fn handle_action(
             &mut self,
             action: MacroAction,
-            _ctx: ActionContext<View>,
+            _ctx: ActionContext<MacroAppTypes>,
             state: &mut MacroState,
-            runtime: RuntimeContext<'_, MacroAction>,
-        ) -> Result<ActionOutcome<View>, Self::Error> {
+            runtime: RuntimeContext<'_, MacroAppTypes>,
+        ) -> Result<ActionOutcome<MacroAppTypes>, Self::Error> {
             state.handled.push(action);
             if action == MacroAction::Unhandled {
                 return Ok(ActionOutcome::continue_routing());
@@ -358,19 +394,17 @@ mod tests {
         _view: &View,
         _state: &MacroState,
         _focus: Option<&FocusTarget>,
-    ) -> PageSpec<MacroAction> {
+    ) -> PageSpec<MacroAppTypes> {
         PageSpec::new()
     }
 
-    fn macro_app() -> TuiPages<View, MacroAction, PageFn<View, MacroState, MacroAction>, MacroHandler> {
+    fn macro_app() -> TuiPages<MacroAppTypes> {
         let registry = crate::keybindings::ActionRegistry::from_entries(vec![
             crate::input::BindableActionInfo::new(MacroAction::Save, "save", "Save"),
             crate::input::BindableActionInfo::new(MacroAction::Exit, "exit", "Exit"),
             crate::input::BindableActionInfo::new(MacroAction::Unhandled, "unhandled", "Unhandled"),
         ]);
-        TuiPages::<View, MacroAction>::builder(View::Main)
-            .page_fn(macro_page_spec)
-            .handler(MacroHandler)
+        TuiPages::<MacroAppTypes>::builder(View::Main, macro_page_spec, MacroHandler)
             .action_registry(registry)
             // A builtin default on `x`, which the config below rebinds to the
             // `saveandexit` macro. Mirrors a real app (defaults underneath, user

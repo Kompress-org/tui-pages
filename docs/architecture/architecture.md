@@ -142,14 +142,40 @@ The application feeds the runtime:
 - commands
 
 ```rust
-let mut runtime = TuiPages::<AppView, AppAction, AppState>::builder(AppView::Home)
-    .pages(MyPages)
-    .handler(MyHandler)
+struct MyApp;
+
+impl TuiApplication for MyApp {
+    type View = AppView;
+    type Action = AppAction;
+    type Control = Control;
+    type Modal = ();
+    type Pages = MyPages;
+    type Handler = MyHandler;
+    type Hooks = NoCanvasHooks;
+}
+
+let mut runtime = TuiPages::<MyApp>::builder(AppView::Home, MyPages, MyHandler)
     .bind(modes::GENERAL, "tab", AppAction::FocusNext)
     .bind(modes::GENERAL, "s", AppAction::OpenSettings)
     .command("Quit", ["q", "quit"], AppAction::Quit)
     .build();
 ```
+
+`TuiApplication` declares the application's fixed type relationships once. Its
+page provider implements `PageProvider<MyApp, S>` and returns `PageSpec<MyApp>`;
+its handler implements `TuiActionHandler<MyApp, S>` and uses
+`ActionContext<MyApp>`, `RuntimeContext<'_, MyApp>`, and `ActionOutcome<MyApp>`.
+`PageFn<Self, AppState>` is the common provider for a free function over one
+state type. A custom provider can support multiple state adapters.
+
+The runtime stores the provider and handler by value. Each stateful operation
+is generic over `S: ?Sized`, so callers can pass freshly borrowed contexts and
+use different adapters for events and rendering. Key handling requires
+`C::Pages: PageProvider<C, S>`, `C::Handler: TuiActionHandler<C, S>`, and
+`C::Hooks: TuiHooks<C, S>`; cursor updates require only the provider and hook
+bounds. Canvas registration requires `Hooks = CanvasHooks`, while the supplied
+state must implement `CanvasWidgetState` when using canvas hooks. Standalone
+focus and command primitives retain their own small type parameters.
 
 Any key or command can map to any action. The library does not define
 application actions. Built-in navigation executes directly unless overridden
@@ -198,18 +224,20 @@ all application data remain application-owned.
 Applications keep their own handler error type:
 
 ```rust
-impl TuiActionHandler<AppView, AppAction, AppState> for MyHandler {
+impl TuiActionHandler<MyApp, AppState> for MyHandler {
     type Error = MyAppError;
 }
 ```
 
-Runtime methods return the exported wrapper:
+Event methods return the application result alias (other operations can specify
+a different success type as `TuiPagesResult<MyApp, AppState, T>`):
 
 ```rust
-TuiPagesResult<TuiPagesOutput<AppAction>, MyAppError>
+TuiPagesResult<MyApp, AppState>
 ```
 
-which is an alias for:
+which derives the error from the handler implementation for `AppState` and is
+an alias for:
 
 ```rust
 Result<TuiPagesOutput<AppAction>, TuiPagesError<MyAppError>>
@@ -229,7 +257,7 @@ has real fallible states that should not be represented as no-ops.
 
 ### Declarative button activation
 
-`PageSpec<Action, Control>::button(Control::Save, Action::Save)` registers a
+`PageSpec<MyApp>::button(Control::Save, Action::Save)` registers a
 focus target and its activation action. `Control` also identifies custom
 controls and named overlays. The runtime dispatches the focused button's action
 through normal action layers and the application handler. Registration order

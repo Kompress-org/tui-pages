@@ -21,7 +21,7 @@ Calling `.vim_defaults()`, `.emacs_defaults()`, or `.helix_defaults()` installs
 navigation that the runtime executes directly. The application's action enum
 does not need a `Nav` variant or `From<NavigationAction>` implementation.
 A navigation-only app can use `std::convert::Infallible` as its action type and
-omit `.handler(...)`; the default `()` handler supports that empty action type.
+declare `type Handler = ()`; pass `()` as the builder’s handler argument.
 Workspace bindings remain opt-in through `.vim_navigation_defaults()` and the
 corresponding Emacs/Helix methods.
 
@@ -29,9 +29,7 @@ Register button actions on `PageSpec` with `.button(control, action)`. Use an
 explicit override for custom section activation or quit handling:
 
 ```rust,ignore
-TuiPages::builder(View::Home)
-    .page_fn(page_spec)
-    .handler(Handler)
+TuiPages::<AppTypes>::builder(View::Home, page_spec, Handler)
     .vim_defaults()
     .on_navigation(NavigationAction::Activate, Action::Activate)
     .on_navigation(NavigationAction::Quit, Action::ConfirmQuit)
@@ -129,7 +127,7 @@ Canvas field editing lives in `src/canvas.rs`, not here.
 
 ### Declarative button activation
 
-`PageSpec<Action, Control>::button(Control::Save, Action::Save)` registers a
+`PageSpec<AppTypes>::button(Control::Save, Action::Save)` registers a
 focus target and its activation action. `Control` also identifies custom
 controls and named overlays. The runtime dispatches the focused button's action
 through normal action layers and the application handler. Registration order

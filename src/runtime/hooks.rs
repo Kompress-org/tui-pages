@@ -1,10 +1,59 @@
-pub(crate) struct KeyHookOutcome<V, A, O, M> {
-    pub status: TuiPagesStatus<A>,
-    pub outcome: ActionOutcome<V, O, M>,
-    pub routing: KeyHookRouting,
-    #[cfg(feature = "canvas")]
-    pub canvas_mutation: Option<CanvasMutation>,
+mod hook_dispatch {
+    use super::*;
+
+    pub struct KeyHookOutcome<C: TuiApplication> {
+        pub(crate) status: TuiPagesStatus<C::Action>,
+        pub(crate) outcome: ActionOutcome<C>,
+        pub(crate) routing: KeyHookRouting,
+        #[cfg(feature = "canvas")]
+        pub(crate) canvas_mutation: Option<CanvasMutation>,
+    }
+
+    #[derive(Debug, Clone)]
+    #[cfg_attr(not(feature = "canvas"), allow(dead_code))]
+    pub struct KeyHook {
+        pub(crate) kind: KeyHookKind,
+        /// Set when routing is reset without widget state. The next stateful event
+        /// flushes the widget's internal sequence before dispatching anything.
+        pub(crate) reset_sequence: bool,
+    }
+
+    pub trait HookDispatch<C: TuiApplication, S: ?Sized> {
+        fn focused_hook_context(
+            hooks: &[KeyHook],
+            ctx: &ActionContext<C>,
+            state: &S,
+        ) -> Option<(usize, InputLayerContext)>;
+
+        #[cfg(feature = "canvas")]
+        fn cursor_behavior(
+            hooks: &[KeyHook],
+            ctx: &ActionContext<C>,
+            state: &S,
+        ) -> crate::canvas::DefaultCursorBehavior;
+
+        fn dispatch_hook(
+            hook: &mut KeyHook,
+            key: KeyEvent,
+            ctx: ActionContext<C>,
+            state: &mut S,
+        ) -> Option<KeyHookOutcome<C>>;
+
+        fn paste_hook(
+            hook: &mut KeyHook,
+            text: &str,
+            ctx: ActionContext<C>,
+            state: &mut S,
+        ) -> Option<KeyHookOutcome<C>>;
+
+        /// Discard whatever partial sequence this hook is holding, without running
+        /// it. Called when a competing layer resolved the keys this hook was also
+        /// accumulating, so the abandoned prefix cannot leak into the next keystroke.
+        fn abandon_hook_sequence(_hook: &mut KeyHook, _state: &mut S) {}
+    }
 }
+
+pub(crate) use hook_dispatch::{HookDispatch, KeyHook, KeyHookOutcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 // Both variants are only *constructed* by the canvas key hooks; without the
@@ -70,60 +119,56 @@ pub(crate) enum KeyHookKind {
     },
 }
 
-#[derive(Debug, Clone)]
-#[cfg_attr(not(feature = "canvas"), allow(dead_code))]
-pub(crate) struct KeyHook {
-    pub kind: KeyHookKind,
-    /// Set when routing is reset without widget state. The next stateful event
-    /// flushes the widget's internal sequence before dispatching anything.
-    pub reset_sequence: bool,
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NoCanvasHooks;
 
+/// Enables canvas widget dispatch for state implementing `CanvasWidgetState`.
+/// Widget registration stores configuration; incompatible state is rejected
+/// when passed to a runtime operation:
+///
+/// ```compile_fail
+/// use tui_pages::prelude::*;
+/// struct MyApp;
+/// impl TuiApplication for MyApp {
+///     type View = ();
+///     type Action = std::convert::Infallible;
+///     type Control = ();
+///     type Modal = ();
+///     type Pages = PageFn<Self, ()>;
+///     type Handler = ();
+///     type Hooks = CanvasHooks;
+/// }
+/// fn page(_: &(), _: &(), _: Option<&FocusTarget<()>>) -> PageSpec<MyApp> {
+///     PageSpec::new()
+/// }
+/// let mut app = TuiPages::<MyApp>::builder((), page, ())
+///     .canvas_form_editor(0).build();
+/// let key = crossterm::event::KeyEvent::new(
+///     crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE,
+/// );
+/// app.handle_key(key, &mut ()).unwrap(); // () does not implement CanvasWidgetState
+/// ```
 #[cfg(feature = "canvas")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CanvasHooks;
 
-pub(crate) trait HookDispatch<S: ?Sized, V, A, O, M> {
-    fn focused_hook_context(
-        hooks: &[KeyHook],
-        ctx: &ActionContext<V, O>,
-        state: &S,
-    ) -> Option<(usize, InputLayerContext)>;
+/// A supported hook mode for the state supplied to an operation. This trait is sealed;
+/// choose [`NoCanvasHooks`] or, with canvas support, `CanvasHooks`.
+/// `CanvasHooks` requires `S: CanvasWidgetState`; `NoCanvasHooks` supports any `S`.
+pub trait TuiHooks<C: TuiApplication, S: ?Sized>: hook_dispatch::HookDispatch<C, S> {}
 
-    #[cfg(feature = "canvas")]
-    fn cursor_behavior(
-        hooks: &[KeyHook],
-        ctx: &ActionContext<V, O>,
-        state: &S,
-    ) -> crate::canvas::DefaultCursorBehavior;
+impl<C: TuiApplication, S: ?Sized> TuiHooks<C, S> for NoCanvasHooks {}
 
-    fn dispatch_hook(
-        hook: &mut KeyHook,
-        key: KeyEvent,
-        ctx: ActionContext<V, O>,
-        state: &mut S,
-    ) -> Option<KeyHookOutcome<V, A, O, M>>;
+#[cfg(feature = "canvas")]
+impl<C: TuiApplication, S: ?Sized> TuiHooks<C, S> for CanvasHooks
+where
+    S: crate::canvas::CanvasWidgetState,
+{}
 
-    fn paste_hook(
-        hook: &mut KeyHook,
-        text: &str,
-        ctx: ActionContext<V, O>,
-        state: &mut S,
-    ) -> Option<KeyHookOutcome<V, A, O, M>>;
-
-    /// Discard whatever partial sequence this hook is holding, without running
-    /// it. Called when a competing layer resolved the keys this hook was also
-    /// accumulating, so the abandoned prefix cannot leak into the next keystroke.
-    fn abandon_hook_sequence(_hook: &mut KeyHook, _state: &mut S) {}
-}
-
-impl<S: ?Sized, V, A, O, M> HookDispatch<S, V, A, O, M> for NoCanvasHooks {
+impl<C: TuiApplication, S: ?Sized> HookDispatch<C, S> for NoCanvasHooks {
     fn focused_hook_context(
         _hooks: &[KeyHook],
-        _ctx: &ActionContext<V, O>,
+        _ctx: &ActionContext<C>,
         _state: &S,
     ) -> Option<(usize, InputLayerContext)> {
         None
@@ -132,7 +177,7 @@ impl<S: ?Sized, V, A, O, M> HookDispatch<S, V, A, O, M> for NoCanvasHooks {
     #[cfg(feature = "canvas")]
     fn cursor_behavior(
         _hooks: &[KeyHook],
-        _ctx: &ActionContext<V, O>,
+        _ctx: &ActionContext<C>,
         _state: &S,
     ) -> crate::canvas::DefaultCursorBehavior {
         crate::canvas::DefaultCursorBehavior::Hidden
@@ -141,30 +186,30 @@ impl<S: ?Sized, V, A, O, M> HookDispatch<S, V, A, O, M> for NoCanvasHooks {
     fn dispatch_hook(
         _hook: &mut KeyHook,
         _key: KeyEvent,
-        _ctx: ActionContext<V, O>,
+        _ctx: ActionContext<C>,
         _state: &mut S,
-    ) -> Option<KeyHookOutcome<V, A, O, M>> {
+    ) -> Option<KeyHookOutcome<C>> {
         None
     }
 
     fn paste_hook(
         _hook: &mut KeyHook,
         _text: &str,
-        _ctx: ActionContext<V, O>,
+        _ctx: ActionContext<C>,
         _state: &mut S,
-    ) -> Option<KeyHookOutcome<V, A, O, M>> {
+    ) -> Option<KeyHookOutcome<C>> {
         None
     }
 }
 
 #[cfg(feature = "canvas")]
-impl<S, V, A, O, M> HookDispatch<S, V, A, O, M> for CanvasHooks
+impl<C: TuiApplication, S: ?Sized> HookDispatch<C, S> for CanvasHooks
 where
-    S: crate::canvas::CanvasWidgetState + ?Sized,
+    S: crate::canvas::CanvasWidgetState,
 {
     fn focused_hook_context(
         hooks: &[KeyHook],
-        ctx: &ActionContext<V, O>,
+        ctx: &ActionContext<C>,
         state: &S,
     ) -> Option<(usize, InputLayerContext)> {
         hooks.iter().enumerate().find_map(|(index, hook)| {
@@ -175,7 +220,7 @@ where
 
     fn cursor_behavior(
         hooks: &[KeyHook],
-        ctx: &ActionContext<V, O>,
+        ctx: &ActionContext<C>,
         state: &S,
     ) -> crate::canvas::DefaultCursorBehavior {
         hooks
@@ -187,18 +232,18 @@ where
     fn dispatch_hook(
         hook: &mut KeyHook,
         key: KeyEvent,
-        ctx: ActionContext<V, O>,
+        ctx: ActionContext<C>,
         state: &mut S,
-    ) -> Option<KeyHookOutcome<V, A, O, M>> {
+    ) -> Option<KeyHookOutcome<C>> {
         crate::canvas::dispatch_canvas_key_hook(&mut hook.kind, key, ctx, state)
     }
 
     fn paste_hook(
         hook: &mut KeyHook,
         text: &str,
-        ctx: ActionContext<V, O>,
+        ctx: ActionContext<C>,
         state: &mut S,
-    ) -> Option<KeyHookOutcome<V, A, O, M>> {
+    ) -> Option<KeyHookOutcome<C>> {
         crate::canvas::dispatch_canvas_paste_hook(&mut hook.kind, text, ctx, state)
     }
 

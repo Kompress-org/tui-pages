@@ -555,9 +555,9 @@ where
     Ok(())
 }
 
-impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks>
+impl<C: crate::TuiApplication> TuiPagesBuilder<C>
 where
-    A: PartialEq,
+    C::Action: PartialEq,
 {
     pub fn navigation_preset_toml(mut self, source: &str) -> Result<Self, NavigationPresetError> {
         apply_navigation_preset_toml(&mut self.input_registry, source)?;
@@ -565,9 +565,9 @@ where
     }
 }
 
-impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks>
+impl<C: crate::TuiApplication> TuiPagesBuilder<C>
 where
-    A: PartialEq,
+    C::Action: PartialEq,
 {
     pub fn remap_navigation_preset_toml(
         mut self,
@@ -578,9 +578,9 @@ where
     }
 }
 
-impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hooks>
+impl<C: crate::TuiApplication> TuiPages<C>
 where
-    A: PartialEq,
+    C::Action: PartialEq,
 {
     pub fn apply_navigation_preset_toml(
         &mut self,
@@ -592,9 +592,9 @@ where
     }
 }
 
-impl<V, A, Pages, Handler, O, M, Hooks> TuiPages<V, A, Pages, Handler, O, M, Hooks>
+impl<C: crate::TuiApplication> TuiPages<C>
 where
-    A: PartialEq,
+    C::Action: PartialEq,
 {
     pub fn remap_navigation_preset_toml(
         &mut self,

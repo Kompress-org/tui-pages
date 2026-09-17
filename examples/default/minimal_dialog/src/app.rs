@@ -51,21 +51,33 @@ impl Default for AppState {
 
 // The dialog content (`DialogData<Purpose>`) is the runtime's modal payload `M`.
 // Control identifies the page buttons; the modal keeps its own item indices.
-pub type App = TuiApp<View, Action, AppState, Handler, Control, DialogData<Purpose>>;
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = DialogData<Purpose>;
+    type Pages = PageFn<Self, AppState>;
+    type Handler = Handler;
+    type Hooks = NoCanvasHooks;
+}
+
+pub type App = TuiPages<AppTypes>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, AppState, Control, DialogData<Purpose>> for Handler {
+impl TuiActionHandler<AppTypes, AppState> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View, Control>,
+        _ctx: ActionContext<AppTypes>,
         state: &mut AppState,
-        _runtime: RuntimeContext<'_, Action, Control, DialogData<Purpose>>,
-    ) -> Result<ActionOutcome<View, Control, DialogData<Purpose>>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         Ok(match action {
             Action::RequestDelete => {
                 if let Some(first) = state.items.first() {
@@ -86,16 +98,14 @@ impl TuiActionHandler<View, Action, AppState, Control, DialogData<Purpose>> for 
     }
 }
 
-fn page_spec(_view: &View, _state: &AppState, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+fn page_spec(_view: &View, _state: &AppState, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .button(Control::Delete, Action::RequestDelete)
         .button(Control::Quit, Action::Quit)
 }
 
 pub fn build() -> App {
-    let mut app = TuiPages::builder(View::Main)
-        .page_fn(page_spec)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
         // Vim preset covers focus movement (tab/arrows/hjkl), activate (enter),
         // leave section (esc), and quit (ctrl+c). The "Delete" action is the
         // app-specific payload that opens the dialog on activate.

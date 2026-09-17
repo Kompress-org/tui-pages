@@ -86,15 +86,26 @@ impl canvas::CanvasWidgetState for State {
     }
 }
 
-fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec<std::convert::Infallible> {
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = ();
+    type Action = std::convert::Infallible;
+    type Control = ();
+    type Modal = ();
+    type Pages = PageFn<Self, State>;
+    type Handler = ();
+    type Hooks = CanvasHooks;
+}
+
+fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_form_editor())
         .canvas_editor(&state.editor)
 }
 
-fn build() -> TuiApp<(), std::convert::Infallible, State, (), (), (), CanvasHooks> {
-    TuiPages::builder(())
-        .page_fn(page_spec)
+fn build() -> TuiPages<AppTypes> {
+    TuiPages::<AppTypes>::builder((), page_spec, ())
         .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .helix_defaults()
         .build()

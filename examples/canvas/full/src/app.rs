@@ -211,21 +211,33 @@ impl canvas::CanvasWidgetState for AppState {
 
 // The runtime's modal payload `M` is `DialogData<Purpose>`, so the focus manager
 // owns the login dialog's content and tracks its active button.
-pub type App = TuiApp<View, Action, AppState, Handler, Control, DialogData<Purpose>, CanvasHooks>;
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = DialogData<Purpose>;
+    type Pages = PageFn<Self, AppState>;
+    type Handler = Handler;
+    type Hooks = CanvasHooks;
+}
+
+pub type App = TuiPages<AppTypes>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, AppState, Control, DialogData<Purpose>> for Handler {
+impl TuiActionHandler<AppTypes, AppState> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View, Control>,
+        ctx: ActionContext<AppTypes>,
         state: &mut AppState,
-        _runtime: RuntimeContext<'_, Action, Control, DialogData<Purpose>>,
-    ) -> Result<ActionOutcome<View, Control, DialogData<Purpose>>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         // Actions that mean the same thing everywhere are handled once; the rest
         // are routed to whichever page we're on.
         if let Some(outcome) = global_action(&action, state) {
@@ -243,7 +255,7 @@ impl TuiActionHandler<View, Action, AppState, Control, DialogData<Purpose>> for 
 fn global_action(
     action: &Action,
     state: &mut AppState,
-) -> Option<ActionOutcome<View, Control, DialogData<Purpose>>> {
+) -> Option<ActionOutcome<AppTypes>> {
     Some(match action {
         Action::Login | Action::ClearEditor => return None,
         Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
@@ -264,7 +276,7 @@ fn page_spec(
     view: &View,
     state: &AppState,
     _focus: Option<&FocusTarget<Control>>,
-) -> PageSpec<Action, Control> {
+) -> PageSpec<AppTypes> {
     match view {
         View::Form => form::page_spec(state),
         View::Editor => editor::page_spec(state),
@@ -273,9 +285,7 @@ fn page_spec(
 }
 
 pub fn build() -> App {
-    TuiPages::builder(View::Form)
-        .page_fn(page_spec)
-        .handler(Handler)
+    TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
         // Attach the two canvas widgets. Each handles its own canvas keys
         // (i/a for modes, j/k/h/l movement, enter/edit/exit) internally, so
         // those never reach our Action type.

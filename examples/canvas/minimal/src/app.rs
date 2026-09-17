@@ -21,19 +21,31 @@ pub enum Action {
     Quit,
 }
 
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = ();
+    type Pages = PageFn<Self, State>;
+    type Handler = Handler;
+    type Hooks = CanvasHooks;
+}
+
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, State, Control> for Handler {
+impl TuiActionHandler<AppTypes, State> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View, Control>,
+        _ctx: ActionContext<AppTypes>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action, Control>,
-    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         Ok(match action {
             Action::Clear => {
                 clear_form(state);
@@ -44,7 +56,7 @@ impl TuiActionHandler<View, Action, State, Control> for Handler {
     }
 }
 
-fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<Action, Control> {
+fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_fields(2))
         .button(Control::Clear, Action::Clear)
@@ -52,10 +64,8 @@ fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget<Control>>)
         .canvas_editor(&state.editor)
 }
 
-pub fn build() -> TuiApp<View, Action, State, Handler, Control, (), CanvasHooks> {
-    TuiPages::builder(View::Form)
-        .page_fn(page_spec)
-        .handler(Handler)
+pub fn build() -> TuiPages<AppTypes> {
+    TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
         // Attach the form editor - it handles canvas actions internally
         // so they never reach our Action type.
         .canvas_form_editor(0)

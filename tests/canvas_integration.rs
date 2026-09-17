@@ -13,7 +13,7 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
     ActionContext, ActionOutcome, CanvasAction, CanvasDispatchOutcome, FocusIntent, FocusTarget,
     InteractionIntent, InteractionMovement, PageFocusBuilder, PageSpec, RuntimeContext,
-    TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus,
+    TuiApplication, PageFn, NoCanvasHooks, CanvasHooks, TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus,
     canvas::{self, AppMode, DataProvider, FormEditor},
     modes,
 };
@@ -45,19 +45,31 @@ struct State {
     actions: Vec<Action>,
 }
 
+struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = usize;
+    type Modal = ();
+    type Pages = PageFn<Self, State>;
+    type Handler = Handler;
+    type Hooks = NoCanvasHooks;
+}
+
 struct Handler;
 
-impl TuiActionHandler<View, Action, State, usize> for Handler {
+impl TuiActionHandler<AppTypes, State> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        _ctx: ActionContext<View, usize>,
+        _ctx: ActionContext<AppTypes>,
         state: &mut State,
-        _runtime: RuntimeContext<'_, Action, usize>,
-    ) -> Result<ActionOutcome<View, usize>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         state.actions.push(action.clone());
         Ok(match action {
             Action::FocusNext => ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Next)),
@@ -110,19 +122,19 @@ fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::empty())
 }
 
-fn edit_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> PageSpec<Action, usize> {
+fn edit_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_field(0))
         .canvas_mode(AppMode::Ins)
 }
 
-fn read_only_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> PageSpec<Action, usize> {
+fn read_only_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().canvas_field(0))
         .canvas_mode(AppMode::Nor)
 }
 
-fn mixed_focus_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> PageSpec<Action, usize> {
+fn mixed_focus_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(
             PageFocusBuilder::new()
@@ -139,9 +151,7 @@ fn mixed_focus_page(_v: &View, _s: &State, _f: Option<&FocusTarget<usize>>) -> P
 
 #[test]
 fn canvas_defaults_route_typed_chars_to_canvas_actions() {
-    let mut app = TuiPages::<View, Action, (), (), usize>::builder(View::Form)
-        .page_fn(edit_page)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Form, edit_page, Handler)
         .canvas_defaults()
         .build();
     let mut state = State::default();
@@ -158,9 +168,7 @@ fn canvas_defaults_route_typed_chars_to_canvas_actions() {
 
 #[test]
 fn shifted_chars_route_as_text_but_modified_chars_do_not() {
-    let mut app = TuiPages::<View, Action, (), (), usize>::builder(View::Form)
-        .page_fn(edit_page)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Form, edit_page, Handler)
         .canvas_defaults()
         .build();
     let mut state = State::default();
@@ -204,9 +212,7 @@ fn typed_text_chord_helper_maps_plain_chars_only() {
 
 #[test]
 fn normal_mode_keybindings_drive_canvas_movement_actions() {
-    let mut app = TuiPages::<View, Action, (), (), usize>::builder(View::Form)
-        .page_fn(read_only_page)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Form, read_only_page, Handler)
         .canvas_defaults()
         .build();
     let mut state = State::default();
@@ -237,9 +243,7 @@ fn normal_mode_keybindings_drive_canvas_movement_actions() {
 
 #[test]
 fn interaction_default_keybindings_route_to_canvas_actions() {
-    let mut app = TuiPages::<View, Action, (), (), usize>::builder(View::Form)
-        .page_fn(edit_page)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Form, edit_page, Handler)
         .canvas_defaults()
         .build();
     let mut state = State::default();
@@ -388,9 +392,7 @@ fn boundary_helper_maps_exits_to_intents() {
 
 #[test]
 fn canvas_focus_coexists_with_buttons_sections_modal_and_internal_targets() {
-    let mut app = TuiPages::<View, Action, (), (), usize>::builder(View::Form)
-        .page_fn(mixed_focus_page)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Form, mixed_focus_page, Handler)
         .bind(tui_pages::modes::NORMAL, "tab", Action::FocusNext)
         .bind(tui_pages::modes::NORMAL, "shift+tab", Action::FocusPrev)
         .bind(tui_pages::modes::NORMAL, "enter", Action::Activate)
@@ -471,11 +473,11 @@ fn canvas_focus_coexists_with_buttons_sections_modal_and_internal_targets() {
 fn page_spec_canvas_editor_tracks_editor_mode() {
     let mut editor = FormEditor::new(Provider::new(&["a"]));
 
-    let read_only: PageSpec = PageSpec::new().canvas_editor(&editor);
+    let read_only: PageSpec<AppTypes> = PageSpec::new().canvas_editor(&editor);
     assert!(!read_only.accepts_text_input);
 
     editor.enter_edit_mode();
-    let editing: PageSpec = PageSpec::new().canvas_editor(&editor);
+    let editing: PageSpec<AppTypes> = PageSpec::new().canvas_editor(&editor);
     assert!(editing.accepts_text_input);
 }
 
@@ -934,19 +936,31 @@ impl canvas::CanvasWidgetState for WidgetState {
     }
 }
 
+struct WidgetAppTypes;
+
+impl TuiApplication for WidgetAppTypes {
+    type View = View;
+    type Action = WidgetAction;
+    type Control = usize;
+    type Modal = ();
+    type Pages = PageFn<Self, WidgetState>;
+    type Handler = WidgetHandler;
+    type Hooks = CanvasHooks;
+}
+
 struct WidgetHandler;
 
-impl TuiActionHandler<View, WidgetAction, WidgetState, usize> for WidgetHandler {
+impl TuiActionHandler<WidgetAppTypes, WidgetState> for WidgetHandler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: WidgetAction,
-        _ctx: ActionContext<View, usize>,
+        _ctx: ActionContext<WidgetAppTypes>,
         state: &mut WidgetState,
-        _runtime: RuntimeContext<'_, WidgetAction, usize>,
-    ) -> Result<ActionOutcome<View, usize>, Self::Error> {
+        _runtime: RuntimeContext<'_, WidgetAppTypes>,
+    ) -> Result<ActionOutcome<WidgetAppTypes>, Self::Error> {
         state.actions.push(action.clone());
         Ok(match action {
             WidgetAction::Quit => ActionOutcome::effect(TuiEffect::Quit),
@@ -955,15 +969,183 @@ impl TuiActionHandler<View, WidgetAction, WidgetState, usize> for WidgetHandler 
     }
 }
 
-fn widget_page(_v: &View, _s: &WidgetState, _f: Option<&FocusTarget<usize>>) -> PageSpec<WidgetAction, usize> {
+fn widget_page(_v: &View, _s: &WidgetState, _f: Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> {
     PageSpec::new().focus(PageFocusBuilder::new().canvas_field(0).button(0))
+}
+
+mod borrowed_runtime_state {
+    use super::{Provider, key};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use tui_pages::canvas::{
+        AppMode, CanvasAction, CanvasFormEditorHost, CanvasWidgetState, DefaultCursorBehavior,
+        FormEditor,
+    };
+    use tui_pages::prelude::*;
+    use tui_pages::{ActionExecution, ActionMacroResume, ActionTicket};
+
+    struct App;
+    struct Pages;
+    struct Handler;
+
+    #[derive(Clone, PartialEq)]
+    enum Control {
+        Save,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Action {
+        Save,
+        Finish,
+    }
+
+    impl TuiApplication for App {
+        type View = ();
+        type Action = Action;
+        type Control = Control;
+        type Modal = ();
+        type Pages = Pages;
+        type Handler = Handler;
+        type Hooks = CanvasHooks;
+    }
+
+    struct EventState<'a> {
+        editor: &'a mut FormEditor<Provider>,
+        actions: &'a mut Vec<Action>,
+        pending_ticket: &'a mut Option<ActionTicket>,
+    }
+
+    struct RenderState<'a>(&'a FormEditor<Provider>);
+
+    impl CanvasWidgetState for EventState<'_> {
+        fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
+            (id == 0).then_some(&*self.editor)
+        }
+
+        fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
+            (id == 0).then_some(&mut *self.editor)
+        }
+    }
+
+    impl CanvasWidgetState for RenderState<'_> {
+        fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
+            (id == 0).then_some(self.0)
+        }
+    }
+
+    fn page() -> PageSpec<App> {
+        PageSpec::new()
+            .focus(PageFocusBuilder::new().canvas_field(0))
+            .button(Control::Save, Action::Save)
+    }
+
+    impl PageProvider<App, EventState<'_>> for Pages {
+        fn page_spec(
+            &self, _view: &(), _state: &EventState<'_>, _focus: Option<&FocusTarget<Control>>,
+        ) -> PageSpec<App> {
+            page()
+        }
+    }
+
+    impl PageProvider<App, RenderState<'_>> for Pages {
+        fn page_spec(
+            &self, _view: &(), _state: &RenderState<'_>, _focus: Option<&FocusTarget<Control>>,
+        ) -> PageSpec<App> {
+            page()
+        }
+    }
+
+    impl TuiActionHandler<App, EventState<'_>> for Handler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            action: Action,
+            _ctx: ActionContext<App>,
+            state: &mut EventState<'_>,
+            runtime: RuntimeContext<'_, App>,
+        ) -> Result<ActionOutcome<App>, Self::Error> {
+            state.actions.push(action.clone());
+            Ok(match action {
+                Action::Save => {
+                    *state.pending_ticket = Some(runtime.action_ticket);
+                    ActionOutcome::none().with_execution(ActionExecution::Pending(runtime.action_ticket))
+                }
+                Action::Finish => ActionOutcome::effect(TuiEffect::Quit),
+            })
+        }
+    }
+
+    #[test]
+    fn runtime_reborrows_event_and_render_state_and_resumes_pending_macros() {
+        let mut app = TuiPages::<App>::builder((), Pages, Handler)
+            .vim_defaults()
+            .canvas_form_editor(0)
+            .action_registry(ActionRegistry::from_entries(vec![
+                BindableActionInfo::new(Action::Save, "save", "Save"),
+                BindableActionInfo::new(Action::Finish, "finish", "Finish"),
+            ]))
+            .action_macros_toml("[macros]\nsaveandfinish = [\"save\", \"finish\"]\n")
+            .unwrap()
+            .keybindings_toml("[keymap.global]\nsaveandfinish = [\"ctrl+s\"]\n")
+            .unwrap()
+            .build();
+        let mut editor = FormEditor::new(Provider::new(&[""]));
+        editor.enter_edit_mode();
+        let mut actions = Vec::new();
+        let mut pending_ticket = None;
+
+        for (character, expected) in [('a', "a"), ('b', "ab")] {
+            {
+                let mut state = EventState {
+                    editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+                };
+                app.handle_event(Event::Key(key(KeyCode::Char(character))), &mut state).unwrap();
+            }
+            assert_eq!(editor.current_text(), expected);
+            assert_eq!(
+                app.default_cursor_behavior(&RenderState(&editor)),
+                DefaultCursorBehavior::Active { mode: AppMode::Ins },
+            );
+        }
+
+        editor.execute(CanvasAction::InsertChar('!'));
+        {
+            let mut state = EventState {
+                editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+            };
+            app.handle_paste("c", &mut state).unwrap();
+        }
+        assert_eq!(editor.current_text(), "ab!c");
+
+        app.focus.set_focus(FocusTarget::Button(Control::Save));
+        {
+            let mut state = EventState {
+                editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+            };
+            app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL), &mut state).unwrap();
+        }
+        assert_eq!(actions, vec![Action::Save]);
+        let ticket = pending_ticket.take().expect("save should suspend the macro");
+        assert_eq!(
+            app.default_cursor_behavior(&RenderState(&editor)),
+            DefaultCursorBehavior::InactiveUnderscore,
+        );
+
+        let resumed = {
+            let mut state = EventState {
+                editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+            };
+            app.resume_action_macro(ticket, true, &mut state).unwrap()
+        };
+        assert_eq!(resumed, ActionMacroResume::Completed { quit_requested: true });
+        assert_eq!(actions, vec![Action::Save, Action::Finish]);
+    }
 }
 
 #[test]
 fn default_cursor_behavior_is_hidden_without_canvas_cursor_widgets() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .build();
     let state = WidgetState::default();
 
@@ -975,9 +1157,7 @@ fn default_cursor_behavior_is_hidden_without_canvas_cursor_widgets() {
 
 #[test]
 fn default_cursor_behavior_uses_focused_form_editor_mode() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .build();
     let state = WidgetState::default();
@@ -992,9 +1172,7 @@ fn default_cursor_behavior_uses_focused_form_editor_mode() {
 
 #[test]
 fn default_cursor_behavior_keeps_inactive_underscore_when_focus_leaves_canvas() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .build();
     let state = WidgetState::default();
@@ -1009,9 +1187,7 @@ fn default_cursor_behavior_keeps_inactive_underscore_when_focus_leaves_canvas() 
 
 #[test]
 fn canvas_form_editor_builder_dispatches_without_canvas_actions_in_app_action() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .bind(tui_pages::modes::GLOBAL, "ctrl+c", WidgetAction::Quit)
         .build();
@@ -1030,9 +1206,7 @@ fn canvas_form_editor_builder_dispatches_without_canvas_actions_in_app_action() 
 
 #[test]
 fn canvas_insert_mode_owns_text_even_without_page_mode_sync() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .bind(tui_pages::modes::GLOBAL, "j", WidgetAction::Quit)
         .build();
@@ -1048,9 +1222,7 @@ fn canvas_insert_mode_owns_text_even_without_page_mode_sync() {
 
 #[test]
 fn canvas_form_editor_receives_bracketed_paste() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .build();
     let mut state = WidgetState::default();
@@ -1066,9 +1238,7 @@ fn canvas_form_editor_receives_bracketed_paste() {
 
 #[test]
 fn canvas_form_editor_receives_bracketed_paste_through_event_api() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .build();
     let mut state = WidgetState::default();
@@ -1084,9 +1254,7 @@ fn canvas_form_editor_receives_bracketed_paste_through_event_api() {
 
 #[test]
 fn runtime_rebind_canvas_reinstalls_existing_form_editor_bindings() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .build();
     let mut state = WidgetState::default();
@@ -1136,9 +1304,7 @@ fn canvas_config_profile_preserves_exit_binding() {
 #[test]
 fn handle_paste_is_a_noop_without_a_focused_canvas_widget() {
     // No canvas hook registered, so there is nothing to receive the paste.
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .build();
     let mut state = WidgetState::default();
     app.refresh_page(&state);
@@ -1151,9 +1317,7 @@ fn handle_paste_is_a_noop_without_a_focused_canvas_widget() {
 
 #[test]
 fn canvas_form_editor_builder_hands_off_focus_at_boundaries() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_form_editor(0)
         .build();
     let mut state = WidgetState::default();
@@ -1167,9 +1331,7 @@ fn canvas_form_editor_builder_hands_off_focus_at_boundaries() {
 
 #[test]
 fn canvas_textarea_widget_builder_owns_enter_edit_and_exit_flow() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_textarea_widget(0)
         .build();
     let mut state = WidgetState::default();
@@ -1196,9 +1358,7 @@ fn canvas_textarea_widget_builder_owns_enter_edit_and_exit_flow() {
 
 #[test]
 fn canvas_textarea_widget_builder_uses_default_commandline() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_textarea_widget(0)
         .build();
     let mut state = WidgetState::default();
@@ -1221,9 +1381,7 @@ fn canvas_textarea_widget_builder_uses_default_commandline() {
 
 #[test]
 fn helix_textarea_widget_uses_keybinding_engine_without_commandline() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .build();
     let mut state = WidgetState::default();
@@ -1249,9 +1407,7 @@ fn helix_textarea_widget_uses_keybinding_engine_without_commandline() {
 
 #[test]
 fn canvas_textarea_widget_builder_treats_unentered_widget_as_one_focus_stop() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_textarea_widget(0)
         .build();
     let mut state = WidgetState::default();
@@ -1265,9 +1421,7 @@ fn canvas_textarea_widget_builder_treats_unentered_widget_as_one_focus_stop() {
 
 #[test]
 fn canvas_textinput_widget_builder_dispatches_raw_text_and_submit_focus() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_textinput_widget(0)
         .build();
     let mut state = WidgetState::default();
@@ -1289,9 +1443,7 @@ fn canvas_textinput_widget_builder_dispatches_raw_text_and_submit_focus() {
 
 #[test]
 fn canvas_textinput_widget_builder_updates_inline_suggestion_suffix() {
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(widget_page)
-        .handler(WidgetHandler)
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
         .canvas_textinput_widget(0)
         .build();
     let mut state = WidgetState::default();
@@ -1537,23 +1689,13 @@ cursorline = "light-gray"
 // it and the key that follows decides which one resolves. These tests pin that
 // contract down from both directions.
 
-type WidgetApp = TuiPages<
-    View,
-    WidgetAction,
-    fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAction, usize>,
-    WidgetHandler,
-    usize,
-    (),
-    tui_pages::CanvasHooks,
->;
+type WidgetApp = TuiPages<WidgetAppTypes>;
 
 /// A Helix textarea, entered and in normal mode, alongside a host binding whose
 /// sequence starts with the same key as the editor's goto motions.
 fn helix_textarea_app_with_host_g_binding(binding: &str) -> (WidgetApp, WidgetState) {
-    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAction, usize> = widget_page;
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(page)
-        .handler(WidgetHandler)
+    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> = widget_page;
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, page, WidgetHandler)
         .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .bind(modes::GLOBAL, binding, WidgetAction::GoToDefinition)
         .build();
@@ -1616,10 +1758,8 @@ fn shared_prefix_reports_hints_from_every_layer_holding_it() {
 
 #[test]
 fn canvas_only_prefix_is_reported_by_the_runtime() {
-    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAction, usize> = widget_page;
-    let mut app = TuiPages::<View, WidgetAction, (), (), usize>::builder(View::Form)
-        .page_fn(page)
-        .handler(WidgetHandler)
+    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> = widget_page;
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, page, WidgetHandler)
         .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Helix)
         .build();
     let mut state = WidgetState::default();

@@ -94,16 +94,16 @@ impl fmt::Display for BuiltinNavigationPreset {
     }
 }
 
-pub fn try_standard_vim_action<A, V, O, M>(
-    action: &A,
-) -> Option<crate::runtime::ActionOutcome<V, O, M>>
+pub fn try_standard_vim_action<C: crate::TuiApplication>(
+    action: &C::Action,
+) -> Option<crate::runtime::ActionOutcome<C>>
 where
-    A: PartialEq + From<VimAction>,
+    C::Action: PartialEq + From<VimAction>,
 {
-    try_standard_navigation_action(action)
+    try_standard_navigation_action::<C>(action)
 }
 
-pub fn vim_action_outcome<V, O, M>(action: VimAction) -> crate::runtime::ActionOutcome<V, O, M> {
+pub fn vim_action_outcome<C: crate::TuiApplication>(action: VimAction) -> crate::runtime::ActionOutcome<C> {
     navigation_action_outcome(action)
 }
 
@@ -206,7 +206,7 @@ where
     bind_builtin_navigation_defaults(BuiltinNavigationPreset::Helix, map);
 }
 
-impl<V, A, O, M, Pages, Handler, Hooks> TuiPagesBuilder<V, A, O, M, Pages, Handler, Hooks> {
+impl<C: crate::TuiApplication> TuiPagesBuilder<C> {
     pub fn builtin_navigation_defaults(mut self, preset: BuiltinNavigationPreset) -> Self {
         bind_builtin_general_defaults(preset, self.input_registry.map_mut(modes::GENERAL.as_str()));
         bind_builtin_global_defaults(preset, self.input_registry.map_mut(modes::GLOBAL.as_str()));

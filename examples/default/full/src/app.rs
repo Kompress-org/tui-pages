@@ -41,21 +41,33 @@ pub struct AppState {
     pub palette_input: String,
 }
 
-pub type App = TuiApp<View, Action, AppState, Handler, Control>;
+pub(crate) struct AppTypes;
+
+impl TuiApplication for AppTypes {
+    type View = View;
+    type Action = Action;
+    type Control = Control;
+    type Modal = ();
+    type Pages = PageFn<Self, AppState>;
+    type Handler = Handler;
+    type Hooks = NoCanvasHooks;
+}
+
+pub type App = TuiPages<AppTypes>;
 
 pub struct Handler;
 
-impl TuiActionHandler<View, Action, AppState, Control> for Handler {
+impl TuiActionHandler<AppTypes, AppState> for Handler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         action: Action,
-        ctx: ActionContext<View, Control>,
+        ctx: ActionContext<AppTypes>,
         state: &mut AppState,
-        _runtime: RuntimeContext<'_, Action, Control>,
-    ) -> Result<ActionOutcome<View, Control>, Self::Error> {
+        _runtime: RuntimeContext<'_, AppTypes>,
+    ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
         // Actions that mean the same thing everywhere are handled once; the
         // rest are routed to whatever page we're on.
         if let Some(outcome) = global_action(action, state) {
@@ -70,7 +82,7 @@ impl TuiActionHandler<View, Action, AppState, Control> for Handler {
     }
 }
 
-fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<View, Control>> {
+fn global_action(action: Action, state: &mut AppState) -> Option<ActionOutcome<AppTypes>> {
     let outcome = match action {
         Action::Activate => return None,
         Action::Quit => ActionOutcome::effect(TuiEffect::Quit),
@@ -92,7 +104,7 @@ fn page_spec(
     view: &View,
     state: &AppState,
     _focus: Option<&FocusTarget<Control>>,
-) -> PageSpec<Action, Control> {
+) -> PageSpec<AppTypes> {
     match view {
         View::Home => home::page_spec(state),
         View::Notes => notes::page_spec(state),
@@ -101,9 +113,7 @@ fn page_spec(
 }
 
 pub fn build() -> App {
-    let mut app = TuiPages::builder(View::Home)
-        .page_fn(page_spec)
-        .handler(Handler)
+    let mut app = TuiPages::<AppTypes>::builder(View::Home, page_spec, Handler)
         .on_navigation(NavigationAction::Activate, Action::Activate)
         // Vim preset covers the standard navigation: focus movement (j/k/l/h,
         // arrows, tab), activate (enter), leave section (esc), quit (ctrl+c),
