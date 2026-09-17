@@ -89,7 +89,7 @@ focus_next = ["j", "down"]
     }
 
     #[test]
-    fn parses_root_mode_sections_from_unified_toml() {
+    fn ignores_root_mode_sections_from_unified_toml() {
         let config = KeybindingConfig::from_toml(
             r#"
 [global]
@@ -101,13 +101,7 @@ focus_next = ["j", "down"]
         )
         .unwrap();
 
-        let global = config
-            .keymap
-            .sections
-            .iter()
-            .find(|section| section.name == "global")
-            .unwrap();
-        assert_eq!(global.bindings.first().unwrap().name, "quit");
+        assert!(config.keymap.sections.is_empty());
     }
 
     #[test]

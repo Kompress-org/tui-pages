@@ -112,14 +112,6 @@ impl NavigationAction {
         self.info().category
     }
 
-    #[deprecated(
-        since = "0.8.5",
-        note = "use str::parse::<NavigationAction>(); this compatibility shim will be removed in 1.0.0"
-    )]
-    pub fn from_name(name: &str) -> Option<Self> {
-        name.parse().ok()
-    }
-
     pub fn to_effect<C: crate::TuiApplication>(self) -> TuiEffect<C> {
         match self {
             // Spatial page handlers consume directional actions before this linear fallback.

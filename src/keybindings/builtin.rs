@@ -50,16 +50,6 @@ impl BuiltinNavigationPreset {
         }
     }
 
-    #[deprecated(
-        since = "0.8.5",
-        note = "use Display/to_string() or parse::<BuiltinNavigationPreset>(); this compatibility shim will be removed in 1.0.0"
-    )]
-    pub fn name(&self) -> &'static str {
-        panic!(
-            "BuiltinNavigationPreset::name() is deprecated; use Display/to_string() or parse::<BuiltinNavigationPreset>() instead. It will be removed in 1.0.0."
-        )
-    }
-
     pub fn toml(&self) -> &str {
         match self {
             BuiltinNavigationPreset::Vim => include_str!("presets/vim.toml"),

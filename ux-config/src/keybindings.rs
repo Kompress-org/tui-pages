@@ -92,18 +92,7 @@ impl KeybindingDocument {
     }
 
     pub fn from_root(root: &Map<String, Value>) -> ParsedKeybindings {
-        let (mut document, mut issues) = Self::from_value(root.get("keymap"));
-        for (section_name, section_value) in root {
-            if matches!(section_name.as_str(), "keymap" | "canvas") {
-                continue;
-            }
-            push_section(
-                &mut document.sections,
-                section_name,
-                section_value,
-                &mut issues,
-            );
-        }
+        let (document, issues) = Self::from_value(root.get("keymap"));
         ParsedKeybindings { document, issues }
     }
 
@@ -259,16 +248,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_nested_and_legacy_sections() {
+    fn parses_only_nested_sections() {
         let parsed = KeybindingDocument::from_toml(
             "[keymap.global]\nsave = [\"ctrl+s\"]\n\n[general]\nmode = \"normal\"\nopen = \"enter\"\n",
         )
         .unwrap();
 
         assert!(parsed.issues.is_empty());
-        assert_eq!(parsed.document.sections.len(), 2);
+        assert_eq!(parsed.document.sections.len(), 1);
         assert_eq!(parsed.document.sections[0].bindings[0].name, "save");
-        assert_eq!(parsed.document.sections[1].mode, "normal");
     }
 
     #[test]

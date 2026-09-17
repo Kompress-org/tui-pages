@@ -30,15 +30,15 @@ impl TuiApplication for LayerAppTypes {
     type Hooks = NoCanvasHooks;
 }
 
-struct LegacyAppTypes;
+struct UnlayeredAppTypes;
 
-impl TuiApplication for LegacyAppTypes {
+impl TuiApplication for UnlayeredAppTypes {
     type View = View;
     type Action = LayerAction;
     type Control = usize;
     type Modal = ();
     type Pages = PageFn<Self, TraceState>;
-    type Handler = LegacyHandler;
+    type Handler = UnlayeredHandler;
     type Hooks = NoCanvasHooks;
 }
 
@@ -403,33 +403,33 @@ impl TuiActionHandler<LayerAppTypes, TraceState> for LayeredHandler {
     }
 }
 
-/// A handler that registers zero layers and therefore relies on the legacy
-/// `handle_action` path unchanged.
-struct LegacyHandler;
+/// A handler that registers zero layers and therefore uses the default
+/// `handle_action` path.
+struct UnlayeredHandler;
 
-impl TuiActionHandler<LegacyAppTypes, TraceState> for LegacyHandler {
+impl TuiActionHandler<UnlayeredAppTypes, TraceState> for UnlayeredHandler {
     type Error = std::convert::Infallible;
     type Layer = ();
 
     fn handle_action(
         &mut self,
         _action: LayerAction,
-        _ctx: ActionContext<LegacyAppTypes>,
+        _ctx: ActionContext<UnlayeredAppTypes>,
         state: &mut TraceState,
-        _runtime: RuntimeContext<'_, LegacyAppTypes>,
-    ) -> Result<ActionOutcome<LegacyAppTypes>, Self::Error> {
-        state.trace.push("legacy-handle-action");
+        _runtime: RuntimeContext<'_, UnlayeredAppTypes>,
+    ) -> Result<ActionOutcome<UnlayeredAppTypes>, Self::Error> {
+        state.trace.push("unlayered-handle-action");
         Ok(ActionOutcome::none())
     }
 
     fn handle_text(
         &mut self,
         _chord: KeyChord,
-        _ctx: ActionContext<LegacyAppTypes>,
+        _ctx: ActionContext<UnlayeredAppTypes>,
         state: &mut TraceState,
-        _runtime: RuntimeContext<'_, LegacyAppTypes>,
-    ) -> Result<ActionOutcome<LegacyAppTypes>, Self::Error> {
-        state.trace.push("legacy-handle-text");
+        _runtime: RuntimeContext<'_, UnlayeredAppTypes>,
+    ) -> Result<ActionOutcome<UnlayeredAppTypes>, Self::Error> {
+        state.trace.push("unlayered-handle-text");
         Ok(ActionOutcome::none())
     }
 }
@@ -487,8 +487,8 @@ fn none_outcome_is_handled_and_stops_bubbling_without_effects() {
 }
 
 #[test]
-fn legacy_zero_layer_handler_runs_handle_action_exactly_as_before() {
-    let mut tui = TuiPages::<LegacyAppTypes>::builder(View::Home, layered_page_spec, LegacyHandler)
+fn zero_layer_handler_runs_handle_action() {
+    let mut tui = TuiPages::<UnlayeredAppTypes>::builder(View::Home, layered_page_spec, UnlayeredHandler)
         .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
         .build();
     let mut state = TraceState::default();
@@ -496,9 +496,9 @@ fn legacy_zero_layer_handler_runs_handle_action_exactly_as_before() {
     let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
 
     // Zero registered layers means no begin_action / handle_action_layer calls
-    // at all; the legacy handle_action path runs unchanged and its `none()`
+    // at all; the default handle_action path runs and its `none()`
     // result is treated as handled.
-    assert_eq!(state.trace, vec!["legacy-handle-action"]);
+    assert_eq!(state.trace, vec!["unlayered-handle-action"]);
     assert_eq!(output.status, TuiPagesStatus::ActionHandled);
 }
 
