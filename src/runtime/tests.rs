@@ -703,4 +703,26 @@ mod runtime_context_tests {
         assert_eq!(app.handle_paste("unused", &mut state).unwrap().status, TuiPagesStatus::Cancelled);
         assert!(state.pasted.is_empty());
     }
+    #[test]
+    fn focus_effect_enters_a_declared_section_and_clamps_its_item() {
+        let mut focus = FocusManager::<(), ()>::new();
+        focus.register_page(vec![FocusTarget::Section(4)]);
+        focus.set_section_items(vec![(4, 3)]);
+        focus.apply_focus_intent(FocusIntent::Set(FocusTarget::SectionItem { section: 4, item: 99 }));
+        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 2 }));
+        focus.set_section_items(vec![(4, 1)]);
+        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 0 }));
+    }
+
+    #[test]
+    fn focus_effect_does_not_invent_items_for_empty_or_undeclared_sections() {
+        for counts in [vec![], vec![(4, 0)]] {
+            let mut focus = FocusManager::<(), ()>::new();
+            focus.register_page(vec![FocusTarget::Section(4)]);
+            focus.set_section_items(counts);
+            focus.apply_focus_intent(FocusIntent::Set(FocusTarget::SectionItem { section: 4, item: 2 }));
+            assert_eq!(focus.current(), Some(FocusTarget::Section(4)));
+        }
+    }
+
 }

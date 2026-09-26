@@ -8,6 +8,8 @@ use crate::focus::FocusTarget;
 pub enum FocusIntent<O = (), M = ()> {
     Next,
     Prev,
+    /// Select a target. Section items require a registered item count and are
+    /// clamped to that count; empty or undeclared sections are unchanged.
     Set(FocusTarget<O>),
     Open(FocusTarget<O>),
     Close(FocusTarget<O>),

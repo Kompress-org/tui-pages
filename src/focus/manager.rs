@@ -414,6 +414,13 @@ impl<O: Clone + PartialEq, M> FocusManager<O, M> {
             return;
         }
 
+        if let FocusTarget::SectionItem { section, item } = target {
+            if let Some(item_count) = self.section_item_count(section) {
+                self.enter_section_at(section, item_count, item);
+            }
+            return;
+        }
+
         if let FocusTarget::Section(section_id) = target {
             if let Some(position) = self.targets.iter().position(
                 |candidate| matches!(candidate, FocusTarget::Section(id) if *id == section_id),
