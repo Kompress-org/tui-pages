@@ -604,3 +604,103 @@ mod tests {
         assert_eq!(state.handled, vec![MacroAction::Save]);
     }
 }
+
+#[cfg(test)]
+mod runtime_context_tests {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum View { First, Second }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum Action { Advance, Observe }
+
+    #[derive(Default)]
+    struct State {
+        views: Vec<View>,
+        pasted: Vec<String>,
+        accept_paste: bool,
+    }
+
+    struct App;
+    struct Handler;
+
+    impl TuiApplication for App {
+        type View = View;
+        type Action = Action;
+        type Control = ();
+        type Modal = ();
+        type Pages = PageFn<Self, State>;
+        type Handler = Handler;
+        type Hooks = NoCanvasHooks;
+    }
+
+    fn page(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<App> {
+        PageSpec::new()
+    }
+
+    impl TuiActionHandler<App, State> for Handler {
+        type Error = std::convert::Infallible;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self, action: Action, ctx: ActionContext<App>, state: &mut State,
+            runtime: RuntimeContext<'_, App>,
+        ) -> Result<ActionOutcome<App>, Self::Error> {
+            state.views.push(ctx.current_view);
+            if action == Action::Advance {
+                runtime.buffer.update_history(View::Second);
+            }
+            Ok(ActionOutcome::effect(TuiEffect::RefreshPage))
+        }
+
+        fn handle_paste(
+            &mut self, text: &str, ctx: ActionContext<App>, state: &mut State,
+            runtime: RuntimeContext<'_, App>,
+        ) -> Result<ActionOutcome<App>, Self::Error> {
+            assert_eq!(runtime.buffer.get_active_view(), Some(&ctx.current_view));
+            if !state.accept_paste { return Ok(ActionOutcome::continue_routing()); }
+            state.pasted.push(text.to_string());
+            Ok(ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Open(FocusTarget::Overlay(())))))
+        }
+    }
+
+    fn runtime() -> TuiPages<App> {
+        TuiPages::<App>::builder(View::First, page, Handler)
+            .action_registry(crate::ActionRegistry::from_entries(vec![
+                crate::BindableActionInfo::new(Action::Advance, "advance", "Advance"),
+                crate::BindableActionInfo::new(Action::Observe, "observe", "Observe"),
+            ]))
+            .action_macros_toml("[macros]\nmove = [\"advance\", \"observe\"]\n").unwrap()
+            .keybindings_toml("[keymap.global]\nmove = [\"x\"]\n").unwrap()
+            .build()
+    }
+
+    #[test]
+    fn handler_workspace_changes_are_visible_to_the_next_macro_action() {
+        let mut app = runtime();
+        let mut state = State::default();
+        app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &mut state).unwrap();
+        assert_eq!(state.views, vec![View::First, View::Second]);
+        assert_eq!(app.current_view(), &View::Second);
+    }
+
+    #[test]
+    fn paste_fallback_applies_effects_and_preserves_the_whole_payload() {
+        let mut app = runtime();
+        let mut state = State { accept_paste: true, ..State::default() };
+        let output = app.handle_paste("a\nβ\t", &mut state).unwrap();
+        assert_eq!(output.status, TuiPagesStatus::TextHandled);
+        assert_eq!(state.pasted, vec!["a\nβ\t"]);
+        assert_eq!(app.focus.current(), Some(FocusTarget::Overlay(())));
+    }
+
+    #[test]
+    fn unconsumed_paste_is_cancelled() {
+        let mut app = runtime();
+        let mut state = State::default();
+        assert_eq!(app.handle_paste("unused", &mut state).unwrap().status, TuiPagesStatus::Cancelled);
+        assert!(state.pasted.is_empty());
+    }
+}

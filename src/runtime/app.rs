@@ -789,13 +789,9 @@ impl<C: TuiApplication> TuiPages<C> {
         }
     }
 
-    /// Route a bracketed-paste payload to the focused canvas widget, if any.
-    ///
-    /// Mirrors [`handle_key`](Self::handle_key): it walks the registered hooks
-    /// and lets the first one whose widget currently holds focus consume the
-    /// pasted text. Returns [`TuiPagesStatus::TextHandled`] when a widget took
-    /// the paste, and [`TuiPagesStatus::Cancelled`] when nothing was focused to
-    /// receive it.
+    /// Route bracketed paste through focused widget hooks, then the application
+    /// handler. Returns `TextHandled` when either consumes it and `Cancelled`
+    /// when every receiver declines it.
     fn handle_paste_inner<S: ?Sized>(
         &mut self,
         text: &str,
@@ -844,7 +840,22 @@ impl<C: TuiApplication> TuiPages<C> {
             }
         }
 
-        Ok(TuiPagesOutput::new(TuiPagesStatus::Cancelled, false))
+        let action_ticket = self.allocate_action_ticket();
+        let runtime = RuntimeContext::<C> {
+            buffer: &mut self.buffer,
+            focus: &mut self.focus,
+            commands: &mut self.commands,
+            action_ticket,
+        };
+        let outcome = self.handler.handle_paste(text, ctx, state, runtime)
+            .map_err(TuiPagesError::Handler)?;
+        let status = if outcome.routing == ActionRouting::Handled {
+            TuiPagesStatus::TextHandled
+        } else {
+            TuiPagesStatus::Cancelled
+        };
+        let quit_requested = self.apply_outcome(outcome, state);
+        Ok(TuiPagesOutput::new(status, quit_requested))
     }
 
     fn submit_command_inner<S: ?Sized>(
@@ -1003,6 +1014,7 @@ impl<C: TuiApplication> TuiPages<C> {
         let mut quit_requested = false;
 
         let runtime = RuntimeContext::<C> {
+            buffer: &mut self.buffer,
             focus: &mut self.focus,
             commands: &mut self.commands,
             action_ticket,
@@ -1013,6 +1025,7 @@ impl<C: TuiApplication> TuiPages<C> {
 
         for &layer in <C::Handler as TuiActionHandler<C, S>>::action_layers() {
             let runtime = RuntimeContext::<C> {
+                buffer: &mut self.buffer,
                 focus: &mut self.focus,
                 commands: &mut self.commands,
                 action_ticket,
@@ -1030,6 +1043,7 @@ impl<C: TuiApplication> TuiPages<C> {
         }
 
         let runtime = RuntimeContext::<C> {
+            buffer: &mut self.buffer,
             focus: &mut self.focus,
             commands: &mut self.commands,
             action_ticket,
@@ -1122,6 +1136,7 @@ impl<C: TuiApplication> TuiPages<C> {
             has_overlay: self.focus.has_overlay(),
         };
         let runtime = RuntimeContext::<C> {
+            buffer: &mut self.buffer,
             focus: &mut self.focus,
             commands: &mut self.commands,
             action_ticket,

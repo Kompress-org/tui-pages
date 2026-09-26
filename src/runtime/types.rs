@@ -225,6 +225,10 @@ impl<C: TuiApplication> PageSpec<C> {
         self
     }
 
+    pub fn button_action(&self, control: &C::Control) -> Option<&C::Action> {
+        self.button_actions.iter().find(|(candidate, _)| candidate == control).map(|(_, action)| action)
+    }
+
     /// Append a named button and the application action to dispatch on activation.
     /// Registration order determines focus order; control identity is independent
     /// of that order. Call after `focus`/`focus_targets`, which replace the list.
@@ -516,6 +520,8 @@ where
 
 
 pub struct RuntimeContext<'a, C: TuiApplication> {
+    /// The runtime-owned workspace, for application navigation policies.
+    pub buffer: &'a mut crate::BufferState<C::View>,
     pub focus: &'a mut FocusManager<C::Control, C::Modal>,
     pub commands: &'a mut CommandResolver<C::Action>,
     pub action_ticket: ActionTicket,
@@ -563,6 +569,17 @@ pub trait TuiActionHandler<C: TuiApplication, S: ?Sized> {
         state: &mut S,
         runtime: RuntimeContext<'_, C>,
     ) -> Result<ActionOutcome<C>, Self::Error>;
+
+    /// Receive paste not consumed by a registered widget (for example an overlay).
+    fn handle_paste(
+        &mut self,
+        _text: &str,
+        _ctx: ActionContext<C>,
+        _state: &mut S,
+        _runtime: RuntimeContext<'_, C>,
+    ) -> Result<ActionOutcome<C>, Self::Error> {
+        Ok(ActionOutcome::continue_routing())
+    }
 
     fn handle_text(
         &mut self,
