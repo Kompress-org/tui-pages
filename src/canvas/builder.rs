@@ -37,14 +37,14 @@ where
 impl<C: TuiApplication<Hooks = CanvasHooks>> TuiPagesBuilder<C> {
     pub fn canvas_form_editor(
         self,
-        id: usize,
+        id: crate::ComponentId,
     ) -> Self {
         self.canvas_form_editor_with_preset(id, BuiltinCanvasKeybindingPreset::Vim)
     }
 
     pub fn canvas_form_editor_with_preset(
         mut self,
-        id: usize,
+        id: crate::ComponentId,
         preset: BuiltinCanvasKeybindingPreset,
     ) -> Self {
         seed_canvas_profile_if_unconfigured(&self.canvas_keybinding_profile, preset);
@@ -61,14 +61,14 @@ impl<C: TuiApplication<Hooks = CanvasHooks>> TuiPagesBuilder<C> {
 
     pub fn canvas_textarea_widget(
         self,
-        focus_index: usize,
+        focus_index: crate::ComponentId,
     ) -> Self {
         self.canvas_textarea_widget_with_preset(focus_index, BuiltinCanvasKeybindingPreset::Vim)
     }
 
     pub fn canvas_textarea_widget_with_preset(
         mut self,
-        focus_index: usize,
+        focus_index: crate::ComponentId,
         preset: BuiltinCanvasKeybindingPreset,
     ) -> Self {
         seed_canvas_profile_if_unconfigured(&self.canvas_keybinding_profile, preset);
@@ -85,14 +85,14 @@ impl<C: TuiApplication<Hooks = CanvasHooks>> TuiPagesBuilder<C> {
 
     pub fn canvas_textinput_widget(
         self,
-        focus_index: usize,
+        focus_index: crate::ComponentId,
     ) -> Self {
         self.canvas_textinput_widget_with_preset(focus_index, BuiltinCanvasKeybindingPreset::Vim)
     }
 
     pub fn canvas_textinput_widget_with_preset(
         mut self,
-        focus_index: usize,
+        focus_index: crate::ComponentId,
         preset: BuiltinCanvasKeybindingPreset,
     ) -> Self {
         seed_canvas_profile_if_unconfigured(&self.canvas_keybinding_profile, preset);

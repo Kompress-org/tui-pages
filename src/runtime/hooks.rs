@@ -101,19 +101,19 @@ impl CommandLineAreas {
 pub(crate) enum KeyHookKind {
     #[cfg(feature = "canvas")]
     CanvasFormEditor {
-        id: usize,
+        id: crate::ComponentId,
         profile: CanvasKeybindingProfileHandle,
         installed_generation: Option<u64>,
     },
     #[cfg(feature = "canvas")]
     CanvasTextArea {
-        focus_index: usize,
+        focus_index: crate::ComponentId,
         profile: CanvasKeybindingProfileHandle,
         installed_generation: Option<u64>,
     },
     #[cfg(feature = "canvas")]
     CanvasTextInput {
-        focus_index: usize,
+        focus_index: crate::ComponentId,
         profile: CanvasKeybindingProfileHandle,
         installed_generation: Option<u64>,
     },
@@ -142,7 +142,7 @@ pub struct NoCanvasHooks;
 ///     PageSpec::new()
 /// }
 /// let mut app = TuiPages::<MyApp>::builder((), page, ())
-///     .canvas_form_editor(0).build();
+///     .canvas_form_editor(tui_pages::ComponentId(0)).build();
 /// let key = crossterm::event::KeyEvent::new(
 ///     crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE,
 /// );
@@ -223,10 +223,18 @@ where
         ctx: &ActionContext<C>,
         state: &S,
     ) -> crate::canvas::DefaultCursorBehavior {
-        hooks
-            .iter()
-            .find_map(|hook| crate::canvas::canvas_hook_cursor_behavior(&hook.kind, ctx, state))
-            .unwrap_or(crate::canvas::DefaultCursorBehavior::Hidden)
+        use crate::canvas::DefaultCursorBehavior;
+        let mut fallback = DefaultCursorBehavior::Hidden;
+        for hook in hooks {
+            match crate::canvas::canvas_hook_cursor_behavior(&hook.kind, ctx, state) {
+                Some(active @ DefaultCursorBehavior::Active { .. }) => return active,
+                Some(DefaultCursorBehavior::InactiveUnderscore) => {
+                    fallback = DefaultCursorBehavior::InactiveUnderscore;
+                }
+                _ => {}
+            }
+        }
+        fallback
     }
 
     fn dispatch_hook(

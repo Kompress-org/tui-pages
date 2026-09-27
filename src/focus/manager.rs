@@ -54,7 +54,7 @@ pub enum OverlayFocus<O = (), M = ()> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct EnteredSection {
-    section_id: usize,
+    section_id: crate::SectionId,
     item_index: usize,
     item_count: usize,
 }
@@ -68,7 +68,7 @@ pub struct FocusManager<O = (), M = ()> {
     /// `(section_id, item_count)` for sections the runtime may enter on its
     /// own via [`activate`](Self::activate). Refreshed alongside the page's
     /// focus targets.
-    section_items: Vec<(usize, usize)>,
+    section_items: Vec<(crate::SectionId, usize)>,
     wrap: FocusWrap,
 }
 
@@ -127,7 +127,7 @@ impl<O, M> FocusManager<O, M> {
     /// Record the `(section_id, item_count)` pairs for the current page so the
     /// runtime can enter a section on its own (see [`activate`](Self::activate)).
     /// The runtime calls this from `refresh_page`; applications rarely need to.
-    pub fn set_section_items(&mut self, section_items: Vec<(usize, usize)>) {
+    pub fn set_section_items(&mut self, section_items: Vec<(crate::SectionId, usize)>) {
         self.section_items = section_items;
         if let Some(section) = &mut self.entered_section {
             match self
@@ -146,7 +146,7 @@ impl<O, M> FocusManager<O, M> {
     }
 
     /// The recorded item count for `section_id`, if any.
-    fn section_item_count(&self, section_id: usize) -> Option<usize> {
+    fn section_item_count(&self, section_id: crate::SectionId) -> Option<usize> {
         self.section_items
             .iter()
             .find(|(id, _)| *id == section_id)
@@ -273,8 +273,13 @@ impl<O, M> FocusManager<O, M> {
     }
 
     pub fn exit_canvas_forward(&mut self) {
+        if self.overlay.is_some() || self.entered_section.is_some()
+            || !self.targets.get(self.index).is_some_and(FocusTarget::is_canvas)
+        {
+            return;
+        }
         for index in (self.index + 1)..self.targets.len() {
-            if self.targets[index].is_top_level_navigable() && !self.targets[index].is_canvas() {
+            if self.targets[index].is_top_level_navigable() {
                 self.index = index;
                 return;
             }
@@ -282,8 +287,13 @@ impl<O, M> FocusManager<O, M> {
     }
 
     pub fn exit_canvas_backward(&mut self) {
+        if self.overlay.is_some() || self.entered_section.is_some()
+            || !self.targets.get(self.index).is_some_and(FocusTarget::is_canvas)
+        {
+            return;
+        }
         for index in (0..self.index).rev() {
-            if self.targets[index].is_top_level_navigable() && !self.targets[index].is_canvas() {
+            if self.targets[index].is_top_level_navigable() {
                 self.index = index;
                 return;
             }
@@ -322,7 +332,7 @@ impl<O, M> FocusManager<O, M> {
         }
     }
 
-    pub fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize) {
+    pub fn enter_section_at(&mut self, section_id: crate::SectionId, item_count: usize, item_index: usize) {
         if item_count == 0 {
             return;
         }

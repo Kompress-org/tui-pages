@@ -19,7 +19,7 @@ pub fn render(
 ) {
     let rows = Layout::vertical([Constraint::Min(3), Constraint::Length(3)]).split(area);
 
-    let on_textarea = matches!(focus, Some(FocusTarget::CanvasField(_)));
+    let on_textarea = matches!(focus, Some(FocusTarget::Component(crate::app::TEXT_EDITOR)));
     let entered = state.entered;
     let mode = state.body.mode();
 

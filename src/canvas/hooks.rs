@@ -68,7 +68,7 @@ fn hook_status_outcome_with_mutation<C: TuiApplication>(
     )
 }
 
-fn refresh_textinput_suggestion_suffix<S>(state: &mut S, focus_index: usize)
+fn refresh_textinput_suggestion_suffix<S>(state: &mut S, focus_index: crate::ComponentId)
 where
     S: CanvasWidgetState + ?Sized,
 {
@@ -96,7 +96,7 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
 ) -> Option<InputLayerContext> {
     match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
-            if !ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {
+            if !focused_component(&ctx, *id) {
                 return None;
             }
             state
@@ -104,7 +104,7 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
                 .map(|editor| input_layer_context_for_mode(editor.mode()))
         }
         KeyHookKind::CanvasTextArea { focus_index, .. } => {
-            if !focused_canvas_field(ctx, *focus_index) {
+            if !focused_component(ctx, *focus_index) {
                 return None;
             }
             if !state
@@ -118,7 +118,7 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
                 .map(|textarea| input_layer_context_for_mode(textarea.mode()))
         }
         KeyHookKind::CanvasTextInput { focus_index, .. } => {
-            if !focused_canvas_field(ctx, *focus_index) {
+            if !focused_component(ctx, *focus_index) {
                 return None;
             }
             if !state
@@ -142,7 +142,7 @@ pub(crate) fn canvas_hook_cursor_behavior<C: TuiApplication, S: CanvasWidgetStat
     match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
             let editor = state.canvas_form_editor_ref(*id)?;
-            if ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {
+            if focused_component(&ctx, *id) {
                 Some(DefaultCursorBehavior::Active {
                     mode: editor.mode(),
                 })
@@ -152,7 +152,7 @@ pub(crate) fn canvas_hook_cursor_behavior<C: TuiApplication, S: CanvasWidgetStat
         }
         KeyHookKind::CanvasTextArea { focus_index, .. } => {
             let textarea = state.canvas_textarea_ref(*focus_index)?;
-            if focused_canvas_field(ctx, *focus_index)
+            if focused_component(ctx, *focus_index)
                 && state
                     .canvas_textarea_entered_ref(*focus_index)
                     .is_some_and(|entered| *entered)
@@ -166,7 +166,7 @@ pub(crate) fn canvas_hook_cursor_behavior<C: TuiApplication, S: CanvasWidgetStat
         }
         KeyHookKind::CanvasTextInput { focus_index, .. } => {
             let input = state.canvas_textinput_ref(*focus_index)?;
-            if focused_canvas_field(ctx, *focus_index)
+            if focused_component(ctx, *focus_index)
                 && state
                     .canvas_textinput_entered_ref(*focus_index)
                     .is_some_and(|entered| *entered)
@@ -234,7 +234,7 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
             profile,
             installed_generation,
         } => {
-            if !ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {
+            if !focused_component(&ctx, *id) {
                 return None;
             }
 
@@ -286,7 +286,7 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
             profile,
             installed_generation,
         } => {
-            if !focused_canvas_field(&ctx, *focus_index) {
+            if !focused_component(&ctx, *focus_index) {
                 if let Some(entered) = state.canvas_textarea_entered(*focus_index) {
                     *entered = false;
                 }
@@ -375,7 +375,7 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
             profile,
             installed_generation,
         } => {
-            if !focused_canvas_field(&ctx, *focus_index) {
+            if !focused_component(&ctx, *focus_index) {
                 if let Some(entered) = state.canvas_textinput_entered(*focus_index) {
                     *entered = false;
                 }
@@ -522,7 +522,7 @@ pub(crate) fn dispatch_canvas_paste_hook<C: TuiApplication, S: CanvasWidgetState
 ) -> Option<KeyHookOutcome<C>> {
     let handled = match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
-            if !ctx.focus.as_ref().is_some_and(FocusTarget::is_canvas) {
+            if !focused_component(&ctx, *id) {
                 return None;
             }
             let editor = state.canvas_form_editor(*id)?;
@@ -548,7 +548,7 @@ pub(crate) fn dispatch_canvas_paste_hook<C: TuiApplication, S: CanvasWidgetState
             handled
         }
         KeyHookKind::CanvasTextArea { focus_index, .. } => {
-            if !focused_canvas_field(&ctx, *focus_index)
+            if !focused_component(&ctx, *focus_index)
                 || !state
                     .canvas_textarea_entered(*focus_index)
                     .is_some_and(|entered| *entered)
@@ -558,7 +558,7 @@ pub(crate) fn dispatch_canvas_paste_hook<C: TuiApplication, S: CanvasWidgetState
             state.canvas_textarea(*focus_index)?.paste(text)
         }
         KeyHookKind::CanvasTextInput { focus_index, .. } => {
-            if !focused_canvas_field(&ctx, *focus_index)
+            if !focused_component(&ctx, *focus_index)
                 || !state
                     .canvas_textinput_entered(*focus_index)
                     .is_some_and(|entered| *entered)

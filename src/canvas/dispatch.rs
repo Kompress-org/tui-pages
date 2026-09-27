@@ -555,11 +555,11 @@ fn normalize_shift(mut key: KeyEvent) -> KeyEvent {
     key
 }
 
-fn focused_canvas_field<C: TuiApplication>(ctx: &ActionContext<C>, index: usize) -> bool {
+fn focused_component<C: TuiApplication>(ctx: &ActionContext<C>, id: crate::ComponentId) -> bool {
     matches!(
         ctx.focus.as_ref(),
-        Some(FocusTarget::CanvasField(field) | FocusTarget::InternalCanvasField(field))
-            if *field == index
+        Some(FocusTarget::Component(component) | FocusTarget::InternalComponent(component))
+            if *component == id
     )
 }
 

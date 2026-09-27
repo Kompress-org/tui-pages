@@ -63,7 +63,7 @@ impl TuiActionHandler<AppTypes, State> for Handler {
 
 fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().canvas_field(0))
+        .focus(PageFocusBuilder::new().target(FocusTarget::Component(crate::EDITOR_ID)))
         .button(Control::Clear, Action::Clear)
         .button(Control::Quit, Action::Quit)
 }
@@ -72,7 +72,7 @@ pub fn build() -> TuiPages<AppTypes> {
     TuiPages::<AppTypes>::builder(View::Input, page_spec, Handler)
         // Attach the text input widget - it handles enter/edit/exit and the
         // inline suggestion suffix internally.
-        .canvas_textinput_widget(0)
+        .canvas_textinput_widget(crate::EDITOR_ID)
         // Vim preset covers the focus line: j/k/h/l on the un-entered input
         // (a single stop) and stepping through the buttons, Tab/Backtab,
         // Enter to activate, Ctrl-C to quit.

@@ -1,19 +1,30 @@
+/// Stable identity of a page-level input component. Field indices remain
+/// owned by that component and are never page focus identities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+pub struct ComponentId(pub usize);
+
+/// Stable identity of a page navigation section, distinct from its item count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+pub struct SectionId(pub usize);
+
 // src/focus/target.rs
 /// A focusable element of a page.
 ///
 /// `O` is the application's control identity type, shared by buttons, custom
 /// controls, and named overlays. Use an enum such as `Control::SaveButton` or
-/// `Control::CommandBar`; collection items and canvas fields retain their
-/// component-owned indices. Apps without named controls can use `()`.
+/// `Control::CommandBar`; sections and components use distinct typed identities. Collection items
+/// retain their section-owned indices. Apps without named controls can use `()`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub enum FocusTarget<O = ()> {
-    CanvasField(usize),
-    InternalCanvasField(usize),
+    Component(ComponentId),
+    InternalComponent(ComponentId),
     Button(O),
-    Section(usize),
+    Section(SectionId),
     SectionItem {
-        section: usize,
+        section: SectionId,
         item: usize,
     },
     Overlay(O),
@@ -26,10 +37,17 @@ pub enum FocusTarget<O = ()> {
 }
 
 impl<O> FocusTarget<O> {
+    pub fn component_id(&self) -> Option<ComponentId> {
+        match self {
+            Self::Component(id) | Self::InternalComponent(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     pub fn is_canvas(&self) -> bool {
         matches!(
             self,
-            FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
+            FocusTarget::Component(_) | FocusTarget::InternalComponent(_)
         )
     }
 
@@ -42,7 +60,7 @@ impl<O> FocusTarget<O> {
     }
 
     pub fn is_top_level_navigable(&self) -> bool {
-        !matches!(self, FocusTarget::InternalCanvasField(_))
+        !matches!(self, FocusTarget::InternalComponent(_))
     }
 }
 

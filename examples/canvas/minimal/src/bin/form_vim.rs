@@ -56,12 +56,12 @@ impl Default for State {
 }
 
 impl canvas::CanvasWidgetState for State {
-    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn canvas::CanvasFormEditorHost)
+    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
+        (id == EDITOR_ID).then_some(&self.editor as &dyn canvas::CanvasFormEditorHost)
     }
 
-    fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor)
+    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
+        (id == EDITOR_ID).then_some(&mut self.editor)
     }
 }
 
@@ -86,13 +86,13 @@ impl TuiApplication for AppTypes {
 
 fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().canvas_fields(3))
+        .focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(EDITOR_ID)))
         .canvas_editor(&state.editor)
 }
 
 fn build() -> TuiPages<AppTypes> {
     TuiPages::<AppTypes>::builder(View::Form, page_spec, ())
-        .canvas_form_editor_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Vim)
+        .canvas_form_editor_with_preset(EDITOR_ID, canvas::BuiltinCanvasKeybindingPreset::Vim)
         .vim_defaults()
         .build()
 }
@@ -134,3 +134,5 @@ fn main() -> Result<()> {
 
     Ok(())
 }
+
+const EDITOR_ID: tui_pages::ComponentId = tui_pages::ComponentId(0);

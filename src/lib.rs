@@ -98,7 +98,7 @@ pub use ::canvas::{
 };
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 pub use focus::{
-    FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap, Focusable,
+    ComponentId, FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap, Focusable, SectionId,
     OverlayFocus, PageFocusBuilder,
 };
 pub use input::{
@@ -165,7 +165,7 @@ pub mod prelude {
     pub use crate::terminal;
     pub use crate::{
         ActionContext, ActionOutcome, ActionRegistry, ActionRouting, BindableActionInfo,
-        BindingNotice, BindingStore, BuiltinNavigationPreset, FocusController, FocusIntent,
+        BindingNotice, BindingStore, BuiltinNavigationPreset, ComponentId, SectionId, FocusController, FocusIntent,
         FocusManager, FocusQuery, FocusTarget, FocusWrap, KeyChord, KeybindingConfig,
         KeybindingConfigError, KeybindingReport, ModeId, NavigationAction, NavigationActionInfo,
         NavigationConflictPolicy, NavigationPreset, NavigationPresetError, NavigationPresetIssue,

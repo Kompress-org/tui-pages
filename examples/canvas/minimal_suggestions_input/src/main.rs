@@ -44,34 +44,34 @@ pub struct State {
 impl canvas::CanvasWidgetState for State {
     fn canvas_textinput_ref(
         &self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn canvas::CanvasTextInputHost> {
         match focus_index {
-            0 => Some(&self.input),
+            EDITOR_ID => Some(&self.input),
             _ => None,
         }
     }
 
     fn canvas_textinput(
         &mut self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn canvas::CanvasTextInputHost> {
         match focus_index {
-            0 => Some(&mut self.input),
+            EDITOR_ID => Some(&mut self.input),
             _ => None,
         }
     }
 
-    fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         match focus_index {
-            0 => Some(&mut self.entered),
+            EDITOR_ID => Some(&mut self.entered),
             _ => None,
         }
     }
 
-    fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textinput_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         match focus_index {
-            0 => Some(&self.entered),
+            EDITOR_ID => Some(&self.entered),
             _ => None,
         }
     }
@@ -80,10 +80,10 @@ impl canvas::CanvasWidgetState for State {
     /// minus the part already typed. Returning `None` clears the ghost text.
     fn canvas_textinput_suggestion_suffix(
         &mut self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
         text: &str,
     ) -> Option<String> {
-        if focus_index != 0 || text.is_empty() {
+        if focus_index != EDITOR_ID || text.is_empty() {
             return None;
         }
         WORDS
@@ -200,7 +200,7 @@ fn main() -> Result<()> {
 
     loop {
         let current = tui.focus.current();
-        let on_input = matches!(&current, Some(FocusTarget::CanvasField(_)));
+        let on_input = matches!(&current, Some(FocusTarget::Component(_)));
 
         // Make the input behave like an ordinary text box: the moment it holds
         // focus it is in edit mode, so typing inserts immediately. Without this
@@ -246,3 +246,5 @@ fn main() -> Result<()> {
 
     Ok(())
 }
+
+pub const EDITOR_ID: tui_pages::ComponentId = tui_pages::ComponentId(0);

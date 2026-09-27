@@ -12,4 +12,4 @@ pub use focusable::Focusable;
 pub use intent::FocusIntent;
 pub use manager::{FocusController, FocusManager, FocusWrap, OverlayFocus};
 pub use query::FocusQuery;
-pub use target::FocusTarget;
+pub use target::{ComponentId, FocusTarget, SectionId};

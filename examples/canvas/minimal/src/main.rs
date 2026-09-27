@@ -55,19 +55,19 @@ pub struct State {
 }
 
 impl canvas::CanvasWidgetState for State {
-    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
         match id {
-            0 => Some(&self.editor),
+            EDITOR_ID => Some(&self.editor),
             _ => None,
         }
     }
 
     fn canvas_form_editor(
         &mut self,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
         match id {
-            0 => Some(&mut self.editor),
+            EDITOR_ID => Some(&mut self.editor),
             _ => None,
         }
     }
@@ -152,3 +152,5 @@ fn main() -> Result<()> {
 
     Ok(())
 }
+
+pub const EDITOR_ID: tui_pages::ComponentId = tui_pages::ComponentId(0);

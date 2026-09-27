@@ -56,52 +56,52 @@ mod tests {
     #[test]
     fn ordered_page_spec_keeps_controls_actions_and_section_counts_together() {
         let spec = PageSpec::<AppTypes>::new()
-            .canvas_field(0)
+            .target(FocusTarget::Component(crate::ComponentId(0)))
             .button((), Action::Unhandled)
-            .section(4, 3)
-            .internal_canvas_field(2)
-            .canvas_field(1);
+            .section(crate::SectionId(4), 3)
+            .target(FocusTarget::InternalComponent(crate::ComponentId(2)))
+            .target(FocusTarget::Component(crate::ComponentId(1)));
         assert_eq!(spec.focus_targets, vec![
-            FocusTarget::CanvasField(0), FocusTarget::Button(()),
-            FocusTarget::Section(4), FocusTarget::InternalCanvasField(2),
-            FocusTarget::CanvasField(1),
+            FocusTarget::Component(crate::ComponentId(0)), FocusTarget::Button(()),
+            FocusTarget::Section(crate::SectionId(4)), FocusTarget::InternalComponent(crate::ComponentId(2)),
+            FocusTarget::Component(crate::ComponentId(1)),
         ]);
         assert_eq!(spec.button_action(&()), Some(&Action::Unhandled));
-        assert_eq!(spec.section_item_count(4), Some(3));
-        assert_eq!(spec.section_item_count(9), None);
+        assert_eq!(spec.section_item_count(crate::SectionId(4)), Some(3));
+        assert_eq!(spec.section_item_count(crate::SectionId(9)), None);
 
         let mut focus = FocusManager::<(), ()>::new();
         focus.apply_focus_intent(spec.into_focus_intent(None));
         focus.exit_canvas_forward();
         assert_eq!(focus.current(), Some(FocusTarget::Button(())));
         focus.next();
-        assert_eq!(focus.current(), Some(FocusTarget::Section(4)));
+        assert_eq!(focus.current(), Some(FocusTarget::Section(crate::SectionId(4))));
         focus.activate();
         focus.next();
         focus.next();
         focus.next();
-        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 2 }));
+        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: crate::SectionId(4), item: 2 }));
         focus.leave_section();
         focus.next();
-        assert_eq!(focus.current(), Some(FocusTarget::CanvasField(1)));
+        assert_eq!(focus.current(), Some(FocusTarget::Component(crate::ComponentId(1))));
     }
 
     #[test]
     fn ordered_page_spec_registration_installs_all_counts_before_selecting_an_item() {
         let mut focus = FocusManager::<(), ()>::new();
         for count in [3, 1, 0] {
-            let spec = PageSpec::<AppTypes>::new().section(4, count).section(5, 2);
-            focus.apply_focus_intent(spec.into_focus_intent(Some(FocusTarget::SectionItem { section: 4, item: 99 })));
+            let spec = PageSpec::<AppTypes>::new().section(crate::SectionId(4), count).section(crate::SectionId(5), 2);
+            focus.apply_focus_intent(spec.into_focus_intent(Some(FocusTarget::SectionItem { section: crate::SectionId(4), item: 99 })));
             assert_eq!(focus.current(), Some(if count == 0 {
-                FocusTarget::Section(4)
+                FocusTarget::Section(crate::SectionId(4))
             } else {
-                FocusTarget::SectionItem { section: 4, item: count - 1 }
+                FocusTarget::SectionItem { section: crate::SectionId(4), item: count - 1 }
             }));
             focus.leave_section();
-            focus.set_focus(FocusTarget::Section(5));
+            focus.set_focus(FocusTarget::Section(crate::SectionId(5)));
             focus.activate();
             focus.next();
-            assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 5, item: 1 }));
+            assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: crate::SectionId(5), item: 1 }));
         }
         focus.apply_focus_intent(PageSpec::<AppTypes>::new().into_focus_intent(None));
         assert_eq!(focus.current(), None);
@@ -110,32 +110,41 @@ mod tests {
     #[test]
     fn ordered_page_spec_refresh_clamps_selection_when_only_counts_change() {
         let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
-        app.sync_focus_to_spec(PageSpec::new().section(4, 3));
-        app.focus.set_focus(FocusTarget::SectionItem { section: 4, item: 2 });
-        app.sync_focus_to_spec(PageSpec::new().section(4, 1));
-        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 0 }));
-        app.sync_focus_to_spec(PageSpec::new().section(4, 0));
+        app.sync_focus_to_spec(PageSpec::new().section(crate::SectionId(4), 3));
+        app.focus.set_focus(FocusTarget::SectionItem { section: crate::SectionId(4), item: 2 });
+        app.sync_focus_to_spec(PageSpec::new().section(crate::SectionId(4), 1));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: crate::SectionId(4), item: 0 }));
+        app.sync_focus_to_spec(PageSpec::new().section(crate::SectionId(4), 0));
         app.focus.activate();
-        assert_eq!(app.focus.current(), Some(FocusTarget::Section(4)));
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(crate::SectionId(4))));
     }
 
     #[test]
     #[should_panic(expected = "section is already registered")]
     fn ordered_page_spec_rejects_duplicate_sections() {
-        PageSpec::<AppTypes>::new().section(4, 1).section(4, 2);
+        PageSpec::<AppTypes>::new().section(crate::SectionId(4), 1).section(crate::SectionId(4), 2);
     }
 
     #[test]
     #[should_panic(expected = "button identity is already registered")]
     fn ordered_page_spec_rejects_duplicate_buttons() {
         PageSpec::<AppTypes>::new().button((), Action::Unhandled)
-            .section(4, 2).button((), Action::Nav(NavigationAction::Activate));
+            .section(crate::SectionId(4), 2).button((), Action::Nav(NavigationAction::Activate));
     }
 
     #[test]
     #[should_panic(expected = "focus target is already registered")]
     fn ordered_page_spec_rejects_duplicate_canvas_targets() {
-        PageSpec::<AppTypes>::new().canvas_field(0).canvas_field(0);
+        PageSpec::<AppTypes>::new().target(FocusTarget::Component(crate::ComponentId(0))).target(FocusTarget::Component(crate::ComponentId(0)));
+    }
+
+    #[test]
+    #[should_panic(expected = "focus target is already registered")]
+    fn ordered_page_spec_rejects_reusing_a_component_as_internal() {
+        let editor = crate::ComponentId(7);
+        PageSpec::<AppTypes>::new()
+            .target(FocusTarget::Component(editor))
+            .target(FocusTarget::InternalComponent(editor));
     }
 
     #[test]
@@ -147,7 +156,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "use button or section")]
     fn ordered_page_spec_requires_a_count_for_a_section() {
-        PageSpec::<AppTypes>::new().target(FocusTarget::Section(4));
+        PageSpec::<AppTypes>::new().target(FocusTarget::Section(crate::SectionId(4)));
     }
 
     struct ContinueAppTypes;
@@ -498,7 +507,7 @@ mod tests {
     fn ordered_macro_page(
         _view: &View, _state: &MacroState, _focus: Option<&FocusTarget>,
     ) -> PageSpec<MacroAppTypes> {
-        PageSpec::new().canvas_field(0).button((), MacroAction::Exit).section(4, 2).canvas_field(1)
+        PageSpec::new().target(FocusTarget::Component(crate::ComponentId(0))).button((), MacroAction::Exit).section(crate::SectionId(4), 2).target(FocusTarget::Component(crate::ComponentId(1)))
     }
 
     #[test]
@@ -511,7 +520,7 @@ mod tests {
         assert_eq!(state.handled, vec![MacroAction::Exit]);
         app.focus.next();
         app.dispatch_navigation(NavigationAction::Activate, &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 0 }));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: crate::SectionId(4), item: 0 }));
         assert_eq!(state.handled, vec![MacroAction::Exit]);
     }
 
@@ -823,22 +832,22 @@ mod runtime_context_tests {
     #[test]
     fn focus_effect_enters_a_declared_section_and_clamps_its_item() {
         let mut focus = FocusManager::<(), ()>::new();
-        focus.register_page(vec![FocusTarget::Section(4)]);
-        focus.set_section_items(vec![(4, 3)]);
-        focus.apply_focus_intent(FocusIntent::Set(FocusTarget::SectionItem { section: 4, item: 99 }));
-        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 2 }));
-        focus.set_section_items(vec![(4, 1)]);
-        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 0 }));
+        focus.register_page(vec![FocusTarget::Section(crate::SectionId(4))]);
+        focus.set_section_items(vec![(crate::SectionId(4), 3)]);
+        focus.apply_focus_intent(FocusIntent::Set(FocusTarget::SectionItem { section: crate::SectionId(4), item: 99 }));
+        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: crate::SectionId(4), item: 2 }));
+        focus.set_section_items(vec![(crate::SectionId(4), 1)]);
+        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: crate::SectionId(4), item: 0 }));
     }
 
     #[test]
     fn focus_effect_does_not_invent_items_for_empty_or_undeclared_sections() {
-        for counts in [vec![], vec![(4, 0)]] {
+        for counts in [vec![], vec![(crate::SectionId(4), 0)]] {
             let mut focus = FocusManager::<(), ()>::new();
-            focus.register_page(vec![FocusTarget::Section(4)]);
+            focus.register_page(vec![FocusTarget::Section(crate::SectionId(4))]);
             focus.set_section_items(counts);
-            focus.apply_focus_intent(FocusIntent::Set(FocusTarget::SectionItem { section: 4, item: 2 }));
-            assert_eq!(focus.current(), Some(FocusTarget::Section(4)));
+            focus.apply_focus_intent(FocusIntent::Set(FocusTarget::SectionItem { section: crate::SectionId(4), item: 2 }));
+            assert_eq!(focus.current(), Some(FocusTarget::Section(crate::SectionId(4))));
         }
     }
 

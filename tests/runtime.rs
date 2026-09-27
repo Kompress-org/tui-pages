@@ -635,15 +635,15 @@ mod automatic_navigation {
     #[test]
     fn activation_enters_sections_without_an_override() {
         let mut app = TuiPages::<AppTypes>::builder(View::Home, |_: &View, _: &AppState, _: Option<&FocusTarget<usize>>| {
-                PageSpec::new().focus(PageFocusBuilder::new().section_with_items(0, 2))
+                PageSpec::new().focus(PageFocusBuilder::new().section_with_items(tui_pages::SectionId(0), 2))
             }, AppHandler)
             .vim_defaults()
             .build();
         let mut state = AppState::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 0, item: 0 }));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 0 }));
         app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::Section(0)));
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
         assert!(state.actions.is_empty());
     }
 
@@ -911,17 +911,17 @@ mod declarative_controls {
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home,
             |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
                 PageSpec::new().focus(PageFocusBuilder::new()
-                    .section_with_items(0, 2).section_with_items(1, 0)
+                    .section_with_items(tui_pages::SectionId(0), 2).section_with_items(tui_pages::SectionId(1), 0)
                     .button(Control::Cancel)).button(Control::Save, Action::Save)
             }, Handler)
             .bind(modes::GENERAL, "enter", Action::Select)
             .build();
         let mut state = State::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 0, item: 0 }));
-        app.focus.set_focus(FocusTarget::Section(1));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 0 }));
+        app.focus.set_focus(FocusTarget::Section(tui_pages::SectionId(1)));
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::Section(1)));
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(1))));
         app.focus.set_focus(FocusTarget::Button(Control::Cancel));
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         app.focus.set_focus(FocusTarget::Button(Control::Save));

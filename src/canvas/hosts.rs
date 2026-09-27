@@ -30,7 +30,7 @@ pub enum CanvasTextWidgetOutcome<O = (), M = ()> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanvasMutation {
     FormEditor {
-        id: usize,
+        id: crate::ComponentId,
         field_index: usize,
         content_changed: bool,
         field_changed: bool,
@@ -357,49 +357,49 @@ where
 }
 
 pub trait CanvasWidgetState {
-    fn canvas_form_editor_ref(&self, _id: usize) -> Option<&dyn CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(&self, _id: crate::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
         None
     }
 
-    fn canvas_form_editor(&mut self, _id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
+    fn canvas_form_editor(&mut self, _id: crate::ComponentId) -> Option<&mut dyn CanvasFormEditorHost> {
         None
     }
 
-    fn canvas_textarea_ref(&self, _focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
+    fn canvas_textarea_ref(&self, _focus_index: crate::ComponentId) -> Option<&dyn CanvasTextAreaHost> {
         None
     }
 
-    fn canvas_textarea(&mut self, _focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
+    fn canvas_textarea(&mut self, _focus_index: crate::ComponentId) -> Option<&mut dyn CanvasTextAreaHost> {
         None
     }
 
-    fn canvas_textarea_entered_ref(&self, _focus_index: usize) -> Option<&bool> {
+    fn canvas_textarea_entered_ref(&self, _focus_index: crate::ComponentId) -> Option<&bool> {
         None
     }
 
-    fn canvas_textarea_entered(&mut self, _focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textarea_entered(&mut self, _focus_index: crate::ComponentId) -> Option<&mut bool> {
         None
     }
 
-    fn canvas_textinput_ref(&self, _focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
+    fn canvas_textinput_ref(&self, _focus_index: crate::ComponentId) -> Option<&dyn CanvasTextInputHost> {
         None
     }
 
-    fn canvas_textinput(&mut self, _focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
+    fn canvas_textinput(&mut self, _focus_index: crate::ComponentId) -> Option<&mut dyn CanvasTextInputHost> {
         None
     }
 
-    fn canvas_textinput_entered_ref(&self, _focus_index: usize) -> Option<&bool> {
+    fn canvas_textinput_entered_ref(&self, _focus_index: crate::ComponentId) -> Option<&bool> {
         None
     }
 
-    fn canvas_textinput_entered(&mut self, _focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textinput_entered(&mut self, _focus_index: crate::ComponentId) -> Option<&mut bool> {
         None
     }
 
     fn canvas_textinput_suggestion_suffix(
         &mut self,
-        _focus_index: usize,
+        _focus_index: crate::ComponentId,
         _text: &str,
     ) -> Option<String> {
         None

@@ -4,7 +4,7 @@ use crate::focus::FocusTarget;
 #[derive(Debug, Clone)]
 pub struct PageFocusBuilder<O = ()> {
     targets: Vec<FocusTarget<O>>,
-    section_items: Vec<(usize, usize)>,
+    section_items: Vec<(crate::SectionId, usize)>,
 }
 
 impl<O> Default for PageFocusBuilder<O> {
@@ -21,31 +21,6 @@ impl<O> PageFocusBuilder<O> {
         Self::default()
     }
 
-    pub fn canvas_fields(mut self, count: usize) -> Self {
-        for index in 0..count {
-            self.targets.push(FocusTarget::CanvasField(index));
-        }
-        self
-    }
-
-    pub fn canvas_field(mut self, index: usize) -> Self {
-        self.targets.push(FocusTarget::CanvasField(index));
-        self
-    }
-
-    /// Register a form editor as one stable page-level focus target.
-    ///
-    /// Field navigation and dynamic visibility remain owned by the editor.
-    pub fn canvas_form_editor(mut self) -> Self {
-        self.targets.push(FocusTarget::CanvasField(0));
-        self
-    }
-
-    pub fn internal_canvas_field(mut self, index: usize) -> Self {
-        self.targets.push(FocusTarget::InternalCanvasField(index));
-        self
-    }
-
     /// Register a button without a declarative activation action.
     /// Use `PageSpec::button` when activation should dispatch an application action.
     pub fn button(mut self, control: O) -> Self {
@@ -60,7 +35,7 @@ impl<O> PageFocusBuilder<O> {
         self
     }
 
-    pub fn section(mut self, id: usize) -> Self {
+    pub fn section(mut self, id: crate::SectionId) -> Self {
         self.targets.push(FocusTarget::Section(id));
         self
     }
@@ -75,7 +50,7 @@ impl<O> PageFocusBuilder<O> {
     /// correct.
     ///
     /// [`FocusIntent::Activate`]: crate::FocusIntent::Activate
-    pub fn section_with_items(mut self, id: usize, item_count: usize) -> Self {
+    pub fn section_with_items(mut self, id: crate::SectionId, item_count: usize) -> Self {
         self.targets.push(FocusTarget::Section(id));
         self.section_items.push((id, item_count));
         self
@@ -94,7 +69,7 @@ impl<O> PageFocusBuilder<O> {
     /// item_count)` pairs declared via [`section_with_items`](Self::section_with_items).
     /// [`PageSpec::focus`](crate::PageSpec::focus) uses this so a single call
     /// registers both.
-    pub fn into_parts(self) -> (Vec<FocusTarget<O>>, Vec<(usize, usize)>) {
+    pub fn into_parts(self) -> (Vec<FocusTarget<O>>, Vec<(crate::SectionId, usize)>) {
         (self.targets, self.section_items)
     }
 }
@@ -105,7 +80,7 @@ mod tests {
 
     #[test]
     fn form_editor_has_one_stable_page_focus_target() {
-        let targets = PageFocusBuilder::<()>::new().canvas_form_editor().build();
-        assert_eq!(targets, vec![FocusTarget::CanvasField(0)]);
+        let targets = PageFocusBuilder::<()>::new().target(FocusTarget::Component(crate::ComponentId(0))).build();
+        assert_eq!(targets, vec![FocusTarget::Component(crate::ComponentId(0))]);
     }
 }

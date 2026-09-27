@@ -35,34 +35,34 @@ pub struct State {
 impl canvas::CanvasWidgetState for State {
     fn canvas_textarea_ref(
         &self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn canvas::CanvasTextAreaHost> {
         match focus_index {
-            0 => Some(&self.body),
+            EDITOR_ID => Some(&self.body),
             _ => None,
         }
     }
 
     fn canvas_textarea(
         &mut self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn canvas::CanvasTextAreaHost> {
         match focus_index {
-            0 => Some(&mut self.body),
+            EDITOR_ID => Some(&mut self.body),
             _ => None,
         }
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         match focus_index {
-            0 => Some(&mut self.entered),
+            EDITOR_ID => Some(&mut self.entered),
             _ => None,
         }
     }
 
-    fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textarea_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         match focus_index {
-            0 => Some(&self.entered),
+            EDITOR_ID => Some(&self.entered),
             _ => None,
         }
     }
@@ -183,7 +183,7 @@ fn main() -> Result<()> {
 
     loop {
         let current = tui.focus.current();
-        let on_textarea = matches!(&current, Some(FocusTarget::CanvasField(_)));
+        let on_textarea = matches!(&current, Some(FocusTarget::Component(_)));
         let focused_button = match &current {
             Some(FocusTarget::Button(index)) => Some(*index),
             _ => None,
@@ -204,3 +204,5 @@ fn main() -> Result<()> {
 
     Ok(())
 }
+
+pub const EDITOR_ID: tui_pages::ComponentId = tui_pages::ComponentId(0);

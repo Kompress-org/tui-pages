@@ -4,8 +4,8 @@
 // rendering or page logic lives here — each page owns that in its own folder.
 //
 // The two canvas widgets are registered once on the builder:
-//   .canvas_form_editor(0)      → the Form page's FormEditor
-//   .canvas_textarea_widget(0)  → the Editor page's TextArea
+//   .canvas_form_editor(FORM_EDITOR)      → the Form page's FormEditor
+//   .canvas_textarea_widget(TEXT_EDITOR)  → the Editor page's TextArea
 // Both are addressed by focus index 0, so `CanvasWidgetState` disambiguates them
 // by the current view: only the widget on the visible page hands back a host.
 //
@@ -160,50 +160,50 @@ impl Default for AppState {
 }
 
 impl canvas::CanvasWidgetState for AppState {
-    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
         match (self.view, id) {
-            (View::Form, 0) => Some(&self.form),
+            (View::Form, FORM_EDITOR) => Some(&self.form),
             _ => None,
         }
     }
 
-    fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
         match (self.view, id) {
-            (View::Form, 0) => Some(&mut self.form),
+            (View::Form, FORM_EDITOR) => Some(&mut self.form),
             _ => None,
         }
     }
 
     fn canvas_textarea_ref(
         &self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn canvas::CanvasTextAreaHost> {
         match (self.view, focus_index) {
-            (View::Editor, 0) => Some(&self.body),
+            (View::Editor, TEXT_EDITOR) => Some(&self.body),
             _ => None,
         }
     }
 
     fn canvas_textarea(
         &mut self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn canvas::CanvasTextAreaHost> {
         match (self.view, focus_index) {
-            (View::Editor, 0) => Some(&mut self.body),
+            (View::Editor, TEXT_EDITOR) => Some(&mut self.body),
             _ => None,
         }
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         match (self.view, focus_index) {
-            (View::Editor, 0) => Some(&mut self.entered),
+            (View::Editor, TEXT_EDITOR) => Some(&mut self.entered),
             _ => None,
         }
     }
 
-    fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textarea_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         match (self.view, focus_index) {
-            (View::Editor, 0) => Some(&self.entered),
+            (View::Editor, TEXT_EDITOR) => Some(&self.entered),
             _ => None,
         }
     }
@@ -289,8 +289,8 @@ pub fn build() -> App {
         // Attach the two canvas widgets. Each handles its own canvas keys
         // (i/a for modes, j/k/h/l movement, enter/edit/exit) internally, so
         // those never reach our Action type.
-        .canvas_form_editor(0)
-        .canvas_textarea_widget(0)
+        .canvas_form_editor(FORM_EDITOR)
+        .canvas_textarea_widget(TEXT_EDITOR)
         // Vim preset covers the standard focus line (j/k/h/l + Tab/Backtab,
         // Enter to activate, Esc to leave section, Ctrl-C to quit). j/k/h/l
         // flow continues straight off the canvas boundary onto the buttons.
@@ -308,3 +308,6 @@ pub fn build() -> App {
         .command("Quit", ["q", "quit"], Action::Quit)
         .build()
 }
+
+pub const FORM_EDITOR: tui_pages::ComponentId = tui_pages::ComponentId(0);
+pub const TEXT_EDITOR: tui_pages::ComponentId = tui_pages::ComponentId(1);

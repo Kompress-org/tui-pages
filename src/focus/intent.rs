@@ -18,12 +18,12 @@ pub enum FocusIntent<O = (), M = ()> {
     /// Register a complete page focus declaration before selecting a target.
     RegisterPageSpec {
         targets: Vec<FocusTarget<O>>,
-        section_items: Vec<(usize, usize)>,
+        section_items: Vec<(crate::SectionId, usize)>,
         target: Option<FocusTarget<O>>,
     },
     RegisterPageAndEnterSection {
         targets: Vec<FocusTarget<O>>,
-        section: usize,
+        section: crate::SectionId,
         item_count: usize,
         item: usize,
     },

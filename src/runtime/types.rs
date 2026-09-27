@@ -123,7 +123,7 @@ pub struct PageSpec<C: TuiApplication> {
     /// own. Populated by [`PageSpec::section`] or [`PageSpec::focus`] from
     /// [`PageFocusBuilder::section_with_items`](crate::PageFocusBuilder::section_with_items);
     /// empty when sections are registered count-less.
-    pub(crate) section_items: Vec<(usize, usize)>,
+    pub(crate) section_items: Vec<(crate::SectionId, usize)>,
     pub modes: Vec<ModeId>,
     pub accepts_text_input: bool,
 }
@@ -221,7 +221,9 @@ impl<C: TuiApplication> PageSpec<C> {
     pub fn target(mut self, target: FocusTarget<C::Control>) -> Self {
         assert!(!matches!(target, FocusTarget::Button(_) | FocusTarget::Section(_)),
             "use button or section to declare this target");
-        assert!(!self.focus_targets.contains(&target), "focus target is already registered on this page");
+        assert!(!self.focus_targets.iter().any(|existing| {
+            existing == &target || target.component_id().is_some_and(|id| existing.component_id() == Some(id))
+        }), "focus target is already registered on this page");
         self.focus_targets.push(target);
         self
     }
@@ -230,16 +232,23 @@ impl<C: TuiApplication> PageSpec<C> {
     ///
     /// Declarations can interleave any kinds of controls:
     /// ```
-    /// use tui_pages::{PageSpec, TuiApplication};
-    /// fn page<C: TuiApplication<Action = (), Control = ()>>() -> PageSpec<C> {
+    /// use tui_pages::{ComponentId, FocusTarget, PageSpec, SectionId, TuiApplication};
+    /// const DETAILS: ComponentId = ComponentId(0);
+    /// const NOTES: ComponentId = ComponentId(1);
+    /// const INVOICES: SectionId = SectionId(0);
+    /// #[derive(Clone, PartialEq)]
+    /// enum Control { Save }
+    /// #[derive(Clone)]
+    /// enum Action { Save }
+    /// fn page<C: TuiApplication<Action = Action, Control = Control>>(invoice_count: usize) -> PageSpec<C> {
     ///     PageSpec::new()
-    ///         .canvas_field(0)
-    ///         .button((), ())
-    ///         .section(4, 3)
-    ///         .canvas_field(1)
+    ///         .target(FocusTarget::Component(DETAILS))
+    ///         .button(Control::Save, Action::Save)
+    ///         .section(INVOICES, invoice_count)
+    ///         .target(FocusTarget::Component(NOTES))
     /// }
     /// ```
-    pub fn section(mut self, id: usize, item_count: usize) -> Self {
+    pub fn section(mut self, id: crate::SectionId, item_count: usize) -> Self {
         let target = FocusTarget::Section(id);
         assert!(!self.focus_targets.contains(&target), "section is already registered on this page");
         self.focus_targets.push(target);
@@ -247,27 +256,8 @@ impl<C: TuiApplication> PageSpec<C> {
         self
     }
 
-    pub fn section_item_count(&self, id: usize) -> Option<usize> {
+    pub fn section_item_count(&self, id: crate::SectionId) -> Option<usize> {
         self.section_items.iter().find(|(section, _)| *section == id).map(|(_, count)| *count)
-    }
-
-    pub fn canvas_field(self, index: usize) -> Self {
-        self.target(FocusTarget::CanvasField(index))
-    }
-
-    pub fn canvas_fields(mut self, count: usize) -> Self {
-        for index in 0..count {
-            self = self.canvas_field(index);
-        }
-        self
-    }
-
-    pub fn canvas_form_editor(self) -> Self {
-        self.canvas_field(0)
-    }
-
-    pub fn internal_canvas_field(self, index: usize) -> Self {
-        self.target(FocusTarget::InternalCanvasField(index))
     }
 
     /// Register this declaration's focus order and all section counts, then

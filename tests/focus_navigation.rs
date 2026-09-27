@@ -29,7 +29,7 @@ impl NavigationRouter<View> for Router {
     fn focus_targets(&self) -> Vec<FocusTarget<usize>> {
         match self.current {
             View::Home => vec![FocusTarget::Button(0), FocusTarget::Button(1)],
-            View::Form => vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)],
+            View::Form => vec![FocusTarget::Component(tui_pages::ComponentId(0)), FocusTarget::Button(0)],
         }
     }
 }
@@ -52,18 +52,18 @@ fn focus_manager_moves_between_buttons_without_wrapping() {
 #[test]
 fn activate_enters_a_registered_section_and_next_clamps_at_the_edge() {
     let mut focus: FocusManager<usize> = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
-    focus.set_section_items(vec![(0, 3)]);
+    focus.register_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(0)]);
+    focus.set_section_items(vec![(tui_pages::SectionId(0), 3)]);
 
     // Focus starts on the section header.
-    assert_eq!(focus.current(), Some(FocusTarget::Section(0)));
+    assert_eq!(focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
 
     // Activate enters it — no item count passed by the caller.
     focus.apply_focus_intent(FocusIntent::Activate);
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 0,
+            section: tui_pages::SectionId(0),
             item: 0
         })
     );
@@ -74,7 +74,7 @@ fn activate_enters_a_registered_section_and_next_clamps_at_the_edge() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 0,
+            section: tui_pages::SectionId(0),
             item: 2
         })
     );
@@ -84,13 +84,13 @@ fn activate_enters_a_registered_section_and_next_clamps_at_the_edge() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 0,
+            section: tui_pages::SectionId(0),
             item: 2
         })
     );
 
     focus.apply_focus_intent(FocusIntent::LeaveSection);
-    assert_eq!(focus.current(), Some(FocusTarget::Section(0)));
+    assert_eq!(focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
 }
 
 #[test]
@@ -99,10 +99,10 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
     focus.set_focus_wrap(FocusWrap::Wrap);
     focus.register_page(vec![
         FocusTarget::Button(0),
-        FocusTarget::Section(1),
+        FocusTarget::Section(tui_pages::SectionId(1)),
         FocusTarget::Button(2),
     ]);
-    focus.set_section_items(vec![(1, 2)]);
+    focus.set_section_items(vec![(tui_pages::SectionId(1), 2)]);
 
     focus.apply_focus_intent(FocusIntent::Next); // section header
     focus.apply_focus_intent(FocusIntent::Activate);
@@ -110,7 +110,7 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 1,
+            section: tui_pages::SectionId(1),
             item: 1
         })
     );
@@ -119,7 +119,7 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 1,
+            section: tui_pages::SectionId(1),
             item: 1
         })
     );
@@ -128,7 +128,7 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 1,
+            section: tui_pages::SectionId(1),
             item: 0
         })
     );
@@ -136,7 +136,7 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 1,
+            section: tui_pages::SectionId(1),
             item: 0
         })
     );
@@ -145,15 +145,15 @@ fn section_edges_clamp_even_when_page_focus_wraps() {
 #[test]
 fn prev_clamps_at_a_sections_first_item() {
     let mut focus: FocusManager<usize> = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Button(0), FocusTarget::Section(1)]);
-    focus.set_section_items(vec![(1, 2)]);
+    focus.register_page(vec![FocusTarget::Button(0), FocusTarget::Section(tui_pages::SectionId(1))]);
+    focus.set_section_items(vec![(tui_pages::SectionId(1), 2)]);
 
     focus.apply_focus_intent(FocusIntent::Next); // onto the section header
     focus.apply_focus_intent(FocusIntent::Activate); // enter it
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 1,
+            section: tui_pages::SectionId(1),
             item: 0
         })
     );
@@ -163,20 +163,20 @@ fn prev_clamps_at_a_sections_first_item() {
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 1,
+            section: tui_pages::SectionId(1),
             item: 0
         })
     );
 
     focus.apply_focus_intent(FocusIntent::LeaveSection);
-    assert_eq!(focus.current(), Some(FocusTarget::Section(1)));
+    assert_eq!(focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(1))));
 }
 
 #[test]
 fn activate_is_a_no_op_off_a_section() {
     let mut focus: FocusManager<usize> = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Button(0), FocusTarget::Section(1)]);
-    focus.set_section_items(vec![(1, 2)]);
+    focus.register_page(vec![FocusTarget::Button(0), FocusTarget::Section(tui_pages::SectionId(1))]);
+    focus.set_section_items(vec![(tui_pages::SectionId(1), 2)]);
 
     // On a button, Activate does nothing — button activation stays the app's job.
     focus.apply_focus_intent(FocusIntent::Activate);
@@ -184,38 +184,38 @@ fn activate_is_a_no_op_off_a_section() {
 
     // A count-less section cannot be entered automatically either.
     let mut bare: FocusManager<usize> = FocusManager::new();
-    bare.register_page(vec![FocusTarget::Section(0)]);
+    bare.register_page(vec![FocusTarget::Section(tui_pages::SectionId(0))]);
     bare.apply_focus_intent(FocusIntent::Activate);
-    assert_eq!(bare.current(), Some(FocusTarget::Section(0)));
+    assert_eq!(bare.current(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
 }
 
 #[test]
 fn entered_section_count_refreshes_without_reregistering_targets() {
     let mut focus: FocusManager<usize> = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Section(0)]);
-    focus.set_section_items(vec![(0, 4)]);
+    focus.register_page(vec![FocusTarget::Section(tui_pages::SectionId(0))]);
+    focus.set_section_items(vec![(tui_pages::SectionId(0), 4)]);
     focus.apply_focus_intent(FocusIntent::Activate);
     focus.apply_focus_intent(FocusIntent::Next);
     focus.apply_focus_intent(FocusIntent::Next);
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 0,
+            section: tui_pages::SectionId(0),
             item: 2
         })
     );
 
-    focus.set_section_items(vec![(0, 2)]);
+    focus.set_section_items(vec![(tui_pages::SectionId(0), 2)]);
     assert_eq!(
         focus.current(),
         Some(FocusTarget::SectionItem {
-            section: 0,
+            section: tui_pages::SectionId(0),
             item: 1
         })
     );
 
-    focus.set_section_items(vec![(0, 0)]);
-    assert_eq!(focus.current(), Some(FocusTarget::Section(0)));
+    focus.set_section_items(vec![(tui_pages::SectionId(0), 0)]);
+    assert_eq!(focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
 }
 
 #[test]
@@ -343,8 +343,30 @@ fn navigation_returns_focus_registration_intent() {
     assert!(matches!(
         focus_intent,
         Some(FocusIntent::RegisterPage(targets)) if targets == vec![
-            FocusTarget::CanvasField(0),
+            FocusTarget::Component(tui_pages::ComponentId(0)),
             FocusTarget::Button(0),
         ]
     ));
+}
+
+#[test]
+fn component_boundary_moves_to_adjacent_components_and_skips_internal_targets() {
+    use tui_pages::ComponentId;
+    let left = FocusTarget::Component(ComponentId(10));
+    let right = FocusTarget::Component(ComponentId(20));
+    let internal = FocusTarget::InternalComponent(ComponentId(30));
+    let mut focus = FocusManager::<(), ()>::new();
+    focus.register_page(vec![left.clone(), internal, right.clone(), FocusTarget::Button(())]);
+
+    focus.exit_canvas_backward();
+    assert_eq!(focus.current(), Some(left.clone()));
+    focus.exit_canvas_forward();
+    assert_eq!(focus.current(), Some(right.clone()));
+    focus.exit_canvas_backward();
+    assert_eq!(focus.current(), Some(left));
+    focus.exit_canvas_forward();
+    focus.exit_canvas_forward();
+    assert_eq!(focus.current(), Some(FocusTarget::Button(())));
+    focus.exit_canvas_backward();
+    assert_eq!(focus.current(), Some(FocusTarget::Button(())));
 }

@@ -6,7 +6,7 @@ use crate::app::{AppTypes, Action, AppState, Control};
 
 pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().canvas_field(0))
+        .focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(crate::app::TEXT_EDITOR)))
         .button(Control::ClearEditor, Action::ClearEditor)
         .button(Control::BackToForm, Action::GotoForm)
 }

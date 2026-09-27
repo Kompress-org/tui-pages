@@ -27,24 +27,24 @@ impl Default for State {
 impl canvas::CanvasWidgetState for State {
     fn canvas_textarea_ref(
         &self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn canvas::CanvasTextAreaHost> {
-        (focus_index == 0).then_some(&self.textarea as &dyn canvas::CanvasTextAreaHost)
+        (focus_index == EDITOR_ID).then_some(&self.textarea as &dyn canvas::CanvasTextAreaHost)
     }
 
     fn canvas_textarea(
         &mut self,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn canvas::CanvasTextAreaHost> {
-        (focus_index == 0).then_some(&mut self.textarea)
+        (focus_index == EDITOR_ID).then_some(&mut self.textarea)
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
-        (focus_index == 0).then_some(&mut self.entered)
+    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+        (focus_index == EDITOR_ID).then_some(&mut self.entered)
     }
 
-    fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
-        (focus_index == 0).then_some(&self.entered)
+    fn canvas_textarea_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
+        (focus_index == EDITOR_ID).then_some(&self.entered)
     }
 }
 
@@ -68,12 +68,12 @@ impl TuiApplication for AppTypes {
 }
 
 fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
-    PageSpec::new().focus(PageFocusBuilder::new().canvas_field(0))
+    PageSpec::new().focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(EDITOR_ID)))
 }
 
 fn build() -> TuiPages<AppTypes> {
     TuiPages::<AppTypes>::builder(View::Editor, page_spec, ())
-        .canvas_textarea_widget_with_preset(0, canvas::BuiltinCanvasKeybindingPreset::Vim)
+        .canvas_textarea_widget_with_preset(EDITOR_ID, canvas::BuiltinCanvasKeybindingPreset::Vim)
         .vim_defaults()
         .build()
 }
@@ -110,3 +110,5 @@ fn main() -> Result<()> {
 
     Ok(())
 }
+
+const EDITOR_ID: tui_pages::ComponentId = tui_pages::ComponentId(0);

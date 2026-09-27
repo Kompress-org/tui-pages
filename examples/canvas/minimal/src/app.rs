@@ -58,7 +58,7 @@ impl TuiActionHandler<AppTypes, State> for Handler {
 
 fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().canvas_fields(2))
+        .focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(crate::EDITOR_ID)))
         .button(Control::Clear, Action::Clear)
         .button(Control::Quit, Action::Quit)
         .canvas_editor(&state.editor)
@@ -68,7 +68,7 @@ pub fn build() -> TuiPages<AppTypes> {
     TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
         // Attach the form editor - it handles canvas actions internally
         // so they never reach our Action type.
-        .canvas_form_editor(0)
+        .canvas_form_editor(crate::EDITOR_ID)
         // Vim preset covers the flat focus line (field 0, field 1, Clear, Quit):
         // j/k/h/l plus Tab/Backtab on the page, Enter to activate, Ctrl-C to quit.
         // Inside the form editor, j/k move between fields and the editor hands

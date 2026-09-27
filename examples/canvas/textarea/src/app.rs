@@ -66,7 +66,7 @@ impl TuiActionHandler<AppTypes, State> for Handler {
 
 fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().canvas_field(0))
+        .focus(PageFocusBuilder::new().target(FocusTarget::Component(crate::EDITOR_ID)))
         .button(Control::Clear, Action::Clear)
         .button(Control::Quit, Action::Quit)
 }
@@ -76,7 +76,7 @@ pub fn build() -> TuiPages<AppTypes> {
         // Attach the textarea widget - it handles enter/edit/exit flow internally.
         // Canvas actions (i/a for modes, j/k/h/l for movement) are handled by
         // the builder and never reach our Action type.
-        .canvas_textarea_widget(0)
+        .canvas_textarea_widget(crate::EDITOR_ID)
         // Vim preset covers button navigation and the un-entered textarea as a
         // single focus stop: j/k/h/l + Tab/Backtab, Enter to activate, Ctrl-C
         // to quit. The widget builder turns j/k into a canvas-boundary exit.
