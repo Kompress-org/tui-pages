@@ -386,6 +386,29 @@ impl<O: Clone, M> FocusManager<O, M> {
 
 // Operations that compare overlays / targets by identity.
 impl<O: Clone + PartialEq, M> FocusManager<O, M> {
+    /// Refresh the current page without changing its surviving selection or overlay.
+    pub(crate) fn refresh_page(
+        &mut self,
+        targets: Vec<FocusTarget<O>>,
+        section_items: Vec<(crate::SectionId, usize)>,
+    ) {
+        if self.targets != targets {
+            let retained_index = self.targets.get(self.index).and_then(|previous| {
+                targets.iter().position(|candidate| {
+                    candidate == previous || previous.component_id().is_some_and(|id| {
+                        candidate.component_id() == Some(id)
+                    })
+                })
+            });
+            self.targets = targets;
+            self.index = retained_index.unwrap_or(0);
+            if retained_index.is_none() {
+                self.entered_section = None;
+            }
+        }
+        self.set_section_items(section_items);
+    }
+
     pub fn is_focused(&self, target: &FocusTarget<O>) -> bool {
         self.current().as_ref() == Some(target)
     }

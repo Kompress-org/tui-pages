@@ -496,27 +496,16 @@ impl<C: TuiApplication> TuiPages<C> {
         Ok(RuntimeKeybindingReport::new(report))
     }
 
-    /// Register a page spec's focus targets and section item counts. Targets
-    /// are only re-registered when they actually change (so focus position is
-    /// preserved across redraws), but the section item counts are always
-    /// refreshed — a list may grow or shrink while its `Section` target stays
-    /// the same.
+    /// Refresh a page's targets and counts while preserving focus by identity.
+    /// Section selections are clamped to the new count, and overlays keep both
+    /// their own selection and the surviving page selection underneath them.
     fn sync_focus_to_spec(&mut self, spec: PageSpec<C>) {
         let PageSpec {
             focus_targets,
             section_items,
             ..
         } = spec;
-        if self.focus.targets() != focus_targets.as_slice() {
-            let previous = self.focus.current();
-            self.focus.register_page(focus_targets);
-            if let Some(target @ (FocusTarget::Button(_) | FocusTarget::Custom(_))) = previous {
-                if self.focus.targets().contains(&target) {
-                    self.focus.set_focus(target);
-                }
-            }
-        }
-        self.focus.set_section_items(section_items);
+        self.focus.refresh_page(focus_targets, section_items);
     }
 
     fn handle_key_inner<S: ?Sized>(

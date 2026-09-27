@@ -120,6 +120,114 @@ mod tests {
     }
 
     #[test]
+    fn focus_refresh_preserves_surviving_targets_when_controls_are_added_or_reordered() {
+        let first = FocusTarget::Component(crate::ComponentId(0));
+        let editor = FocusTarget::Component(crate::ComponentId(1));
+        let internal = FocusTarget::InternalComponent(crate::ComponentId(2));
+        let section = crate::SectionId(3);
+        for selected in [editor.clone(), internal.clone(), FocusTarget::Section(section),
+            FocusTarget::Button(()), FocusTarget::Custom(())]
+        {
+            let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+            let original = PageSpec::new().target(first.clone()).target(editor.clone())
+                .target(internal.clone()).section(section, 4)
+                .button((), Action::Unhandled).target(FocusTarget::Custom(()));
+            app.sync_focus_to_spec(original.clone());
+            app.focus.set_focus(selected.clone());
+
+            app.sync_focus_to_spec(original.target(FocusTarget::Component(crate::ComponentId(9))));
+            assert_eq!(app.focus.current(), Some(selected.clone()));
+            app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled)
+                .section(section, 4).target(internal.clone()).target(editor.clone())
+                .target(first.clone()).target(FocusTarget::Custom(())));
+            assert_eq!(app.focus.current(), Some(selected));
+        }
+    }
+
+    #[test]
+    fn focus_refresh_preserves_entered_section_and_clamps_to_updated_count() {
+        let section = crate::SectionId(3);
+        let editor = FocusTarget::Component(crate::ComponentId(0));
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+        app.sync_focus_to_spec(PageSpec::new().target(editor.clone()).section(section, 5));
+        app.focus.set_focus(FocusTarget::SectionItem { section, item: 4 });
+
+        app.sync_focus_to_spec(PageSpec::new().section(section, 6).target(editor.clone()));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section, item: 4 }));
+        app.sync_focus_to_spec(PageSpec::new().target(editor.clone()).section(section, 2));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section, item: 1 }));
+        app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled).section(section, 0)
+            .target(editor));
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(section)));
+    }
+
+    #[test]
+    fn focus_refresh_preserves_overlay_and_underlying_selection() {
+        let editor = FocusTarget::Component(crate::ComponentId(1));
+        let section = crate::SectionId(3);
+        for selected in [editor.clone(), FocusTarget::SectionItem { section, item: 3 }] {
+            for modal in [false, true] {
+                let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+                app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled)
+                    .target(editor.clone()).section(section, 4));
+                app.focus.set_focus(selected.clone());
+                if modal {
+                    app.focus.show_modal((), 3);
+                    app.focus.set_focus(FocusTarget::ModalItem(2));
+                } else {
+                    app.focus.open_overlay(FocusTarget::Overlay(()));
+                }
+                let overlay = app.focus.overlay().cloned();
+
+                app.sync_focus_to_spec(PageSpec::new().section(section, 2)
+                    .button((), Action::Unhandled).target(editor.clone()));
+                assert_eq!(app.focus.overlay(), overlay.as_ref());
+                app.focus.clear_overlay();
+                let expected = match selected {
+                    FocusTarget::SectionItem { .. } => FocusTarget::SectionItem { section, item: 1 },
+                    _ => selected.clone(),
+                };
+                assert_eq!(app.focus.current(), Some(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn focus_refresh_falls_back_when_selected_target_or_section_disappears() {
+        let editor = FocusTarget::Component(crate::ComponentId(1));
+        let section = crate::SectionId(3);
+        for selected in [editor.clone(), FocusTarget::SectionItem { section, item: 2 }] {
+            let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+            app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled)
+                .target(editor.clone()).section(section, 3));
+            app.focus.set_focus(selected);
+            app.focus.show_modal((), 1);
+
+            app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled));
+            assert_eq!(app.focus.current(), Some(FocusTarget::ModalItem(0)));
+            app.focus.clear_overlay();
+            assert_eq!(app.focus.current(), Some(FocusTarget::Button(())));
+            app.sync_focus_to_spec(PageSpec::new());
+            assert_eq!(app.focus.current(), None);
+        }
+    }
+
+    #[test]
+    fn focus_refresh_preserves_component_identity_when_navigation_visibility_changes() {
+        let id = crate::ComponentId(1);
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+        app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled)
+            .target(FocusTarget::Component(id)));
+        app.focus.set_focus(FocusTarget::Component(id));
+        app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled)
+            .target(FocusTarget::InternalComponent(id)));
+        assert_eq!(app.focus.current(), Some(FocusTarget::InternalComponent(id)));
+        app.sync_focus_to_spec(PageSpec::new().button((), Action::Unhandled)
+            .target(FocusTarget::Component(id)));
+        assert_eq!(app.focus.current(), Some(FocusTarget::Component(id)));
+    }
+
+    #[test]
     #[should_panic(expected = "section is already registered")]
     fn ordered_page_spec_rejects_duplicate_sections() {
         PageSpec::<AppTypes>::new().section(crate::SectionId(4), 1).section(crate::SectionId(4), 2);
