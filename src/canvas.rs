@@ -26,7 +26,6 @@ use crossterm::{
 use ratatui::style::Style;
 use ratatui::{Frame, layout::Rect};
 use std::io;
-use std::marker::PhantomData;
 
 // The `canvas` feature enables the standard canvas surfaces below. Additional
 // validation diagnostics are exposed through their own feature.

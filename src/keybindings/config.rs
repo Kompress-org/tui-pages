@@ -155,7 +155,7 @@ impl KeybindingConfig {
             //     canvas key in the same place it binds everything else; we move
             //     them out of the keymap here so they drive the canvas profile
             //     rather than the navigation keymap.
-            let mut canvas_overrides: Map<String, Value> = canvas
+            let canvas_overrides: Map<String, Value> = canvas
                 .and_then(|table| table.get("bindings"))
                 .and_then(Value::as_table)
                 .cloned()
