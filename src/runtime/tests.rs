@@ -53,6 +53,103 @@ mod tests {
         PageSpec::new()
     }
 
+    #[test]
+    fn ordered_page_spec_keeps_controls_actions_and_section_counts_together() {
+        let spec = PageSpec::<AppTypes>::new()
+            .canvas_field(0)
+            .button((), Action::Unhandled)
+            .section(4, 3)
+            .internal_canvas_field(2)
+            .canvas_field(1);
+        assert_eq!(spec.focus_targets, vec![
+            FocusTarget::CanvasField(0), FocusTarget::Button(()),
+            FocusTarget::Section(4), FocusTarget::InternalCanvasField(2),
+            FocusTarget::CanvasField(1),
+        ]);
+        assert_eq!(spec.button_action(&()), Some(&Action::Unhandled));
+        assert_eq!(spec.section_item_count(4), Some(3));
+        assert_eq!(spec.section_item_count(9), None);
+
+        let mut focus = FocusManager::<(), ()>::new();
+        focus.apply_focus_intent(spec.into_focus_intent(None));
+        focus.exit_canvas_forward();
+        assert_eq!(focus.current(), Some(FocusTarget::Button(())));
+        focus.next();
+        assert_eq!(focus.current(), Some(FocusTarget::Section(4)));
+        focus.activate();
+        focus.next();
+        focus.next();
+        focus.next();
+        assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 2 }));
+        focus.leave_section();
+        focus.next();
+        assert_eq!(focus.current(), Some(FocusTarget::CanvasField(1)));
+    }
+
+    #[test]
+    fn ordered_page_spec_registration_installs_all_counts_before_selecting_an_item() {
+        let mut focus = FocusManager::<(), ()>::new();
+        for count in [3, 1, 0] {
+            let spec = PageSpec::<AppTypes>::new().section(4, count).section(5, 2);
+            focus.apply_focus_intent(spec.into_focus_intent(Some(FocusTarget::SectionItem { section: 4, item: 99 })));
+            assert_eq!(focus.current(), Some(if count == 0 {
+                FocusTarget::Section(4)
+            } else {
+                FocusTarget::SectionItem { section: 4, item: count - 1 }
+            }));
+            focus.leave_section();
+            focus.set_focus(FocusTarget::Section(5));
+            focus.activate();
+            focus.next();
+            assert_eq!(focus.current(), Some(FocusTarget::SectionItem { section: 5, item: 1 }));
+        }
+        focus.apply_focus_intent(PageSpec::<AppTypes>::new().into_focus_intent(None));
+        assert_eq!(focus.current(), None);
+    }
+
+    #[test]
+    fn ordered_page_spec_refresh_clamps_selection_when_only_counts_change() {
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+        app.sync_focus_to_spec(PageSpec::new().section(4, 3));
+        app.focus.set_focus(FocusTarget::SectionItem { section: 4, item: 2 });
+        app.sync_focus_to_spec(PageSpec::new().section(4, 1));
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 0 }));
+        app.sync_focus_to_spec(PageSpec::new().section(4, 0));
+        app.focus.activate();
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(4)));
+    }
+
+    #[test]
+    #[should_panic(expected = "section is already registered")]
+    fn ordered_page_spec_rejects_duplicate_sections() {
+        PageSpec::<AppTypes>::new().section(4, 1).section(4, 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "button identity is already registered")]
+    fn ordered_page_spec_rejects_duplicate_buttons() {
+        PageSpec::<AppTypes>::new().button((), Action::Unhandled)
+            .section(4, 2).button((), Action::Nav(NavigationAction::Activate));
+    }
+
+    #[test]
+    #[should_panic(expected = "focus target is already registered")]
+    fn ordered_page_spec_rejects_duplicate_canvas_targets() {
+        PageSpec::<AppTypes>::new().canvas_field(0).canvas_field(0);
+    }
+
+    #[test]
+    #[should_panic(expected = "use button or section")]
+    fn ordered_page_spec_requires_an_action_for_a_button() {
+        PageSpec::<AppTypes>::new().target(FocusTarget::Button(()));
+    }
+
+    #[test]
+    #[should_panic(expected = "use button or section")]
+    fn ordered_page_spec_requires_a_count_for_a_section() {
+        PageSpec::<AppTypes>::new().target(FocusTarget::Section(4));
+    }
+
     struct ContinueAppTypes;
 
     impl TuiApplication for ContinueAppTypes {
@@ -396,6 +493,26 @@ mod tests {
         _focus: Option<&FocusTarget>,
     ) -> PageSpec<MacroAppTypes> {
         PageSpec::new()
+    }
+
+    fn ordered_macro_page(
+        _view: &View, _state: &MacroState, _focus: Option<&FocusTarget>,
+    ) -> PageSpec<MacroAppTypes> {
+        PageSpec::new().canvas_field(0).button((), MacroAction::Exit).section(4, 2).canvas_field(1)
+    }
+
+    #[test]
+    fn ordered_page_spec_dispatches_the_interleaved_buttons_action() {
+        let mut app = TuiPages::<MacroAppTypes>::builder(View::Main, ordered_macro_page, MacroHandler).build();
+        let mut state = MacroState::default();
+        app.refresh_page(&state);
+        app.focus.exit_canvas_forward();
+        app.dispatch_navigation(NavigationAction::Activate, &mut state).unwrap();
+        assert_eq!(state.handled, vec![MacroAction::Exit]);
+        app.focus.next();
+        app.dispatch_navigation(NavigationAction::Activate, &mut state).unwrap();
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 4, item: 0 }));
+        assert_eq!(state.handled, vec![MacroAction::Exit]);
     }
 
     fn macro_app() -> TuiPages<MacroAppTypes> {

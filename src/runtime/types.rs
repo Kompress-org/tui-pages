@@ -120,7 +120,7 @@ pub struct PageSpec<C: TuiApplication> {
     pub focus_targets: Vec<FocusTarget<C::Control>>,
     button_actions: Vec<(C::Control, C::Action)>,
     /// `(section_id, item_count)` for sections the runtime may enter on its
-    /// own. Populated by [`PageSpec::focus`] from
+    /// own. Populated by [`PageSpec::section`] or [`PageSpec::focus`] from
     /// [`PageFocusBuilder::section_with_items`](crate::PageFocusBuilder::section_with_items);
     /// empty when sections are registered count-less.
     pub(crate) section_items: Vec<(usize, usize)>,
@@ -213,6 +213,72 @@ impl<C: TuiApplication> PageSpec<C> {
         self.button_actions.clear();
         self.section_items = section_items;
         self
+    }
+
+    /// Append a non-button, non-section target in navigation order.
+    /// Declare buttons with `button` and sections with `section` so their
+    /// activation and item counts cannot be omitted accidentally.
+    pub fn target(mut self, target: FocusTarget<C::Control>) -> Self {
+        assert!(!matches!(target, FocusTarget::Button(_) | FocusTarget::Section(_)),
+            "use button or section to declare this target");
+        assert!(!self.focus_targets.contains(&target), "focus target is already registered on this page");
+        self.focus_targets.push(target);
+        self
+    }
+
+    /// Append a section and its current item count in navigation order.
+    ///
+    /// Declarations can interleave any kinds of controls:
+    /// ```
+    /// use tui_pages::{PageSpec, TuiApplication};
+    /// fn page<C: TuiApplication<Action = (), Control = ()>>() -> PageSpec<C> {
+    ///     PageSpec::new()
+    ///         .canvas_field(0)
+    ///         .button((), ())
+    ///         .section(4, 3)
+    ///         .canvas_field(1)
+    /// }
+    /// ```
+    pub fn section(mut self, id: usize, item_count: usize) -> Self {
+        let target = FocusTarget::Section(id);
+        assert!(!self.focus_targets.contains(&target), "section is already registered on this page");
+        self.focus_targets.push(target);
+        self.section_items.push((id, item_count));
+        self
+    }
+
+    pub fn section_item_count(&self, id: usize) -> Option<usize> {
+        self.section_items.iter().find(|(section, _)| *section == id).map(|(_, count)| *count)
+    }
+
+    pub fn canvas_field(self, index: usize) -> Self {
+        self.target(FocusTarget::CanvasField(index))
+    }
+
+    pub fn canvas_fields(mut self, count: usize) -> Self {
+        for index in 0..count {
+            self = self.canvas_field(index);
+        }
+        self
+    }
+
+    pub fn canvas_form_editor(self) -> Self {
+        self.canvas_field(0)
+    }
+
+    pub fn internal_canvas_field(self, index: usize) -> Self {
+        self.target(FocusTarget::InternalCanvasField(index))
+    }
+
+    /// Register this declaration's focus order and all section counts, then
+    /// optionally select a target. Section selections use the declared count.
+    /// Button actions and modes remain owned by the runtime's page provider.
+    pub fn into_focus_intent<M>(self, target: Option<FocusTarget<C::Control>>) -> FocusIntent<C::Control, M> {
+        FocusIntent::RegisterPageSpec {
+            targets: self.focus_targets,
+            section_items: self.section_items,
+            target,
+        }
     }
 
     pub fn modes(mut self, modes: impl IntoIterator<Item = ModeId>) -> Self {

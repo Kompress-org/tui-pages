@@ -15,6 +15,12 @@ pub enum FocusIntent<O = (), M = ()> {
     Close(FocusTarget<O>),
     Toggle(FocusTarget<O>),
     RegisterPage(Vec<FocusTarget<O>>),
+    /// Register a complete page focus declaration before selecting a target.
+    RegisterPageSpec {
+        targets: Vec<FocusTarget<O>>,
+        section_items: Vec<(usize, usize)>,
+        target: Option<FocusTarget<O>>,
+    },
     RegisterPageAndEnterSection {
         targets: Vec<FocusTarget<O>>,
         section: usize,

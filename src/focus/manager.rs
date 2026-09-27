@@ -486,6 +486,13 @@ impl<O: Clone + PartialEq, M> FocusController<O, M> for FocusManager<O, M> {
             FocusIntent::Close(target) => self.close_overlay(target),
             FocusIntent::Toggle(target) => self.toggle_overlay(target),
             FocusIntent::RegisterPage(targets) => self.register_page(targets),
+            FocusIntent::RegisterPageSpec { targets, section_items, target } => {
+                self.register_page(targets);
+                self.set_section_items(section_items);
+                if let Some(target) = target {
+                    self.set_focus(target);
+                }
+            }
             FocusIntent::RegisterPageAndEnterSection {
                 targets,
                 section,
