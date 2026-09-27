@@ -977,23 +977,25 @@ impl<C: TuiApplication> TuiPages<C> {
         }
 
         if navigation == NavigationAction::Activate {
-            if let Some(FocusTarget::Button(control)) = self.focus.current() {
-                let spec = self.current_page_spec(state);
-                let action = spec.button_actions.into_iter()
-                    .find(|(candidate, _)| candidate == &control)
-                    .map(|(_, action)| action);
-                if let Some(action) = action {
-                    let (routing, quit, _) = self.dispatch_action(action, state)?;
-                    quit_requested |= quit;
-                    if routing == ActionRouting::Handled {
-                        return Ok(quit_requested);
-                    }
+            if let Some(action) = self.focused_button_action(state) {
+                let (routing, quit, _) = self.dispatch_action(action, state)?;
+                quit_requested |= quit;
+                if routing == ActionRouting::Handled {
+                    return Ok(quit_requested);
                 }
             }
         }
 
         quit_requested |= self.apply_effect(navigation.to_effect(), state);
         Ok(quit_requested)
+    }
+
+    fn focused_button_action<S: ?Sized>(&self, state: &S) -> Option<C::Action>
+    where
+        C::Pages: PageProvider<C, S>,
+    {
+        let FocusTarget::Button(control) = self.focus.current()? else { return None; };
+        self.current_page_spec(state).button_action(&control).cloned()
     }
 
     fn dispatch_action<S: ?Sized>(
@@ -1005,6 +1007,11 @@ impl<C: TuiApplication> TuiPages<C> {
         C::Pages: PageProvider<C, S>,
         C::Handler: TuiActionHandler<C, S>,
     {
+        let action = if <C::Handler as TuiActionHandler<C, S>>::is_activation_action(&action) {
+            self.focused_button_action(state).unwrap_or(action)
+        } else {
+            action
+        };
         let action_ticket = self.allocate_action_ticket();
         let ctx = ActionContext::<C> {
             current_view: self.current_view().clone(),

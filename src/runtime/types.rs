@@ -534,6 +534,14 @@ pub trait TuiActionHandler<C: TuiApplication, S: ?Sized> {
     type Error;
     type Layer: Copy + 'static;
 
+    /// Identify an application action that activates the focused control.
+    /// On a declared button, the runtime dispatches its page action instead,
+    /// before `begin_action`. Other targets retain the original action so the
+    /// application can handle selection or veto section entry.
+    fn is_activation_action(_action: &C::Action) -> bool {
+        false
+    }
+
     /// Application-owned semantic layers offered before the default handler.
     fn action_layers() -> &'static [Self::Layer] {
         &[]

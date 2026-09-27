@@ -734,6 +734,7 @@ mod declarative_controls {
         Remove(u64),
         Intercept,
         Fail,
+        Select,
     }
 
     #[derive(Default)]
@@ -745,6 +746,9 @@ mod declarative_controls {
         consume_activation: bool,
         block_actions: bool,
         layer_calls: usize,
+        prepared: Vec<Action>,
+        suspend_save: bool,
+        pending: Option<tui_pages::ActionTicket>,
     }
 
     struct AppTypes;
@@ -764,6 +768,18 @@ mod declarative_controls {
     impl TuiActionHandler<AppTypes, State> for Handler {
         type Error = &'static str;
         type Layer = ();
+
+        fn is_activation_action(action: &Action) -> bool {
+            matches!(action, Action::Select)
+        }
+
+        fn begin_action(
+            &mut self, action: &Action, _ctx: &ActionContext<AppTypes>, state: &mut State,
+            _runtime: RuntimeContext<'_, AppTypes>,
+        ) -> Result<(), Self::Error> {
+            state.prepared.push(action.clone());
+            Ok(())
+        }
 
         fn action_layers() -> &'static [()] {
             &[()]
@@ -790,13 +806,20 @@ mod declarative_controls {
             action: Action,
             _ctx: ActionContext<AppTypes>,
             state: &mut State,
-            _runtime: RuntimeContext<'_, AppTypes>,
+            runtime: RuntimeContext<'_, AppTypes>,
         ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
             state.called.push(action.clone());
             Ok(match action {
                 Action::Save => {
                     state.saved += 1;
-                    ActionOutcome::none()
+                    if state.suspend_save {
+                        runtime.buffer.update_history(View::Settings);
+                        state.pending = Some(runtime.action_ticket);
+                        ActionOutcome::effect(TuiEffect::RefreshPage)
+                            .with_execution(tui_pages::ActionExecution::Pending(runtime.action_ticket))
+                    } else {
+                        ActionOutcome::none()
+                    }
                 }
                 Action::Cancel => ActionOutcome::effect(TuiEffect::Quit),
                 Action::Remove(id) => {
@@ -806,6 +829,7 @@ mod declarative_controls {
                 Action::Intercept if state.consume_activation => ActionOutcome::none(),
                 Action::Intercept => ActionOutcome::continue_routing(),
                 Action::Fail => return Err("save failed"),
+                Action::Select => ActionOutcome::effect(TuiEffect::Focus(FocusIntent::Activate)),
             })
         }
     }
@@ -856,6 +880,74 @@ mod declarative_controls {
         app.handle_key(key(KeyCode::Tab), &mut state).unwrap();
         assert!(app.is_focused(Control::Cancel));
         assert!(app.handle_key(key(KeyCode::Enter), &mut state).unwrap().quit_requested);
+    }
+
+    #[test]
+    fn application_activation_uses_page_buttons_for_remaps_commands_and_macros() {
+        let mut app: App = TuiPages::<AppTypes>::builder(View::Home, page, Handler)
+            .action_registry(tui_pages::ActionRegistry::from_entries(vec![
+                tui_pages::BindableActionInfo::new(Action::Select, "select", "Select"),
+            ]))
+            .action_macros_toml("[macros]\ntwice = [\"select\", \"select\"]").unwrap()
+            .keybindings_toml("[keymap.general]\nselect = [\"space\"]\ntwice = [\"x\"]").unwrap()
+            .command("Select", ["select"], Action::Select)
+            .build();
+        let mut state = State::default();
+        app.handle_key(key(KeyCode::Char(' ')), &mut state).unwrap();
+        app.submit_command("select", &mut state).unwrap();
+        app.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+        assert_eq!(state.saved, 4);
+        assert_eq!(state.prepared, vec![Action::Save; 4]);
+        assert_eq!(state.called, state.prepared);
+        assert_eq!(state.layer_calls, 4);
+
+        state.block_actions = true;
+        app.handle_key(key(KeyCode::Char(' ')), &mut state).unwrap();
+        assert_eq!(state.saved, 4);
+    }
+
+    #[test]
+    fn application_activation_preserves_sections_overlays_and_undeclared_buttons() {
+        let mut app: App = TuiPages::<AppTypes>::builder(View::Home,
+            |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
+                PageSpec::new().focus(PageFocusBuilder::new()
+                    .section_with_items(0, 2).section_with_items(1, 0)
+                    .button(Control::Cancel)).button(Control::Save, Action::Save)
+            }, Handler)
+            .bind(modes::GENERAL, "enter", Action::Select)
+            .build();
+        let mut state = State::default();
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: 0, item: 0 }));
+        app.focus.set_focus(FocusTarget::Section(1));
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        assert_eq!(app.focus.current(), Some(FocusTarget::Section(1)));
+        app.focus.set_focus(FocusTarget::Button(Control::Cancel));
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        app.focus.set_focus(FocusTarget::Button(Control::Save));
+        app.focus.apply_focus_intent(FocusIntent::Open(FocusTarget::Overlay(Control::Palette)));
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        app.focus.apply_focus_intent(FocusIntent::ShowModal { data: (), count: 2 });
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        assert_eq!(state.called, vec![Action::Select; 5]);
+        assert_eq!(state.saved, 0);
+    }
+
+    #[test]
+    fn application_activation_macro_waits_for_button_and_resolves_next_page() {
+        let mut app: App = TuiPages::<AppTypes>::builder(View::Home, page, Handler)
+            .action_registry(tui_pages::ActionRegistry::from_entries(vec![
+                tui_pages::BindableActionInfo::new(Action::Select, "select", "Select"),
+            ]))
+            .action_macros_toml("[macros]\ntwice = [\"select\", \"select\"]").unwrap()
+            .keybindings_toml("[keymap.general]\ntwice = [\"x\"]").unwrap()
+            .build();
+        let mut state = State { suspend_save: true, ..State::default() };
+        app.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+        assert_eq!(state.called, vec![Action::Save]);
+        let ticket = state.pending.take().unwrap();
+        app.resume_action_macro(ticket, true, &mut state).unwrap();
+        assert_eq!(state.called, vec![Action::Save, Action::Cancel]);
     }
 
     #[test]
