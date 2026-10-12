@@ -72,7 +72,11 @@ pub fn render(
     frame.render_widget(
         Paragraph::new(help)
             .style(Style::default().fg(Color::DarkGray))
-            .block(Block::default().title(" keybindings ").borders(Borders::ALL)),
+            .block(
+                Block::default()
+                    .title(" keybindings ")
+                    .borders(Borders::ALL),
+            ),
         rows[3],
     );
 }
@@ -129,7 +133,9 @@ fn render_button(
 ) {
     let focused = matches!(focus, Some(FocusTarget::Button(i)) if *i == control);
     let style = if focused {
-        Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(Color::Green)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White)
     };

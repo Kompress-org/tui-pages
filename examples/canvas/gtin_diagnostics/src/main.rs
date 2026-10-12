@@ -1,6 +1,6 @@
 // examples/canvas/gtin_diagnostics/src/main.rs
 use anyhow::Result;
-use ratatui::{Terminal, backend::CrosstermBackend};
+use ratatui::{backend::CrosstermBackend, Terminal};
 use tui_pages::{canvas, canvas::DataProvider, prelude::*};
 
 struct GtinFieldData {
@@ -77,11 +77,17 @@ impl State {
 }
 
 impl canvas::CanvasWidgetState for State {
-    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(
+        &self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasFormEditorHost> {
         (id == EDITOR_ID).then_some(&self.editor as &dyn canvas::CanvasFormEditorHost)
     }
 
-    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor(
+        &mut self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
         (id == EDITOR_ID).then_some(&mut self.editor)
     }
 }

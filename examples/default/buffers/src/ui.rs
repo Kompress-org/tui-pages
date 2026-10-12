@@ -31,7 +31,10 @@ pub fn render(frame: &mut Frame, buffer: &BufferState<View>) {
 
 /// The open buffers (the navigation history), active one highlighted.
 fn render_buffer_strip(frame: &mut Frame, area: Rect, buffer: &BufferState<View>) {
-    let mut spans = vec![Span::styled("buffers: ", Style::default().fg(Color::DarkGray))];
+    let mut spans = vec![Span::styled(
+        "buffers: ",
+        Style::default().fg(Color::DarkGray),
+    )];
     for (i, view) in buffer.history.iter().enumerate() {
         let active = i == buffer.active_index;
         let label = format!(" {} ", view.name());
@@ -70,8 +73,10 @@ fn render_panes(frame: &mut Frame, area: Rect, buffer: &BufferState<View>) {
         _ => Direction::Horizontal,
     };
 
-    let constraints: Vec<Constraint> =
-        panes.iter().map(|_| Constraint::Ratio(1, panes.len() as u32)).collect();
+    let constraints: Vec<Constraint> = panes
+        .iter()
+        .map(|_| Constraint::Ratio(1, panes.len() as u32))
+        .collect();
     let cells = Layout::default()
         .direction(direction)
         .constraints(constraints)
@@ -80,7 +85,9 @@ fn render_panes(frame: &mut Frame, area: Rect, buffer: &BufferState<View>) {
     for (i, pane) in panes.iter().enumerate() {
         let is_active = i == active;
         let style = if is_active {
-            Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(Color::DarkGray)
         };
@@ -120,9 +127,7 @@ fn render_help(frame: &mut Frame, area: Rect, buffer: &BufferState<View>) {
 
     let lines = vec![
         Line::from(Span::styled(status, Style::default().fg(Color::Cyan))),
-        Line::from(
-            "1/2/3 open buffer  ·  Tab / Shift+Tab cycle buffers  ·  w close buffer",
-        ),
+        Line::from("1/2/3 open buffer  ·  Tab / Shift+Tab cycle buffers  ·  w close buffer"),
         Line::from(
             "v split │  ·  s split ─  ·  o / p next/prev pane  ·  x close pane  ·  Ctrl+C quit",
         ),

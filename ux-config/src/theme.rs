@@ -129,7 +129,11 @@ impl fmt::Display for ThemeError {
             Self::Toml(error) => write!(formatter, "invalid theme TOML: {error}"),
             Self::InvalidThemeRoot => write!(formatter, "theme root must be a TOML table"),
             Self::InvalidInherits { value } => {
-                write!(formatter, "inherits must be a string, got {:?}", value.type_str())
+                write!(
+                    formatter,
+                    "inherits must be a string, got {:?}",
+                    value.type_str()
+                )
             }
             Self::InvalidPaletteEntry { name, value } => write!(
                 formatter,
@@ -158,13 +162,8 @@ impl std::error::Error for ThemeError {
 #[derive(Debug)]
 pub enum ThemeInheritanceError<E> {
     Theme(ThemeError),
-    Source {
-        name: String,
-        source: E,
-    },
-    Cycle {
-        name: String,
-    },
+    Source { name: String, source: E },
+    Cycle { name: String },
 }
 
 pub fn parse_theme(name: &str, source: &str) -> Result<Theme, ThemeError> {
@@ -227,11 +226,9 @@ fn resolve_inheritance_inner<E>(
     let parent_name = match table.get("inherits") {
         Some(toml::Value::String(name)) => Some(name.as_str()),
         Some(value) => {
-            return Err(ThemeInheritanceError::Theme(
-                ThemeError::InvalidInherits {
-                    value: value.clone(),
-                },
-            ));
+            return Err(ThemeInheritanceError::Theme(ThemeError::InvalidInherits {
+                value: value.clone(),
+            }));
         }
         None => None,
     };
@@ -264,10 +261,7 @@ pub fn merge_theme_values(mut parent: toml::Value, child: toml::Value) -> toml::
         .and_then(toml::Value::as_table)
         .cloned()
         .unwrap_or_default();
-    if let Some(child_palette) = child_table
-        .get("palette")
-        .and_then(toml::Value::as_table)
-    {
+    if let Some(child_palette) = child_table.get("palette").and_then(toml::Value::as_table) {
         for (key, value) in child_palette {
             palette.insert(key.clone(), value.clone());
         }
@@ -400,12 +394,12 @@ fn parse_style_table(
                     reason: "modifiers must be strings".to_string(),
                 });
             };
-            style.modifiers.push(parse_modifier(name).ok_or_else(|| {
-                ThemeError::InvalidStyle {
+            style.modifiers.push(
+                parse_modifier(name).ok_or_else(|| ThemeError::InvalidStyle {
                     scope: scope.to_string(),
                     reason: format!("unknown modifier {name:?}"),
-                }
-            })?);
+                })?,
+            );
         }
     }
     if let Some(underline) = table.get("underline").and_then(toml::Value::as_table) {
@@ -418,12 +412,13 @@ fn parse_style_table(
             }
         }
         if let Some(name) = underline.get("color").and_then(toml::Value::as_str) {
-            style.underline_color = Some(resolve_color(name, palette).ok_or_else(|| {
-                ThemeError::InvalidStyle {
-                    scope: scope.to_string(),
-                    reason: format!("unknown underline color {name:?}"),
-                }
-            })?);
+            style.underline_color =
+                Some(
+                    resolve_color(name, palette).ok_or_else(|| ThemeError::InvalidStyle {
+                        scope: scope.to_string(),
+                        reason: format!("unknown underline color {name:?}"),
+                    })?,
+                );
         }
         if !style.modifiers.contains(&ThemeModifier::Underlined) {
             style.modifiers.push(ThemeModifier::Underlined);
@@ -444,8 +439,14 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(theme.get("ui.background").background, Some(ThemeColor::Rgb(17, 34, 51)));
-        assert_eq!(theme.get("ui.text.focus").foreground, Some(ThemeColor::Indexed(2)));
+        assert_eq!(
+            theme.get("ui.background").background,
+            Some(ThemeColor::Rgb(17, 34, 51))
+        );
+        assert_eq!(
+            theme.get("ui.text.focus").foreground,
+            Some(ThemeColor::Indexed(2))
+        );
         assert_eq!(theme.get("ui.text.focus").modifiers, [ThemeModifier::Bold]);
     }
 
@@ -467,6 +468,9 @@ mod tests {
         let theme = parse_theme_value("child", &resolved).unwrap();
 
         assert_eq!(theme.get("ui.text").foreground, Some(ThemeColor::Blue));
-        assert_eq!(theme.get("ui.background").background, Some(ThemeColor::Black));
+        assert_eq!(
+            theme.get("ui.background").background,
+            Some(ThemeColor::Black)
+        );
     }
 }

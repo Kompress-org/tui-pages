@@ -78,7 +78,11 @@ fn render_tabs(frame: &mut Frame, area: Rect, current: View, styles: &ThemeStyle
             tab("Help", current == View::Help),
         ]))
         .alignment(Alignment::Center)
-        .block(Block::default().borders(Borders::ALL).title(" canvas full ")),
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" canvas full "),
+        ),
         area,
     );
 }

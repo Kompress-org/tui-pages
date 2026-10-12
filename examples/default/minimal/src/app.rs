@@ -55,7 +55,11 @@ impl TuiActionHandler<AppTypes, ()> for Handler {
     }
 }
 
-fn page_spec(view: &View, _state: &(), _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
+fn page_spec(
+    view: &View,
+    _state: &(),
+    _focus: Option<&FocusTarget<Control>>,
+) -> PageSpec<AppTypes> {
     let destination = match view {
         View::Home => View::About,
         View::About => View::Home,

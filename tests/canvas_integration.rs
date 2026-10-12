@@ -11,9 +11,10 @@
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
-    ActionContext, ActionOutcome, CanvasAction, CanvasDispatchOutcome, FocusIntent, FocusTarget,
-    InteractionIntent, InteractionMovement, PageFocusBuilder, PageSpec, RuntimeContext,
-    TuiApplication, PageFn, NoCanvasHooks, CanvasHooks, TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus,
+    ActionContext, ActionOutcome, CanvasAction, CanvasDispatchOutcome, CanvasHooks, FocusIntent,
+    FocusTarget, InteractionIntent, InteractionMovement, NoCanvasHooks, PageFn, PageFocusBuilder,
+    PageSpec, RuntimeContext, TuiActionHandler, TuiApplication, TuiEffect, TuiPages,
+    TuiPagesStatus,
     canvas::{self, AppMode, DataProvider, FormEditor},
     modes,
 };
@@ -402,11 +403,17 @@ fn canvas_focus_coexists_with_buttons_sections_modal_and_internal_targets() {
     let mut state = State::default();
     app.refresh_page(&state);
 
-    assert_eq!(app.focus.current(), Some(FocusTarget::Component(tui_pages::ComponentId(0))));
+    assert_eq!(
+        app.focus.current(),
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
+    );
     app.apply_effect(TuiEffect::Focus(FocusIntent::ExitCanvasForward), &state);
     assert_eq!(app.focus.current(), Some(FocusTarget::Button(0)));
     app.handle_key(key(KeyCode::Tab), &mut state).unwrap();
-    assert_eq!(app.focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(7))));
+    assert_eq!(
+        app.focus.current(),
+        Some(FocusTarget::Section(tui_pages::SectionId(7)))
+    );
     app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
     assert_eq!(
         app.focus.current(),
@@ -434,9 +441,15 @@ fn canvas_focus_coexists_with_buttons_sections_modal_and_internal_targets() {
     );
     // Leave the section explicitly, then Tab advances to the next target.
     app.apply_effect(TuiEffect::Focus(FocusIntent::LeaveSection), &state);
-    assert_eq!(app.focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(7))));
+    assert_eq!(
+        app.focus.current(),
+        Some(FocusTarget::Section(tui_pages::SectionId(7)))
+    );
     app.handle_key(key(KeyCode::Tab), &mut state).unwrap();
-    assert_eq!(app.focus.current(), Some(FocusTarget::Component(tui_pages::ComponentId(1))));
+    assert_eq!(
+        app.focus.current(),
+        Some(FocusTarget::Component(tui_pages::ComponentId(1)))
+    );
 
     app.handle_key(
         KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL),
@@ -445,7 +458,10 @@ fn canvas_focus_coexists_with_buttons_sections_modal_and_internal_targets() {
     .unwrap();
     assert_eq!(app.focus.current(), Some(FocusTarget::ModalItem(0)));
     app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
-    assert_eq!(app.focus.current(), Some(FocusTarget::Component(tui_pages::ComponentId(1))));
+    assert_eq!(
+        app.focus.current(),
+        Some(FocusTarget::Component(tui_pages::ComponentId(1)))
+    );
 
     app.apply_effect(TuiEffect::Navigate(View::Second), &state);
     app.apply_effect(TuiEffect::PreviousBuffer, &state);
@@ -848,21 +864,30 @@ impl Default for WidgetState {
 }
 
 impl canvas::CanvasWidgetState for WidgetState {
-    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(
+        &self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasFormEditorHost> {
         match id {
             tui_pages::ComponentId(0) => Some(&self.editor),
             _ => None,
         }
     }
 
-    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor(
+        &mut self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
         match id {
             tui_pages::ComponentId(0) => Some(&mut self.editor),
             _ => None,
         }
     }
 
-    fn canvas_textarea_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasTextAreaHost> {
+    fn canvas_textarea_ref(
+        &self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasTextAreaHost> {
         match focus_index {
             tui_pages::ComponentId(0) => Some(&self.textarea),
             _ => None,
@@ -886,14 +911,20 @@ impl canvas::CanvasWidgetState for WidgetState {
         }
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+    fn canvas_textarea_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
         match focus_index {
             tui_pages::ComponentId(0) => Some(&mut self.textarea_entered),
             _ => None,
         }
     }
 
-    fn canvas_textinput_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasTextInputHost> {
+    fn canvas_textinput_ref(
+        &self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasTextInputHost> {
         match focus_index {
             tui_pages::ComponentId(0) => Some(&self.textinput),
             _ => None,
@@ -917,7 +948,10 @@ impl canvas::CanvasWidgetState for WidgetState {
         }
     }
 
-    fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+    fn canvas_textinput_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
         match focus_index {
             tui_pages::ComponentId(0) => Some(&mut self.textinput_entered),
             _ => None,
@@ -969,8 +1003,16 @@ impl TuiActionHandler<WidgetAppTypes, WidgetState> for WidgetHandler {
     }
 }
 
-fn widget_page(_v: &View, _s: &WidgetState, _f: Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> {
-    PageSpec::new().focus(PageFocusBuilder::new().target(FocusTarget::Component(tui_pages::ComponentId(0))).button(0))
+fn widget_page(
+    _v: &View,
+    _s: &WidgetState,
+    _f: Option<&FocusTarget<usize>>,
+) -> PageSpec<WidgetAppTypes> {
+    PageSpec::new().focus(
+        PageFocusBuilder::new()
+            .target(FocusTarget::Component(tui_pages::ComponentId(0)))
+            .button(0),
+    )
 }
 
 mod borrowed_runtime_state {
@@ -1017,30 +1059,44 @@ mod borrowed_runtime_state {
     struct RenderState<'a>(&'a FormEditor<Provider>);
 
     impl CanvasWidgetState for EventState<'_> {
-        fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
+        fn canvas_form_editor_ref(
+            &self,
+            id: tui_pages::ComponentId,
+        ) -> Option<&dyn CanvasFormEditorHost> {
             (id == tui_pages::ComponentId(0)).then_some(&*self.editor)
         }
 
-        fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn CanvasFormEditorHost> {
+        fn canvas_form_editor(
+            &mut self,
+            id: tui_pages::ComponentId,
+        ) -> Option<&mut dyn CanvasFormEditorHost> {
             (id == tui_pages::ComponentId(0)).then_some(&mut *self.editor)
         }
     }
 
     impl CanvasWidgetState for RenderState<'_> {
-        fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
+        fn canvas_form_editor_ref(
+            &self,
+            id: tui_pages::ComponentId,
+        ) -> Option<&dyn CanvasFormEditorHost> {
             (id == tui_pages::ComponentId(0)).then_some(self.0)
         }
     }
 
     fn page() -> PageSpec<App> {
         PageSpec::new()
-            .focus(PageFocusBuilder::new().target(FocusTarget::Component(tui_pages::ComponentId(0))))
+            .focus(
+                PageFocusBuilder::new().target(FocusTarget::Component(tui_pages::ComponentId(0))),
+            )
             .button(Control::Save, Action::Save)
     }
 
     impl PageProvider<App, EventState<'_>> for Pages {
         fn page_spec(
-            &self, _view: &(), _state: &EventState<'_>, _focus: Option<&FocusTarget<Control>>,
+            &self,
+            _view: &(),
+            _state: &EventState<'_>,
+            _focus: Option<&FocusTarget<Control>>,
         ) -> PageSpec<App> {
             page()
         }
@@ -1048,7 +1104,10 @@ mod borrowed_runtime_state {
 
     impl PageProvider<App, RenderState<'_>> for Pages {
         fn page_spec(
-            &self, _view: &(), _state: &RenderState<'_>, _focus: Option<&FocusTarget<Control>>,
+            &self,
+            _view: &(),
+            _state: &RenderState<'_>,
+            _focus: Option<&FocusTarget<Control>>,
         ) -> PageSpec<App> {
             page()
         }
@@ -1069,7 +1128,8 @@ mod borrowed_runtime_state {
             Ok(match action {
                 Action::Save => {
                     *state.pending_ticket = Some(runtime.action_ticket);
-                    ActionOutcome::none().with_execution(ActionExecution::Pending(runtime.action_ticket))
+                    ActionOutcome::none()
+                        .with_execution(ActionExecution::Pending(runtime.action_ticket))
                 }
                 Action::Finish => ActionOutcome::effect(TuiEffect::Quit),
             })
@@ -1098,9 +1158,12 @@ mod borrowed_runtime_state {
         for (character, expected) in [('a', "a"), ('b', "ab")] {
             {
                 let mut state = EventState {
-                    editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+                    editor: &mut editor,
+                    actions: &mut actions,
+                    pending_ticket: &mut pending_ticket,
                 };
-                app.handle_event(Event::Key(key(KeyCode::Char(character))), &mut state).unwrap();
+                app.handle_event(Event::Key(key(KeyCode::Char(character))), &mut state)
+                    .unwrap();
             }
             assert_eq!(editor.current_text(), expected);
             assert_eq!(
@@ -1112,7 +1175,9 @@ mod borrowed_runtime_state {
         editor.execute(CanvasAction::InsertChar('!'));
         {
             let mut state = EventState {
-                editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+                editor: &mut editor,
+                actions: &mut actions,
+                pending_ticket: &mut pending_ticket,
             };
             app.handle_paste("c", &mut state).unwrap();
         }
@@ -1121,12 +1186,20 @@ mod borrowed_runtime_state {
         app.focus.set_focus(FocusTarget::Button(Control::Save));
         {
             let mut state = EventState {
-                editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+                editor: &mut editor,
+                actions: &mut actions,
+                pending_ticket: &mut pending_ticket,
             };
-            app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL), &mut state).unwrap();
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+                &mut state,
+            )
+            .unwrap();
         }
         assert_eq!(actions, vec![Action::Save]);
-        let ticket = pending_ticket.take().expect("save should suspend the macro");
+        let ticket = pending_ticket
+            .take()
+            .expect("save should suspend the macro");
         assert_eq!(
             app.default_cursor_behavior(&RenderState(&editor)),
             DefaultCursorBehavior::InactiveUnderscore,
@@ -1134,19 +1207,26 @@ mod borrowed_runtime_state {
 
         let resumed = {
             let mut state = EventState {
-                editor: &mut editor, actions: &mut actions, pending_ticket: &mut pending_ticket,
+                editor: &mut editor,
+                actions: &mut actions,
+                pending_ticket: &mut pending_ticket,
             };
             app.resume_action_macro(ticket, true, &mut state).unwrap()
         };
-        assert_eq!(resumed, ActionMacroResume::Completed { quit_requested: true });
+        assert_eq!(
+            resumed,
+            ActionMacroResume::Completed {
+                quit_requested: true
+            }
+        );
         assert_eq!(actions, vec![Action::Save, Action::Finish]);
     }
 }
 
 #[test]
 fn default_cursor_behavior_is_hidden_without_canvas_cursor_widgets() {
-    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
-        .build();
+    let mut app =
+        TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler).build();
     let state = WidgetState::default();
 
     assert_eq!(
@@ -1304,8 +1384,8 @@ fn canvas_config_profile_preserves_exit_binding() {
 #[test]
 fn handle_paste_is_a_noop_without_a_focused_canvas_widget() {
     // No canvas hook registered, so there is nothing to receive the paste.
-    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
-        .build();
+    let mut app =
+        TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler).build();
     let mut state = WidgetState::default();
     app.refresh_page(&state);
 
@@ -1382,7 +1462,10 @@ fn canvas_textarea_widget_builder_uses_default_commandline() {
 #[test]
 fn helix_textarea_widget_uses_keybinding_engine_without_commandline() {
     let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
-        .canvas_textarea_widget_with_preset(tui_pages::ComponentId(0), canvas::BuiltinCanvasKeybindingPreset::Helix)
+        .canvas_textarea_widget_with_preset(
+            tui_pages::ComponentId(0),
+            canvas::BuiltinCanvasKeybindingPreset::Helix,
+        )
         .build();
     let mut state = WidgetState::default();
     state.textarea = canvas::TextAreaState::from_text("abc");
@@ -1694,9 +1777,13 @@ type WidgetApp = TuiPages<WidgetAppTypes>;
 /// A Helix textarea, entered and in normal mode, alongside a host binding whose
 /// sequence starts with the same key as the editor's goto motions.
 fn helix_textarea_app_with_host_g_binding(binding: &str) -> (WidgetApp, WidgetState) {
-    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> = widget_page;
+    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> =
+        widget_page;
     let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, page, WidgetHandler)
-        .canvas_textarea_widget_with_preset(tui_pages::ComponentId(0), canvas::BuiltinCanvasKeybindingPreset::Helix)
+        .canvas_textarea_widget_with_preset(
+            tui_pages::ComponentId(0),
+            canvas::BuiltinCanvasKeybindingPreset::Helix,
+        )
         .bind(modes::GLOBAL, binding, WidgetAction::GoToDefinition)
         .build();
     let mut state = WidgetState::default();
@@ -1758,9 +1845,13 @@ fn shared_prefix_reports_hints_from_every_layer_holding_it() {
 
 #[test]
 fn canvas_only_prefix_is_reported_by_the_runtime() {
-    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> = widget_page;
+    let page: fn(&View, &WidgetState, Option<&FocusTarget<usize>>) -> PageSpec<WidgetAppTypes> =
+        widget_page;
     let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, page, WidgetHandler)
-        .canvas_textarea_widget_with_preset(tui_pages::ComponentId(0), canvas::BuiltinCanvasKeybindingPreset::Helix)
+        .canvas_textarea_widget_with_preset(
+            tui_pages::ComponentId(0),
+            canvas::BuiltinCanvasKeybindingPreset::Helix,
+        )
         .build();
     let mut state = WidgetState::default();
     state.textarea = canvas::TextAreaState::from_text("hello world");
@@ -1786,7 +1877,11 @@ fn shared_prefix_dispatches_to_whichever_layer_binds_the_next_key() {
     let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
     app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
     app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
-    assert_eq!(state.textarea.cursor_position(), 0, "gh moved to line start");
+    assert_eq!(
+        state.textarea.cursor_position(),
+        0,
+        "gh moved to line start"
+    );
     assert!(state.actions.is_empty(), "no host action should have fired");
 
     // The host's continuation resolves in the host.
@@ -1943,7 +2038,10 @@ fn esc_cancels_a_pending_prefix_in_every_layer_holding_it() {
 
 mod component_identity {
     use super::*;
-    use tui_pages::{ComponentId, canvas::{CanvasFormEditorHost, CanvasWidgetState, DefaultCursorBehavior}};
+    use tui_pages::{
+        ComponentId,
+        canvas::{CanvasFormEditorHost, CanvasWidgetState, DefaultCursorBehavior},
+    };
 
     const LEFT: ComponentId = ComponentId(10);
     const RIGHT: ComponentId = ComponentId(20);
@@ -1988,8 +2086,11 @@ mod component_identity {
         type Layer = ();
 
         fn handle_action(
-            &mut self, _action: (), _ctx: ActionContext<App>,
-            _state: &mut Editors, _runtime: RuntimeContext<'_, App>,
+            &mut self,
+            _action: (),
+            _ctx: ActionContext<App>,
+            _state: &mut Editors,
+            _runtime: RuntimeContext<'_, App>,
         ) -> Result<ActionOutcome<App>, Self::Error> {
             Ok(ActionOutcome::none())
         }
@@ -2020,10 +2121,16 @@ mod component_identity {
         app.handle_paste("y", &mut state).unwrap();
         assert_eq!(state.left.data_provider().field_value(0), "");
         assert_eq!(state.right.data_provider().field_value(0), "xy");
-        assert_eq!(app.default_cursor_behavior(&state), DefaultCursorBehavior::Active { mode: AppMode::Ins });
+        assert_eq!(
+            app.default_cursor_behavior(&state),
+            DefaultCursorBehavior::Active { mode: AppMode::Ins }
+        );
 
         app.focus.set_focus(FocusTarget::Component(LEFT));
-        assert_eq!(app.default_cursor_behavior(&state), DefaultCursorBehavior::Active { mode: AppMode::Nor });
+        assert_eq!(
+            app.default_cursor_behavior(&state),
+            DefaultCursorBehavior::Active { mode: AppMode::Nor }
+        );
         app.handle_paste("left", &mut state).unwrap();
         assert_eq!(state.left.data_provider().field_value(0), "left");
         assert_eq!(state.right.data_provider().field_value(0), "xy");
@@ -2032,6 +2139,9 @@ mod component_identity {
         app.handle_paste("ignored", &mut state).unwrap();
         assert_eq!(state.left.data_provider().field_value(0), "left");
         assert_eq!(state.right.data_provider().field_value(0), "xy");
-        assert_eq!(app.default_cursor_behavior(&state), DefaultCursorBehavior::InactiveUnderscore);
+        assert_eq!(
+            app.default_cursor_behavior(&state),
+            DefaultCursorBehavior::InactiveUnderscore
+        );
     }
 }

@@ -100,11 +100,19 @@ fn toggle_sidebar(state: &mut State) {
     state.sidebar_open = !state.sidebar_open;
     state.status = format!(
         "sidebar {}",
-        if state.sidebar_open { "opened" } else { "closed" }
+        if state.sidebar_open {
+            "opened"
+        } else {
+            "closed"
+        }
     );
 }
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
+fn page_spec(
+    _view: &View,
+    _state: &State,
+    _focus: Option<&FocusTarget<Control>>,
+) -> PageSpec<AppTypes> {
     PageSpec::new()
         .button(Control::ToggleSidebar, Action::ToggleSidebar)
         .button(Control::SaveConfig, Action::SaveConfig)
@@ -117,9 +125,21 @@ fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>
 fn action_registry() -> ActionRegistry<Action> {
     let mut registry = ActionRegistry::from_entries(Vec::new());
     registry.extend([
-        BindableActionInfo::new(Action::ToggleSidebar, "toggle_sidebar", "Show/hide the sidebar"),
-        BindableActionInfo::new(Action::SaveConfig, "save_config", "Write keybindings to config.toml"),
-        BindableActionInfo::new(Action::CycleToggleKey, "cycle_toggle_key", "Rebind the sidebar key"),
+        BindableActionInfo::new(
+            Action::ToggleSidebar,
+            "toggle_sidebar",
+            "Show/hide the sidebar",
+        ),
+        BindableActionInfo::new(
+            Action::SaveConfig,
+            "save_config",
+            "Write keybindings to config.toml",
+        ),
+        BindableActionInfo::new(
+            Action::CycleToggleKey,
+            "cycle_toggle_key",
+            "Rebind the sidebar key",
+        ),
     ]);
     registry
 }
@@ -145,7 +165,8 @@ fn build_app(config_toml: &str) -> Result<App> {
 /// `app.key_for` is the crate's typed "which key does X?" lookup; we just add
 /// the display fallback for an unbound action.
 fn current_key(app: &App, action: &Action) -> String {
-    app.key_for(action).unwrap_or_else(|| "(unbound)".to_string())
+    app.key_for(action)
+        .unwrap_or_else(|| "(unbound)".to_string())
 }
 
 fn main() -> Result<()> {
@@ -166,12 +187,22 @@ fn main() -> Result<()> {
         let toggle_key = current_key(&app, &Action::ToggleSidebar);
         let save_key = current_key(&app, &Action::SaveConfig);
         let cycle_key = current_key(&app, &Action::CycleToggleKey);
-        let quit_key = app.key_for_navigation(NavigationAction::Quit)
+        let quit_key = app
+            .key_for_navigation(NavigationAction::Quit)
             .unwrap_or_else(|| "(unbound)".to_string());
         let buttons = [
-            (Control::ToggleSidebar, format!("Toggle sidebar  ({toggle_key})")),
-            (Control::SaveConfig, format!("Save to config.toml  ({save_key})")),
-            (Control::CycleToggleKey, format!("Rebind toggle key  ({cycle_key})")),
+            (
+                Control::ToggleSidebar,
+                format!("Toggle sidebar  ({toggle_key})"),
+            ),
+            (
+                Control::SaveConfig,
+                format!("Save to config.toml  ({save_key})"),
+            ),
+            (
+                Control::CycleToggleKey,
+                format!("Rebind toggle key  ({cycle_key})"),
+            ),
             (Control::Quit, format!("Quit  ({quit_key})")),
         ];
         terminal.draw(|frame| {

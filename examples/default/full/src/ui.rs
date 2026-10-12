@@ -116,8 +116,9 @@ fn render_body(frame: &mut Frame, area: Rect, tui: &App, state: &AppState) {
             _ => Direction::Horizontal,
         };
         let count = panes.len() as u32;
-        let constraints: Vec<Constraint> =
-            (0..panes.len()).map(|_| Constraint::Ratio(1, count)).collect();
+        let constraints: Vec<Constraint> = (0..panes.len())
+            .map(|_| Constraint::Ratio(1, count))
+            .collect();
         Layout::default()
             .direction(direction)
             .constraints(constraints)
@@ -140,11 +141,22 @@ fn render_pane(
     focus: Option<FocusTarget<Control>>,
     is_active: bool,
 ) {
-    let border = Style::default().fg(if is_active { Color::Green } else { Color::DarkGray });
+    let border = Style::default().fg(if is_active {
+        Color::Green
+    } else {
+        Color::DarkGray
+    });
     let outer = Block::default()
         .borders(Borders::ALL)
         .border_style(border)
-        .title(format!(" {} ", if is_active { "● active" } else { "○ inactive" }));
+        .title(format!(
+            " {} ",
+            if is_active {
+                "● active"
+            } else {
+                "○ inactive"
+            }
+        ));
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
 
@@ -164,7 +176,9 @@ pub fn render_button(
 ) {
     let focused = matches!(focus, Some(FocusTarget::Button(i)) if i == control);
     let style = if focused {
-        Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(Color::Green)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White)
     };
@@ -206,7 +220,9 @@ fn render_status(
     if let Some(w) = waiting {
         lines.push(Line::from(Span::styled(
             w,
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )));
     } else if !state.message.is_empty() {
         lines.push(Line::from(state.message.as_str()));

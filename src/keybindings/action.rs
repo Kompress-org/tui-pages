@@ -115,9 +115,11 @@ impl NavigationAction {
     pub fn to_effect<C: crate::TuiApplication>(self) -> TuiEffect<C> {
         match self {
             // Spatial page handlers consume directional actions before this linear fallback.
-            NavigationAction::FocusDown | NavigationAction::FocusRight
+            NavigationAction::FocusDown
+            | NavigationAction::FocusRight
             | NavigationAction::FocusNext => TuiEffect::Focus(FocusIntent::Next),
-            NavigationAction::FocusUp | NavigationAction::FocusLeft
+            NavigationAction::FocusUp
+            | NavigationAction::FocusLeft
             | NavigationAction::FocusPrev => TuiEffect::Focus(FocusIntent::Prev),
             NavigationAction::Activate => TuiEffect::Focus(FocusIntent::Activate),
             NavigationAction::LeaveSection => TuiEffect::Focus(FocusIntent::LeaveSection),
@@ -324,12 +326,16 @@ pub fn navigation_action_infos() -> &'static [NavigationActionInfo] {
     NavigationAction::infos()
 }
 
-pub fn navigation_action_outcome<C: crate::TuiApplication>(action: NavigationAction) -> ActionOutcome<C> {
+pub fn navigation_action_outcome<C: crate::TuiApplication>(
+    action: NavigationAction,
+) -> ActionOutcome<C> {
     ActionOutcome::effect(action.to_effect())
 }
 
 /// Dispatch when `action` encodes a [`NavigationAction`] via a one-to-one [`From`] impl.
-pub fn try_standard_navigation_action<C: crate::TuiApplication>(action: &C::Action) -> Option<ActionOutcome<C>>
+pub fn try_standard_navigation_action<C: crate::TuiApplication>(
+    action: &C::Action,
+) -> Option<ActionOutcome<C>>
 where
     C::Action: PartialEq + From<NavigationAction>,
 {
@@ -453,8 +459,6 @@ mod tests {
         let outcome: ActionOutcome<AppTypes> =
             try_standard_navigation_action(&action).expect("nav action");
         assert_eq!(outcome.effects, vec![TuiEffect::Focus(FocusIntent::Next)]);
-        assert!(
-            try_standard_navigation_action::<AppTypes>(&TestAction::Custom).is_none()
-        );
+        assert!(try_standard_navigation_action::<AppTypes>(&TestAction::Custom).is_none());
     }
 }

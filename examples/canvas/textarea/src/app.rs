@@ -64,7 +64,11 @@ impl TuiActionHandler<AppTypes, State> for Handler {
     }
 }
 
-fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
+fn page_spec(
+    _view: &View,
+    _state: &State,
+    _focus: Option<&FocusTarget<Control>>,
+) -> PageSpec<AppTypes> {
     PageSpec::new()
         .focus(PageFocusBuilder::new().target(FocusTarget::Component(crate::EDITOR_ID)))
         .button(Control::Clear, Action::Clear)

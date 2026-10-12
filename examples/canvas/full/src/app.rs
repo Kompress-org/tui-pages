@@ -160,14 +160,20 @@ impl Default for AppState {
 }
 
 impl canvas::CanvasWidgetState for AppState {
-    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(
+        &self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasFormEditorHost> {
         match (self.view, id) {
             (View::Form, FORM_EDITOR) => Some(&self.form),
             _ => None,
         }
     }
 
-    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor(
+        &mut self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
         match (self.view, id) {
             (View::Form, FORM_EDITOR) => Some(&mut self.form),
             _ => None,
@@ -194,7 +200,10 @@ impl canvas::CanvasWidgetState for AppState {
         }
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+    fn canvas_textarea_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
         match (self.view, focus_index) {
             (View::Editor, TEXT_EDITOR) => Some(&mut self.entered),
             _ => None,
@@ -252,10 +261,7 @@ impl TuiActionHandler<AppTypes, AppState> for Handler {
     }
 }
 
-fn global_action(
-    action: &Action,
-    state: &mut AppState,
-) -> Option<ActionOutcome<AppTypes>> {
+fn global_action(action: &Action, state: &mut AppState) -> Option<ActionOutcome<AppTypes>> {
     Some(match action {
         Action::Login | Action::ClearEditor => return None,
         Action::Quit => ActionOutcome::effect(TuiEffect::Quit),

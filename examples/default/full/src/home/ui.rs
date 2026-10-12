@@ -32,6 +32,12 @@ pub fn render(frame: &mut Frame, area: Rect, focus: Option<FocusTarget<Control>>
         rows[0],
     );
 
-    crate::ui::render_button(frame, rows[1], logic::BUTTONS[0], focus.clone(), Control::OpenNotes);
+    crate::ui::render_button(
+        frame,
+        rows[1],
+        logic::BUTTONS[0],
+        focus.clone(),
+        Control::OpenNotes,
+    );
     crate::ui::render_button(frame, rows[2], logic::BUTTONS[1], focus, Control::OpenHelp);
 }

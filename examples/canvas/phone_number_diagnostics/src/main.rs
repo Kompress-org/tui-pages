@@ -1,7 +1,7 @@
 // examples/canvas/phone_number_diagnostics/src/main.rs
 use anyhow::Result;
-use ratatui::{Terminal, backend::CrosstermBackend};
-use tui_pages::{ThemeManager, canvas, canvas::DataProvider, prelude::*};
+use ratatui::{backend::CrosstermBackend, Terminal};
+use tui_pages::{canvas, canvas::DataProvider, prelude::*, ThemeManager};
 
 struct PhoneField {
     name: &'static str,
@@ -86,9 +86,7 @@ impl DataProvider for FormData {
 
     fn field_name(&self, index: usize) -> &str {
         match index {
-            Self::NUMBER_INDEX => {
-                "Slovakia default (international, with extension)"
-            }
+            Self::NUMBER_INDEX => "Slovakia default (international, with extension)",
             Self::EXTENSION_INDEX => "Extension",
             _ => self
                 .static_field_index(index)
@@ -168,11 +166,17 @@ impl State {
 }
 
 impl canvas::CanvasWidgetState for State {
-    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(
+        &self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasFormEditorHost> {
         (id == EDITOR_ID).then_some(&self.editor as &dyn canvas::CanvasFormEditorHost)
     }
 
-    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor(
+        &mut self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&mut dyn canvas::CanvasFormEditorHost> {
         (id == EDITOR_ID).then_some(&mut self.editor)
     }
 }
@@ -191,9 +195,7 @@ impl TuiApplication for AppTypes {
 
 fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
     let focus = PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(EDITOR_ID));
-    PageSpec::new()
-        .focus(focus)
-        .canvas_editor(&state.editor)
+    PageSpec::new().focus(focus).canvas_editor(&state.editor)
 }
 
 fn build() -> TuiPages<AppTypes> {

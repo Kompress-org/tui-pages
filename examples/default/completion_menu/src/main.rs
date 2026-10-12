@@ -2,15 +2,15 @@
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::{
-    Frame, Terminal,
     backend::CrosstermBackend,
     layout::{Constraint, Direction, Layout},
     widgets::{Block, Borders, Paragraph},
+    Frame, Terminal,
 };
 use tui_pages::completion_menu::{
-    CompletionDescriptionTheme, CompletionEntry, CompletionMenuData, CompletionMenuTheme,
     completion_description_height, completion_menu_height, render_completion_description,
-    render_completion_menu,
+    render_completion_menu, CompletionDescriptionTheme, CompletionEntry, CompletionMenuData,
+    CompletionMenuTheme,
 };
 
 fn source_entries() -> Vec<CompletionEntry> {
@@ -58,7 +58,10 @@ fn source_entries() -> Vec<CompletionEntry> {
         CompletionEntry::new("pane-close", "Close the current pane"),
         CompletionEntry::new("pane-focus-next", "Focus the next pane"),
         CompletionEntry::new("pane-focus-previous", "Focus the previous pane"),
-        CompletionEntry::new("pane-split-horizontal", "Split the current pane horizontally"),
+        CompletionEntry::new(
+            "pane-split-horizontal",
+            "Split the current pane horizontally",
+        ),
         CompletionEntry::new("pane-split-vertical", "Split the current pane vertically"),
         CompletionEntry::new("quit", "Exit the application"),
         CompletionEntry::new("quit-all", "Exit and close every buffer"),
@@ -78,7 +81,10 @@ fn source_entries() -> Vec<CompletionEntry> {
         CompletionEntry::new("tutorial", "Open the interactive tutorial"),
         CompletionEntry::new("undo", "Undo the last change"),
         CompletionEntry::new("unindent", "Unindent the selected lines"),
-        CompletionEntry::new("workspace-diagnostics", "Show diagnostics across the workspace"),
+        CompletionEntry::new(
+            "workspace-diagnostics",
+            "Show diagnostics across the workspace",
+        ),
         CompletionEntry::new("workspace-symbols", "Search symbols across the workspace"),
         CompletionEntry::new("write-all", "Save every modified document"),
         CompletionEntry::new("write", "Save the current document"),
@@ -180,12 +186,7 @@ fn render(frame: &mut Frame, input: &str, menu: &CompletionMenuData, message: &s
         menu,
         &CompletionDescriptionTheme::default(),
     );
-    render_completion_menu(
-        frame,
-        sections[2],
-        menu,
-        &CompletionMenuTheme::default(),
-    );
+    render_completion_menu(frame, sections[2], menu, &CompletionMenuTheme::default());
     frame.render_widget(Paragraph::new(format!(":{input}")), sections[3]);
     let cursor_x = sections[3]
         .x

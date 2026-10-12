@@ -66,7 +66,11 @@ pub fn render(
                     }),
             )
             .highlight_symbol("> ")
-            .highlight_style(Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+            .highlight_style(
+                Style::default()
+                    .fg(Color::Green)
+                    .add_modifier(Modifier::BOLD),
+            ),
         cols[0],
         &mut list_state,
     );
@@ -76,7 +80,13 @@ pub fn render(
         .constraints([Constraint::Length(3), Constraint::Min(0)])
         .split(cols[1]);
 
-    crate::ui::render_button(frame, rows[0], "Back to Home", focus.clone(), Control::BackHome);
+    crate::ui::render_button(
+        frame,
+        rows[0],
+        "Back to Home",
+        focus.clone(),
+        Control::BackHome,
+    );
 
     let detail = match state.selected_note {
         Some(i) => format!("Selected:\n\n  {}", logic::NOTES[i]),

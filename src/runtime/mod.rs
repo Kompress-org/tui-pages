@@ -7,12 +7,8 @@ pub use report::{RuntimeBindingNotice, RuntimeKeybindingReport};
 use crate::canvas::CanvasMutation;
 use crate::command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 use crate::focus::{FocusController, FocusIntent, FocusManager, FocusTarget, FocusWrap};
-use crate::input::{
-    InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, parse_binding,
-};
-use crate::input::routing::{
-    InputRouter, LayerOwner, LayerResult, RoutingResult, layer_order,
-};
+use crate::input::routing::{InputRouter, LayerOwner, LayerResult, RoutingResult, layer_order};
+use crate::input::{InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, parse_binding};
 use crate::interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
 use crate::keybindings::{
     ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingStore, BindingTarget,

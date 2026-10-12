@@ -2,16 +2,13 @@
 use tui_pages::prelude::*;
 
 use super::logic;
-use crate::app::{AppTypes, Action, AppState, Control};
+use crate::app::{Action, AppState, AppTypes, Control};
 
 pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     // The item count rides along with the section, so the runtime can step
     // through the list on its own once it's entered.
     PageSpec::new()
-        .focus(
-            PageFocusBuilder::new()
-                .section_with_items(logic::SECTION, logic::NOTES.len()),
-        )
+        .focus(PageFocusBuilder::new().section_with_items(logic::SECTION, logic::NOTES.len()))
         .button(Control::BackHome, Action::GotoHome)
         .modes(vec![modes::GENERAL, modes::GLOBAL])
 }

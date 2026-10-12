@@ -2,10 +2,10 @@
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::{
-    Frame, Terminal,
     backend::CrosstermBackend,
     layout::Alignment,
     widgets::{Block, Borders, Paragraph},
+    Frame, Terminal,
 };
 use tui_pages::key_menu::{self, KeyMenuData, KeyMenuTheme};
 use tui_pages::{FocusController, FocusIntent, FocusManager};
@@ -77,9 +77,11 @@ fn main() -> Result<()> {
 fn render(frame: &mut Frame, focus: &FocusManager<(), KeyMenuData>, message: &str) {
     let area = frame.area();
     frame.render_widget(
-        Paragraph::new(message)
-            .alignment(Alignment::Center)
-            .block(Block::default().borders(Borders::ALL).title(" Key menu example ")),
+        Paragraph::new(message).alignment(Alignment::Center).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Key menu example "),
+        ),
         area,
     );
 

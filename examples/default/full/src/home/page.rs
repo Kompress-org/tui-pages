@@ -1,7 +1,7 @@
 // examples/default/full/src/home/page.rs
 use tui_pages::prelude::*;
 
-use crate::app::{AppTypes, Action, AppState, Control};
+use crate::app::{Action, AppState, AppTypes, Control};
 
 pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     PageSpec::new()

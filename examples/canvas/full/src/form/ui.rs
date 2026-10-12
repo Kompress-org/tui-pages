@@ -30,7 +30,9 @@ pub fn render(
     ])
     .split(rows[1]);
     for (index, (control, label)) in [Control::Login, Control::OpenEditor, Control::OpenHelp]
-        .into_iter().zip(logic::BUTTONS.iter()).enumerate()
+        .into_iter()
+        .zip(logic::BUTTONS.iter())
+        .enumerate()
     {
         crate::ui::render_button(
             frame,

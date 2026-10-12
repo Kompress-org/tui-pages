@@ -55,7 +55,10 @@ pub struct State {
 }
 
 impl canvas::CanvasWidgetState for State {
-    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn canvas::CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(
+        &self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&dyn canvas::CanvasFormEditorHost> {
         match id {
             EDITOR_ID => Some(&self.editor),
             _ => None,

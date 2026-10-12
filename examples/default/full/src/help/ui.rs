@@ -10,10 +10,16 @@ use ratatui::{
 pub fn render(frame: &mut Frame, area: Rect) {
     let keys = [
         ("Tab / Shift+Tab", "cycle focus"),
-        ("Enter", "select (enter section / pick item / activate button)"),
+        (
+            "Enter",
+            "select (enter section / pick item / activate button)",
+        ),
         ("Esc", "leave section / close palette"),
         ("j / k  or  down / up", "move within a section"),
-        ("g h | g n | g ?", "jump to Home / Notes / Help  (multi-key chord)"),
+        (
+            "g h | g n | g ?",
+            "jump to Home / Notes / Help  (multi-key chord)",
+        ),
         ("[  ]  x", "prev / next / close buffer"),
         ("Ctrl+S / Ctrl+D", "split pane vertical / horizontal"),
         ("Ctrl+N / Ctrl+W", "next pane / close pane"),
@@ -28,7 +34,10 @@ pub fn render(frame: &mut Frame, area: Rect) {
         )),
         Line::from(""),
     ];
-    lines.extend(keys.iter().map(|(key, desc)| Line::from(format!("{key:<22}{desc}"))));
+    lines.extend(
+        keys.iter()
+            .map(|(key, desc)| Line::from(format!("{key:<22}{desc}"))),
+    );
 
     frame.render_widget(
         Paragraph::new(lines).block(Block::default().borders(Borders::ALL).title(" Help ")),

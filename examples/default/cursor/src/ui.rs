@@ -21,8 +21,8 @@ pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget<Control>>
     ])
     .margin(1)
     .split(frame.area());
-    let buttons = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(rows[1]);
+    let buttons =
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).split(rows[1]);
 
     let body = match view {
         View::Home => "Home page\nMove the mouse over a button and click it.",
@@ -42,7 +42,11 @@ pub fn render(frame: &mut Frame, view: View, focus: Option<FocusTarget<Control>>
         },
         "Quit",
     ];
-    for (index, (control, label)) in [Control::Primary, Control::Quit].into_iter().zip(labels).enumerate() {
+    for (index, (control, label)) in [Control::Primary, Control::Quit]
+        .into_iter()
+        .zip(labels)
+        .enumerate()
+    {
         let focused = focus == Some(FocusTarget::Button(control));
         let style = if focused {
             Style::default()

@@ -98,7 +98,11 @@ impl TuiActionHandler<AppTypes, AppState> for Handler {
     }
 }
 
-fn page_spec(_view: &View, _state: &AppState, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
+fn page_spec(
+    _view: &View,
+    _state: &AppState,
+    _focus: Option<&FocusTarget<Control>>,
+) -> PageSpec<AppTypes> {
     PageSpec::new()
         .button(Control::Delete, Action::RequestDelete)
         .button(Control::Quit, Action::Quit)

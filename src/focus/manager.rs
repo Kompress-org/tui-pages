@@ -273,8 +273,12 @@ impl<O, M> FocusManager<O, M> {
     }
 
     pub fn exit_canvas_forward(&mut self) {
-        if self.overlay.is_some() || self.entered_section.is_some()
-            || !self.targets.get(self.index).is_some_and(FocusTarget::is_canvas)
+        if self.overlay.is_some()
+            || self.entered_section.is_some()
+            || !self
+                .targets
+                .get(self.index)
+                .is_some_and(FocusTarget::is_canvas)
         {
             return;
         }
@@ -287,8 +291,12 @@ impl<O, M> FocusManager<O, M> {
     }
 
     pub fn exit_canvas_backward(&mut self) {
-        if self.overlay.is_some() || self.entered_section.is_some()
-            || !self.targets.get(self.index).is_some_and(FocusTarget::is_canvas)
+        if self.overlay.is_some()
+            || self.entered_section.is_some()
+            || !self
+                .targets
+                .get(self.index)
+                .is_some_and(FocusTarget::is_canvas)
         {
             return;
         }
@@ -332,7 +340,12 @@ impl<O, M> FocusManager<O, M> {
         }
     }
 
-    pub fn enter_section_at(&mut self, section_id: crate::SectionId, item_count: usize, item_index: usize) {
+    pub fn enter_section_at(
+        &mut self,
+        section_id: crate::SectionId,
+        item_count: usize,
+        item_index: usize,
+    ) {
         if item_count == 0 {
             return;
         }
@@ -395,9 +408,10 @@ impl<O: Clone + PartialEq, M> FocusManager<O, M> {
         if self.targets != targets {
             let retained_index = self.targets.get(self.index).and_then(|previous| {
                 targets.iter().position(|candidate| {
-                    candidate == previous || previous.component_id().is_some_and(|id| {
-                        candidate.component_id() == Some(id)
-                    })
+                    candidate == previous
+                        || previous
+                            .component_id()
+                            .is_some_and(|id| candidate.component_id() == Some(id))
                 })
             });
             self.targets = targets;
@@ -519,7 +533,11 @@ impl<O: Clone + PartialEq, M> FocusController<O, M> for FocusManager<O, M> {
             FocusIntent::Close(target) => self.close_overlay(target),
             FocusIntent::Toggle(target) => self.toggle_overlay(target),
             FocusIntent::RegisterPage(targets) => self.register_page(targets),
-            FocusIntent::RegisterPageSpec { targets, section_items, target } => {
+            FocusIntent::RegisterPageSpec {
+                targets,
+                section_items,
+                target,
+            } => {
                 self.register_page(targets);
                 self.set_section_items(section_items);
                 if let Some(target) = target {

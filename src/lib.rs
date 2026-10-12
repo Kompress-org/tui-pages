@@ -98,15 +98,15 @@ pub use ::canvas::{
 };
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 pub use focus::{
-    ComponentId, FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap, Focusable, SectionId,
-    OverlayFocus, PageFocusBuilder,
+    ComponentId, FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap,
+    Focusable, OverlayFocus, PageFocusBuilder, SectionId,
 };
 pub use input::{
     BindableActionInfo, BindingAnalysis, BindingCatalog, BindingConflict, BindingInfo,
     BindingLayer, BindingSource, CanvasRoutingPrecedence, ChordSequenceTracker, HintTarget,
     InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, ParseKeyError, PipelineResponse,
-    analyze_keymap_bindings, navigation_bindable_actions, parse_binding,
-    parse_key, try_parse_binding, try_parse_key,
+    analyze_keymap_bindings, navigation_bindable_actions, parse_binding, parse_key,
+    try_parse_binding, try_parse_key,
 };
 pub use interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
 pub use keybindings::{
@@ -143,8 +143,8 @@ pub use runtime::CommandLineAreas;
 pub use runtime::{
     ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
     PageSpec, RuntimeBindingNotice, RuntimeContext, RuntimeKeybindingReport, TuiActionHandler,
-    TuiApplication, TuiHooks, TuiEffect, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput, TuiPagesResult,
-    TuiPagesStatus, modes,
+    TuiApplication, TuiEffect, TuiHooks, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput,
+    TuiPagesResult, TuiPagesStatus, modes,
 };
 pub use terminal::{TerminalGuard, enter as enter_terminal};
 
@@ -165,15 +165,15 @@ pub mod prelude {
     pub use crate::terminal;
     pub use crate::{
         ActionContext, ActionOutcome, ActionRegistry, ActionRouting, BindableActionInfo,
-        BindingNotice, BindingStore, BuiltinNavigationPreset, ComponentId, SectionId, FocusController, FocusIntent,
-        FocusManager, FocusQuery, FocusTarget, FocusWrap, KeyChord, KeybindingConfig,
+        BindingNotice, BindingStore, BuiltinNavigationPreset, ComponentId, FocusController,
+        FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap, KeyChord, KeybindingConfig,
         KeybindingConfigError, KeybindingReport, ModeId, NavigationAction, NavigationActionInfo,
         NavigationConflictPolicy, NavigationPreset, NavigationPresetError, NavigationPresetIssue,
         NoCanvasHooks, PageFn, PageFocusBuilder, PageProvider, PageSpec,
         ParseBuiltinNavigationPresetError, ParseKeyError, RoutingOutcome, RuntimeContext,
-        TerminalGuard, TuiActionHandler, TuiApplication, TuiHooks, TuiEffect, TuiPages,
-        TuiPagesOutput, TuiPagesResult, TuiPagesStatus, VimAction, define_buttons, modes, parse_binding,
-        try_parse_binding,
+        SectionId, TerminalGuard, TuiActionHandler, TuiApplication, TuiEffect, TuiHooks, TuiPages,
+        TuiPagesOutput, TuiPagesResult, TuiPagesStatus, VimAction, define_buttons, modes,
+        parse_binding, try_parse_binding,
     };
     pub use crate::{
         apply_navigation_preset_toml, emacs_preset_toml, helix_preset_toml,

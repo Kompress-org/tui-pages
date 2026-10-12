@@ -161,12 +161,7 @@ impl KeybindingConfig {
                 .cloned()
                 .unwrap_or_default();
 
-            Self::from_keymap_parts(
-                keymap,
-                keymap_issues,
-                canvas_preset,
-                canvas_overrides,
-            )
+            Self::from_keymap_parts(keymap, keymap_issues, canvas_preset, canvas_overrides)
         }
 
         #[cfg(not(feature = "canvas"))]
@@ -208,12 +203,7 @@ impl KeybindingConfig {
         keymap: RawKeymap,
         canvas_preset: BuiltinCanvasKeybindingPreset,
     ) -> Result<Self, KeybindingConfigError> {
-        Self::from_keymap_parts(
-            keymap,
-            Vec::new(),
-            canvas_preset,
-            Map::new(),
-        )
+        Self::from_keymap_parts(keymap, Vec::new(), canvas_preset, Map::new())
     }
 
     #[cfg(feature = "canvas")]

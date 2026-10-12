@@ -84,12 +84,7 @@ fn render_tabs(frame: &mut Frame, area: Rect, view: View) {
     );
 }
 
-fn render_button(
-    frame: &mut Frame,
-    area: Rect,
-    label: &str,
-    focused: bool,
-) {
+fn render_button(frame: &mut Frame, area: Rect, label: &str, focused: bool) {
     let style = if focused {
         Style::default()
             .fg(Color::Green)

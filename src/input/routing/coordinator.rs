@@ -208,7 +208,10 @@ mod tests {
             .unwrap();
 
         assert!(matches!(result, RoutingResult::Waiting { .. }));
-        assert_eq!(router.prefix(), &[KeyChord::new(KeyCode::Char('g'), KeyModifiers::NONE)]);
+        assert_eq!(
+            router.prefix(),
+            &[KeyChord::new(KeyCode::Char('g'), KeyModifiers::NONE)]
+        );
         assert!(router.is_active());
     }
 

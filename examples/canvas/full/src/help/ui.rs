@@ -15,8 +15,14 @@ pub fn render(frame: &mut Frame, area: Rect) {
         &mut lines,
         &[
             ("Tab / Shift+Tab", "cycle focus (canvas fields -> buttons)"),
-            ("j / k  or  h / l", "move focus; inside a widget, move within it"),
-            ("g f | g e | g ?", "jump to Form / Editor / Help  (multi-key chord)"),
+            (
+                "j / k  or  h / l",
+                "move focus; inside a widget, move within it",
+            ),
+            (
+                "g f | g e | g ?",
+                "jump to Form / Editor / Help  (multi-key chord)",
+            ),
             (":", "open the command palette  (try :f  :e  :?  :q)"),
             ("Ctrl+C", "quit"),
         ],
@@ -36,7 +42,10 @@ pub fn render(frame: &mut Frame, area: Rect) {
     keys(
         &mut lines,
         &[
-            ("(edit Role)", "the role list opens automatically; type to filter"),
+            (
+                "(edit Role)",
+                "the role list opens automatically; type to filter",
+            ),
             ("Up / Down", "move the highlighted role"),
             ("Enter / Tab", "accept the highlighted role"),
             ("Esc", "close the list without choosing"),

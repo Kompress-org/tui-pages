@@ -13,9 +13,9 @@ use crate::input::{
     CanvasRoutingPrecedence, InputHint, KeyChord, KeyMap,
 };
 use crate::runtime::{
-    ActionContext, ActionOutcome, TuiApplication, CanvasHooks, InputLayerContext, KeyHook, KeyHookKind,
-    KeyHookOutcome, KeyHookRouting, ModeId, PageSpec, TuiEffect, TuiPagesBuilder, TuiPagesStatus,
-    modes,
+    ActionContext, ActionOutcome, CanvasHooks, InputLayerContext, KeyHook, KeyHookKind,
+    KeyHookOutcome, KeyHookRouting, ModeId, PageSpec, TuiApplication, TuiEffect, TuiPagesBuilder,
+    TuiPagesStatus, modes,
 };
 use ::canvas::{InteractionIntent, InteractionMovement};
 use crossterm::{
@@ -105,11 +105,11 @@ pub use ::canvas::keybindings::{
     try_parse_binding as try_parse_canvas_binding,
 };
 pub use ::canvas::{
-    ALL_CANVAS_KEY_ACTIONS, BuiltinCanvasKeybindingPreset, CanvasActionBinding, CanvasActionKeyBinding,
-    CanvasKeyBindingEntry, CanvasKeyBindings, CanvasKeybindingConflictKind,
-    CanvasKeybindingProfile, KeyEventOutcome,
-    default_builtin_action_bindings, default_emacs_action_bindings, default_helix_action_bindings,
-    default_vim_action_bindings, display_binding, preset,
+    ALL_CANVAS_KEY_ACTIONS, BuiltinCanvasKeybindingPreset, CanvasActionBinding,
+    CanvasActionKeyBinding, CanvasKeyBindingEntry, CanvasKeyBindings, CanvasKeybindingConflictKind,
+    CanvasKeybindingProfile, KeyEventOutcome, default_builtin_action_bindings,
+    default_emacs_action_bindings, default_helix_action_bindings, default_vim_action_bindings,
+    display_binding, preset,
 };
 
 // --- Cursor style ---

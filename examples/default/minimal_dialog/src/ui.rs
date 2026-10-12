@@ -40,8 +40,20 @@ pub fn render(frame: &mut Frame, tui: &App, state: &AppState) {
         rows[0],
     );
 
-    render_button(frame, rows[1], "Delete an item", tui.is_focused(Control::Delete), styles);
-    render_button(frame, rows[2], "Quit", tui.is_focused(Control::Quit), styles);
+    render_button(
+        frame,
+        rows[1],
+        "Delete an item",
+        tui.is_focused(Control::Delete),
+        styles,
+    );
+    render_button(
+        frame,
+        rows[2],
+        "Quit",
+        tui.is_focused(Control::Quit),
+        styles,
+    );
 
     let message_fg = styles.warning.fg.unwrap_or(Color::Yellow);
     frame.render_widget(
@@ -67,13 +79,7 @@ pub fn render(frame: &mut Frame, tui: &App, state: &AppState) {
     }
 }
 
-fn render_button(
-    frame: &mut Frame,
-    area: Rect,
-    label: &str,
-    focused: bool,
-    styles: &ThemeStyles,
-) {
+fn render_button(frame: &mut Frame, area: Rect, label: &str, focused: bool, styles: &ThemeStyles) {
     // While a dialog is open, focus is on a ModalItem, so neither page
     // button is highlighted — exactly what we want for a modal.
     let style = if focused {
@@ -81,8 +87,7 @@ fn render_button(
             .fg(styles.text_focus.fg.unwrap_or(Color::Green))
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default()
-            .fg(styles.text.fg.unwrap_or(Color::White))
+        Style::default().fg(styles.text.fg.unwrap_or(Color::White))
     };
     frame.render_widget(
         Paragraph::new(label)

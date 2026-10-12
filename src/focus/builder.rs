@@ -80,7 +80,9 @@ mod tests {
 
     #[test]
     fn form_editor_has_one_stable_page_focus_target() {
-        let targets = PageFocusBuilder::<()>::new().target(FocusTarget::Component(crate::ComponentId(0))).build();
+        let targets = PageFocusBuilder::<()>::new()
+            .target(FocusTarget::Component(crate::ComponentId(0)))
+            .build();
         assert_eq!(targets, vec![FocusTarget::Component(crate::ComponentId(0))]);
     }
 }

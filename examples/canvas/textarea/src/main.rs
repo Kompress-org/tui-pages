@@ -53,7 +53,10 @@ impl canvas::CanvasWidgetState for State {
         }
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+    fn canvas_textarea_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
         match focus_index {
             EDITOR_ID => Some(&mut self.entered),
             _ => None,
@@ -115,7 +118,7 @@ fn render(
     state: &mut State,
 ) {
     let rows = Layout::vertical([
-        Constraint::Min(3),     // the textarea
+        Constraint::Min(3),    // the textarea
         Constraint::Length(3), // the two buttons
     ])
     .split(frame.area());
@@ -190,7 +193,16 @@ fn main() -> Result<()> {
         };
         let mode = state.body.mode();
 
-        terminal.draw(|frame| render(frame, focused_button, on_textarea, state.entered, mode, &mut state))?;
+        terminal.draw(|frame| {
+            render(
+                frame,
+                focused_button,
+                on_textarea,
+                state.entered,
+                mode,
+                &mut state,
+            )
+        })?;
 
         let Event::Key(key) = crossterm::event::read()? else {
             continue;

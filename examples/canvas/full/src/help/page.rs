@@ -1,7 +1,7 @@
 // examples/canvas/full/src/help/page.rs
 use tui_pages::prelude::*;
 
-use crate::app::{AppTypes, Action, AppState};
+use crate::app::{Action, AppState, AppTypes};
 
 // Help has nothing to focus and no actions of its own — it only declares the
 // modes its keys live in.

@@ -326,7 +326,6 @@ fn allocate_sizes(available: u16, panes: &[PaneSpec<'_>], state: &mut PaneGroupS
         .collect()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

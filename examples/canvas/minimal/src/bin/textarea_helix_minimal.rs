@@ -1,10 +1,6 @@
 // examples/canvas/minimal/src/bin/textarea_helix_minimal.rs
 use anyhow::Result;
-use ratatui::{
-    backend::CrosstermBackend,
-    widgets::Block,
-    Frame, Terminal,
-};
+use ratatui::{backend::CrosstermBackend, widgets::Block, Frame, Terminal};
 use tui_pages::{canvas, prelude::*};
 
 struct State {
@@ -39,7 +35,10 @@ impl canvas::CanvasWidgetState for State {
         (focus_index == EDITOR_ID).then_some(&mut self.textarea)
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+    fn canvas_textarea_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
         (focus_index == EDITOR_ID).then_some(&mut self.entered)
     }
 
@@ -68,7 +67,8 @@ impl TuiApplication for AppTypes {
 }
 
 fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
-    PageSpec::new().focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(EDITOR_ID)))
+    PageSpec::new()
+        .focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(EDITOR_ID)))
 }
 
 fn build() -> TuiPages<AppTypes> {

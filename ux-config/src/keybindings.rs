@@ -23,20 +23,10 @@ pub struct Keybinding {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeybindingIssue {
     RootNotTable,
-    SectionNotTable {
-        section: String,
-    },
-    ModeNotString {
-        section: String,
-    },
-    BindingsNotStringList {
-        section: String,
-        action: String,
-    },
-    EmptyBindings {
-        section: String,
-        action: String,
-    },
+    SectionNotTable { section: String },
+    ModeNotString { section: String },
+    BindingsNotStringList { section: String, action: String },
+    EmptyBindings { section: String, action: String },
 }
 
 impl fmt::Display for KeybindingIssue {
@@ -47,7 +37,10 @@ impl fmt::Display for KeybindingIssue {
                 write!(formatter, "keybinding section {section:?} must be a table")
             }
             Self::ModeNotString { section } => {
-                write!(formatter, "keybinding section {section:?} has a non-string mode")
+                write!(
+                    formatter,
+                    "keybinding section {section:?} has a non-string mode"
+                )
             }
             Self::BindingsNotStringList { section, action } => write!(
                 formatter,
@@ -119,16 +112,19 @@ impl KeybindingDocument {
     pub fn merged(&self, overlay: &Self) -> Self {
         let mut sections = BTreeMap::<String, KeybindingSection>::new();
         for section in self.sections.iter().chain(&overlay.sections) {
-            let target = sections
-                .entry(section.name.clone())
-                .or_insert_with(|| KeybindingSection {
-                    name: section.name.clone(),
-                    mode: section.mode.clone(),
-                    bindings: Vec::new(),
-                });
+            let target =
+                sections
+                    .entry(section.name.clone())
+                    .or_insert_with(|| KeybindingSection {
+                        name: section.name.clone(),
+                        mode: section.mode.clone(),
+                        bindings: Vec::new(),
+                    });
             target.mode = section.mode.clone();
             for binding in &section.bindings {
-                target.bindings.retain(|existing| existing.name != binding.name);
+                target
+                    .bindings
+                    .retain(|existing| existing.name != binding.name);
                 target.bindings.push(binding.clone());
             }
         }
@@ -266,15 +262,16 @@ mod tests {
         )
         .unwrap()
         .document;
-        let overlay = KeybindingDocument::from_toml(
-            "[keymap.global]\nsave = [\"ctrl+w\"]\n",
-        )
-        .unwrap()
-        .document;
+        let overlay = KeybindingDocument::from_toml("[keymap.global]\nsave = [\"ctrl+w\"]\n")
+            .unwrap()
+            .document;
 
         let merged = base.merged(&overlay);
         assert_eq!(merged.sections[0].bindings.len(), 2);
-        assert_eq!(merged.sections[0].bindings[1].keys, vec!["ctrl+w".to_string()]);
+        assert_eq!(
+            merged.sections[0].bindings[1].keys,
+            vec!["ctrl+w".to_string()]
+        );
     }
 
     #[test]

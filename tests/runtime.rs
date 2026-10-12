@@ -1,9 +1,9 @@
 // tests/runtime.rs
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{
-    ActionContext, ActionOutcome, FocusIntent, FocusTarget, KeyChord, NavigationAction, PageSpec,
-    RuntimeContext, TuiApplication, PageFn, NoCanvasHooks, TuiActionHandler, TuiEffect, TuiPages, TuiPagesStatus, modes,
-    navigation_action_outcome,
+    ActionContext, ActionOutcome, FocusIntent, FocusTarget, KeyChord, NavigationAction,
+    NoCanvasHooks, PageFn, PageSpec, RuntimeContext, TuiActionHandler, TuiApplication, TuiEffect,
+    TuiPages, TuiPagesStatus, modes, navigation_action_outcome,
 };
 
 struct AppTypes;
@@ -263,9 +263,10 @@ fn text_mapper_does_not_hijack_non_canvas_text_targets() {
 fn command_line_reservation_splits_bottom_row_from_page_area() {
     use ratatui::layout::Rect;
 
-    let pages = |_view: &View, _state: &State, _focus: Option<&FocusTarget<usize>>| -> PageSpec<AppTypes> {
-        PageSpec::new()
-    };
+    let pages = |_view: &View,
+                 _state: &State,
+                 _focus: Option<&FocusTarget<usize>>|
+     -> PageSpec<AppTypes> { PageSpec::new() };
 
     let tui = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
         .reserve_command_line(true)
@@ -282,9 +283,10 @@ fn command_line_reservation_splits_bottom_row_from_page_area() {
 fn command_line_reservation_gives_command_line_priority_on_tiny_area() {
     use ratatui::layout::Rect;
 
-    let pages = |_view: &View, _state: &State, _focus: Option<&FocusTarget<usize>>| -> PageSpec<AppTypes> {
-        PageSpec::new()
-    };
+    let pages = |_view: &View,
+                 _state: &State,
+                 _focus: Option<&FocusTarget<usize>>|
+     -> PageSpec<AppTypes> { PageSpec::new() };
 
     let tui = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
         .reserve_command_line(true)
@@ -301,9 +303,10 @@ fn command_line_reservation_gives_command_line_priority_on_tiny_area() {
 fn command_line_area_is_absent_when_not_reserved() {
     use ratatui::layout::Rect;
 
-    let pages = |_view: &View, _state: &State, _focus: Option<&FocusTarget<usize>>| -> PageSpec<AppTypes> {
-        PageSpec::new()
-    };
+    let pages = |_view: &View,
+                 _state: &State,
+                 _focus: Option<&FocusTarget<usize>>|
+     -> PageSpec<AppTypes> { PageSpec::new() };
 
     let tui = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
         .reserve_command_line(false)
@@ -435,16 +438,22 @@ impl TuiActionHandler<UnlayeredAppTypes, TraceState> for UnlayeredHandler {
 }
 
 fn layered_page_spec<C: TuiApplication<View = View, Action = LayerAction, Control = usize>>(
-    _view: &View, _state: &TraceState, _focus: Option<&FocusTarget<usize>>,
+    _view: &View,
+    _state: &TraceState,
+    _focus: Option<&FocusTarget<usize>>,
 ) -> PageSpec<C> {
     PageSpec::new()
 }
 
 #[test]
 fn registered_layers_run_in_declared_order_and_handled_stops_bubbling() {
-    let mut tui = TuiPages::<LayerAppTypes>::builder(View::Home, layered_page_spec, LayeredHandler::new(false))
-        .bind(modes::GLOBAL, "x", LayerAction::Nav(NavigationAction::Quit))
-        .build();
+    let mut tui = TuiPages::<LayerAppTypes>::builder(
+        View::Home,
+        layered_page_spec,
+        LayeredHandler::new(false),
+    )
+    .bind(modes::GLOBAL, "x", LayerAction::Nav(NavigationAction::Quit))
+    .build();
     let mut state = TraceState::default();
 
     let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
@@ -457,9 +466,13 @@ fn registered_layers_run_in_declared_order_and_handled_stops_bubbling() {
 
 #[test]
 fn all_layers_continuing_reaches_the_default_handler_exactly_once() {
-    let mut tui = TuiPages::<LayerAppTypes>::builder(View::Home, layered_page_spec, LayeredHandler::new(false))
-        .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
-        .build();
+    let mut tui = TuiPages::<LayerAppTypes>::builder(
+        View::Home,
+        layered_page_spec,
+        LayeredHandler::new(false),
+    )
+    .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
+    .build();
     let mut state = TraceState::default();
 
     let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
@@ -473,9 +486,13 @@ fn all_layers_continuing_reaches_the_default_handler_exactly_once() {
 
 #[test]
 fn none_outcome_is_handled_and_stops_bubbling_without_effects() {
-    let mut tui = TuiPages::<LayerAppTypes>::builder(View::Home, layered_page_spec, LayeredHandler::new(true))
-        .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
-        .build();
+    let mut tui = TuiPages::<LayerAppTypes>::builder(
+        View::Home,
+        layered_page_spec,
+        LayeredHandler::new(true),
+    )
+    .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
+    .build();
     let mut state = TraceState::default();
 
     let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
@@ -488,9 +505,10 @@ fn none_outcome_is_handled_and_stops_bubbling_without_effects() {
 
 #[test]
 fn zero_layer_handler_runs_handle_action() {
-    let mut tui = TuiPages::<UnlayeredAppTypes>::builder(View::Home, layered_page_spec, UnlayeredHandler)
-        .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
-        .build();
+    let mut tui =
+        TuiPages::<UnlayeredAppTypes>::builder(View::Home, layered_page_spec, UnlayeredHandler)
+            .bind(modes::GLOBAL, "x", LayerAction::Unhandled)
+            .build();
     let mut state = TraceState::default();
 
     let output = tui.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
@@ -558,7 +576,9 @@ mod automatic_navigation {
         ) -> Result<ActionOutcome<AppTypes>, Self::Error> {
             state.actions.push(action.clone());
             match action {
-                AppAction::Activate => Ok(ActionOutcome::effect(TuiEffect::Navigate(View::Settings))),
+                AppAction::Activate => {
+                    Ok(ActionOutcome::effect(TuiEffect::Navigate(View::Settings)))
+                }
                 AppAction::Veto => Ok(ActionOutcome::none()),
                 AppAction::Pass => Ok(ActionOutcome::continue_routing()),
                 AppAction::Fail => Err("navigation rejected"),
@@ -566,48 +586,82 @@ mod automatic_navigation {
         }
     }
 
-    fn pages(_view: &View, _state: &AppState, _focus: Option<&FocusTarget<usize>>) -> PageSpec<AppTypes> {
+    fn pages(
+        _view: &View,
+        _state: &AppState,
+        _focus: Option<&FocusTarget<usize>>,
+    ) -> PageSpec<AppTypes> {
         PageSpec::new().focus(PageFocusBuilder::new().button(0).button(1))
     }
 
     type App = TuiPages<AppTypes>;
 
     fn send_navigation(app: &mut App, state: &mut AppState, action: NavigationAction) -> bool {
-        let binding = app.key_for_navigation(action).expect("preset supplies the binding");
+        let binding = app
+            .key_for_navigation(action)
+            .expect("preset supplies the binding");
         let mut quit = false;
         for chord in tui_pages::try_parse_binding(&binding).unwrap() {
-            quit |= app.handle_key(KeyEvent::new(chord.code, chord.modifiers), state)
-                .unwrap().quit_requested;
+            quit |= app
+                .handle_key(KeyEvent::new(chord.code, chord.modifiers), state)
+                .unwrap()
+                .quit_requested;
         }
         quit
     }
 
     #[test]
     fn navigation_only_apps_need_no_handler() {
-        let mut app = TuiPages::<NavigationAppTypes>::builder(View::Home, |_: &View, _: &(), _: Option<&FocusTarget<usize>>| {
+        let mut app = TuiPages::<NavigationAppTypes>::builder(
+            View::Home,
+            |_: &View, _: &(), _: Option<&FocusTarget<usize>>| {
                 PageSpec::new().focus(PageFocusBuilder::new().button(0).button(1))
-            }, ())
-            .vim_defaults()
-            .build();
+            },
+            (),
+        )
+        .vim_defaults()
+        .build();
         app.handle_key(key(KeyCode::Tab), &mut ()).unwrap();
         assert_eq!(app.focus.current(), Some(FocusTarget::Button(1)));
-        assert!(app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL), &mut ())
-            .unwrap().quit_requested);
+        assert!(
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                &mut ()
+            )
+            .unwrap()
+            .quit_requested
+        );
     }
 
     #[test]
     fn presets_handle_focus_and_quit_without_application_navigation_actions() {
-        for preset in [BuiltinNavigationPreset::Vim, BuiltinNavigationPreset::Emacs, BuiltinNavigationPreset::Helix] {
+        for preset in [
+            BuiltinNavigationPreset::Vim,
+            BuiltinNavigationPreset::Emacs,
+            BuiltinNavigationPreset::Helix,
+        ] {
             let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
                 .builtin_navigation_defaults(preset)
                 .build();
             let mut state = AppState::default();
             app.refresh_page(&state);
-            assert!(!send_navigation(&mut app, &mut state, NavigationAction::FocusNext));
+            assert!(!send_navigation(
+                &mut app,
+                &mut state,
+                NavigationAction::FocusNext
+            ));
             assert_eq!(app.focus.current(), Some(FocusTarget::Button(1)));
-            assert!(!send_navigation(&mut app, &mut state, NavigationAction::FocusPrev));
+            assert!(!send_navigation(
+                &mut app,
+                &mut state,
+                NavigationAction::FocusPrev
+            ));
             assert_eq!(app.focus.current(), Some(FocusTarget::Button(0)));
-            assert!(send_navigation(&mut app, &mut state, NavigationAction::Quit));
+            assert!(send_navigation(
+                &mut app,
+                &mut state,
+                NavigationAction::Quit
+            ));
             assert!(state.actions.is_empty());
         }
     }
@@ -634,16 +688,30 @@ mod automatic_navigation {
 
     #[test]
     fn activation_enters_sections_without_an_override() {
-        let mut app = TuiPages::<AppTypes>::builder(View::Home, |_: &View, _: &AppState, _: Option<&FocusTarget<usize>>| {
-                PageSpec::new().focus(PageFocusBuilder::new().section_with_items(tui_pages::SectionId(0), 2))
-            }, AppHandler)
-            .vim_defaults()
-            .build();
+        let mut app = TuiPages::<AppTypes>::builder(
+            View::Home,
+            |_: &View, _: &AppState, _: Option<&FocusTarget<usize>>| {
+                PageSpec::new()
+                    .focus(PageFocusBuilder::new().section_with_items(tui_pages::SectionId(0), 2))
+            },
+            AppHandler,
+        )
+        .vim_defaults()
+        .build();
         let mut state = AppState::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 0 }));
+        assert_eq!(
+            app.focus.current(),
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(0),
+                item: 0
+            })
+        );
         app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
+        assert_eq!(
+            app.focus.current(),
+            Some(FocusTarget::Section(tui_pages::SectionId(0)))
+        );
         assert!(state.actions.is_empty());
     }
 
@@ -653,21 +721,35 @@ mod automatic_navigation {
             .on_navigation(NavigationAction::Activate, AppAction::Activate)
             .vim_defaults()
             .action_registry(tui_pages::ActionRegistry::from_entries(vec![
-                tui_pages::BindableActionInfo::new(AppAction::Activate, "open_settings", "Open settings"),
+                tui_pages::BindableActionInfo::new(
+                    AppAction::Activate,
+                    "open_settings",
+                    "Open settings",
+                ),
             ]))
             .keybindings_toml("[keymap.general]\nactivate = [\"g a\"]")
             .unwrap()
             .build();
         let mut state = AppState::default();
         let waiting = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
-        let TuiPagesStatus::Waiting(hints) = waiting.status else { panic!("expected activation hint") };
-        assert!(hints.iter().any(|hint| hint.action.action() == Some(&AppAction::Activate)));
+        let TuiPagesStatus::Waiting(hints) = waiting.status else {
+            panic!("expected activation hint")
+        };
+        assert!(
+            hints
+                .iter()
+                .any(|hint| hint.action.action() == Some(&AppAction::Activate))
+        );
         app.handle_key(key(KeyCode::Char('a')), &mut state).unwrap();
         assert_eq!(app.current_view(), &View::Settings);
         assert_eq!(state.actions, vec![AppAction::Activate]);
-        assert_eq!(app.key_for(&AppAction::Activate), app.key_for_navigation(NavigationAction::Activate));
+        assert_eq!(
+            app.key_for(&AppAction::Activate),
+            app.key_for_navigation(NavigationAction::Activate)
+        );
 
-        app.remap_navigation_preset_toml("[general]\nmode = \"general\"\nactivate = [\"space\"]").unwrap();
+        app.remap_navigation_preset_toml("[general]\nmode = \"general\"\nactivate = [\"space\"]")
+            .unwrap();
         app.apply_effect(TuiEffect::Navigate(View::Home), &state);
         app.handle_key(key(KeyCode::Char(' ')), &mut state).unwrap();
         assert_eq!(app.current_view(), &View::Settings);
@@ -682,7 +764,10 @@ mod automatic_navigation {
                 .on_navigation(NavigationAction::Quit, action.clone())
                 .build();
             let mut state = AppState::default();
-            assert_eq!(send_navigation(&mut app, &mut state, NavigationAction::Quit), expected_quit);
+            assert_eq!(
+                send_navigation(&mut app, &mut state, NavigationAction::Quit),
+                expected_quit
+            );
             assert_eq!(state.actions, vec![action]);
         }
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
@@ -690,7 +775,10 @@ mod automatic_navigation {
             .on_navigation(NavigationAction::Quit, AppAction::Fail)
             .build();
         assert_eq!(
-            app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL), &mut AppState::default()),
+            app.handle_key(
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                &mut AppState::default()
+            ),
             Err(tui_pages::TuiPagesError::Handler("navigation rejected")),
         );
     }
@@ -701,21 +789,40 @@ mod automatic_navigation {
             .emacs_defaults()
             .build();
         let mut state = AppState::default();
-        let waiting = app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL), &mut state).unwrap();
-        let TuiPagesStatus::Waiting(hints) = waiting.status else { panic!("expected navigation hints") };
-        assert!(hints.iter().any(|hint| hint.action.layer_action() == Some("quit")));
-        app.apply_keybindings_toml("[keymap.global]\nquit = [\"ctrl+q\"]").unwrap();
+        let waiting = app
+            .handle_key(
+                KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL),
+                &mut state,
+            )
+            .unwrap();
+        let TuiPagesStatus::Waiting(hints) = waiting.status else {
+            panic!("expected navigation hints")
+        };
+        assert!(
+            hints
+                .iter()
+                .any(|hint| hint.action.layer_action() == Some("quit"))
+        );
+        app.apply_keybindings_toml("[keymap.global]\nquit = [\"ctrl+q\"]")
+            .unwrap();
         assert!(!app.input_active());
         let exported = app.export_keybindings_toml().unwrap();
         app.apply_keybindings_toml(&exported).unwrap();
-        assert_eq!(app.keys_for_navigation(NavigationAction::Quit), vec!["Ctrl+q".to_string()]);
-        assert!(send_navigation(&mut app, &mut state, NavigationAction::Quit));
+        assert_eq!(
+            app.keys_for_navigation(NavigationAction::Quit),
+            vec!["Ctrl+q".to_string()]
+        );
+        assert!(send_navigation(
+            &mut app,
+            &mut state,
+            NavigationAction::Quit
+        ));
         assert!(state.actions.is_empty());
     }
 }
 
 mod declarative_controls {
-    use super::{key, View};
+    use super::{View, key};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use tui_pages::prelude::*;
 
@@ -774,7 +881,10 @@ mod declarative_controls {
         }
 
         fn begin_action(
-            &mut self, action: &Action, _ctx: &ActionContext<AppTypes>, state: &mut State,
+            &mut self,
+            action: &Action,
+            _ctx: &ActionContext<AppTypes>,
+            state: &mut State,
             _runtime: RuntimeContext<'_, AppTypes>,
         ) -> Result<(), Self::Error> {
             state.prepared.push(action.clone());
@@ -815,8 +925,9 @@ mod declarative_controls {
                     if state.suspend_save {
                         runtime.buffer.update_history(View::Settings);
                         state.pending = Some(runtime.action_ticket);
-                        ActionOutcome::effect(TuiEffect::RefreshPage)
-                            .with_execution(tui_pages::ActionExecution::Pending(runtime.action_ticket))
+                        ActionOutcome::effect(TuiEffect::RefreshPage).with_execution(
+                            tui_pages::ActionExecution::Pending(runtime.action_ticket),
+                        )
                     } else {
                         ActionOutcome::none()
                     }
@@ -834,7 +945,11 @@ mod declarative_controls {
         }
     }
 
-    fn page(view: &View, state: &State, _focus: Option<&FocusTarget<Control>>) -> PageSpec<AppTypes> {
+    fn page(
+        view: &View,
+        state: &State,
+        _focus: Option<&FocusTarget<Control>>,
+    ) -> PageSpec<AppTypes> {
         let save_action = match view {
             View::Home => Action::Save,
             View::Settings => Action::Cancel,
@@ -870,8 +985,16 @@ mod declarative_controls {
         let mut state = State::default();
         app.refresh_page(&state);
         assert!(app.is_focused(Control::Save));
-        assert!(!app.handle_key(key(KeyCode::Enter), &mut state).unwrap().quit_requested);
-        app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL), &mut state).unwrap();
+        assert!(
+            !app.handle_key(key(KeyCode::Enter), &mut state)
+                .unwrap()
+                .quit_requested
+        );
+        app.handle_key(
+            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            &mut state,
+        )
+        .unwrap();
         app.submit_command("save", &mut state).unwrap();
         assert_eq!(state.saved, 3);
         assert_eq!(state.called, vec![Action::Save, Action::Save, Action::Save]);
@@ -879,7 +1002,11 @@ mod declarative_controls {
 
         app.handle_key(key(KeyCode::Tab), &mut state).unwrap();
         assert!(app.is_focused(Control::Cancel));
-        assert!(app.handle_key(key(KeyCode::Enter), &mut state).unwrap().quit_requested);
+        assert!(
+            app.handle_key(key(KeyCode::Enter), &mut state)
+                .unwrap()
+                .quit_requested
+        );
     }
 
     #[test]
@@ -888,8 +1015,10 @@ mod declarative_controls {
             .action_registry(tui_pages::ActionRegistry::from_entries(vec![
                 tui_pages::BindableActionInfo::new(Action::Select, "select", "Select"),
             ]))
-            .action_macros_toml("[macros]\ntwice = [\"select\", \"select\"]").unwrap()
-            .keybindings_toml("[keymap.general]\nselect = [\"space\"]\ntwice = [\"x\"]").unwrap()
+            .action_macros_toml("[macros]\ntwice = [\"select\", \"select\"]")
+            .unwrap()
+            .keybindings_toml("[keymap.general]\nselect = [\"space\"]\ntwice = [\"x\"]")
+            .unwrap()
             .command("Select", ["select"], Action::Select)
             .build();
         let mut state = State::default();
@@ -908,26 +1037,46 @@ mod declarative_controls {
 
     #[test]
     fn application_activation_preserves_sections_overlays_and_undeclared_buttons() {
-        let mut app: App = TuiPages::<AppTypes>::builder(View::Home,
+        let mut app: App = TuiPages::<AppTypes>::builder(
+            View::Home,
             |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
-                PageSpec::new().focus(PageFocusBuilder::new()
-                    .section_with_items(tui_pages::SectionId(0), 2).section_with_items(tui_pages::SectionId(1), 0)
-                    .button(Control::Cancel)).button(Control::Save, Action::Save)
-            }, Handler)
-            .bind(modes::GENERAL, "enter", Action::Select)
-            .build();
+                PageSpec::new()
+                    .focus(
+                        PageFocusBuilder::new()
+                            .section_with_items(tui_pages::SectionId(0), 2)
+                            .section_with_items(tui_pages::SectionId(1), 0)
+                            .button(Control::Cancel),
+                    )
+                    .button(Control::Save, Action::Save)
+            },
+            Handler,
+        )
+        .bind(modes::GENERAL, "enter", Action::Select)
+        .build();
         let mut state = State::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 0 }));
-        app.focus.set_focus(FocusTarget::Section(tui_pages::SectionId(1)));
+        assert_eq!(
+            app.focus.current(),
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(0),
+                item: 0
+            })
+        );
+        app.focus
+            .set_focus(FocusTarget::Section(tui_pages::SectionId(1)));
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        assert_eq!(app.focus.current(), Some(FocusTarget::Section(tui_pages::SectionId(1))));
+        assert_eq!(
+            app.focus.current(),
+            Some(FocusTarget::Section(tui_pages::SectionId(1)))
+        );
         app.focus.set_focus(FocusTarget::Button(Control::Cancel));
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         app.focus.set_focus(FocusTarget::Button(Control::Save));
-        app.focus.apply_focus_intent(FocusIntent::Open(FocusTarget::Overlay(Control::Palette)));
+        app.focus
+            .apply_focus_intent(FocusIntent::Open(FocusTarget::Overlay(Control::Palette)));
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        app.focus.apply_focus_intent(FocusIntent::ShowModal { data: (), count: 2 });
+        app.focus
+            .apply_focus_intent(FocusIntent::ShowModal { data: (), count: 2 });
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         assert_eq!(state.called, vec![Action::Select; 5]);
         assert_eq!(state.saved, 0);
@@ -939,10 +1088,15 @@ mod declarative_controls {
             .action_registry(tui_pages::ActionRegistry::from_entries(vec![
                 tui_pages::BindableActionInfo::new(Action::Select, "select", "Select"),
             ]))
-            .action_macros_toml("[macros]\ntwice = [\"select\", \"select\"]").unwrap()
-            .keybindings_toml("[keymap.general]\ntwice = [\"x\"]").unwrap()
+            .action_macros_toml("[macros]\ntwice = [\"select\", \"select\"]")
+            .unwrap()
+            .keybindings_toml("[keymap.general]\ntwice = [\"x\"]")
+            .unwrap()
             .build();
-        let mut state = State { suspend_save: true, ..State::default() };
+        let mut state = State {
+            suspend_save: true,
+            ..State::default()
+        };
         app.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
         assert_eq!(state.called, vec![Action::Save]);
         let ticket = state.pending.take().unwrap();
@@ -967,7 +1121,10 @@ mod declarative_controls {
     #[test]
     fn dynamic_buttons_target_records_by_identity_not_position() {
         let mut app = app();
-        let mut state = State { records: vec![10, 20], ..State::default() };
+        let mut state = State {
+            records: vec![10, 20],
+            ..State::default()
+        };
         app.refresh_page(&state);
         app.focus.set_focus(FocusTarget::Button(Control::Row(20)));
         state.records.reverse();
@@ -986,7 +1143,11 @@ mod declarative_controls {
         app.refresh_page(&state);
         app.apply_effect(TuiEffect::Navigate(View::Settings), &state);
         assert!(app.is_focused(Control::Save));
-        assert!(app.handle_key(key(KeyCode::Enter), &mut state).unwrap().quit_requested);
+        assert!(
+            app.handle_key(key(KeyCode::Enter), &mut state)
+                .unwrap()
+                .quit_requested
+        );
         assert_eq!(state.saved, 0);
         assert_eq!(state.called, vec![Action::Cancel]);
     }
@@ -997,13 +1158,19 @@ mod declarative_controls {
             .vim_defaults()
             .on_navigation(NavigationAction::Activate, Action::Intercept)
             .build();
-        let mut state = State { consume_activation: true, ..State::default() };
+        let mut state = State {
+            consume_activation: true,
+            ..State::default()
+        };
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         assert_eq!(state.saved, 0);
         state.consume_activation = false;
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         assert_eq!(state.saved, 1);
-        assert_eq!(state.called, vec![Action::Intercept, Action::Intercept, Action::Save]);
+        assert_eq!(
+            state.called,
+            vec![Action::Intercept, Action::Intercept, Action::Save]
+        );
     }
 
     #[test]
@@ -1011,11 +1178,13 @@ mod declarative_controls {
         let mut app = app();
         let mut state = State::default();
         app.refresh_page(&state);
-        app.focus.apply_focus_intent(FocusIntent::Open(FocusTarget::Overlay(Control::Palette)));
+        app.focus
+            .apply_focus_intent(FocusIntent::Open(FocusTarget::Overlay(Control::Palette)));
         assert!(app.is_focused(Control::Palette));
         assert!(!app.is_focused(Control::Save));
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
-        app.focus.apply_focus_intent(FocusIntent::ShowModal { data: (), count: 2 });
+        app.focus
+            .apply_focus_intent(FocusIntent::ShowModal { data: (), count: 2 });
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         assert_eq!(state.saved, 0);
         assert!(state.called.is_empty());
@@ -1028,7 +1197,8 @@ mod declarative_controls {
     fn remapped_activation_and_action_layers_apply_to_buttons() {
         let mut app = app();
         let mut state = State::default();
-        app.apply_keybindings_toml("[keymap.general]\nactivate = [\"space\"]").unwrap();
+        app.apply_keybindings_toml("[keymap.general]\nactivate = [\"space\"]")
+            .unwrap();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         assert_eq!(state.saved, 0);
         state.block_actions = true;
@@ -1042,11 +1212,15 @@ mod declarative_controls {
 
     #[test]
     fn button_handler_errors_propagate() {
-        let mut app: App = TuiPages::<AppTypes>::builder(View::Home, |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
+        let mut app: App = TuiPages::<AppTypes>::builder(
+            View::Home,
+            |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
                 PageSpec::new().button(Control::Save, Action::Fail)
-            }, Handler)
-            .vim_defaults()
-            .build();
+            },
+            Handler,
+        )
+        .vim_defaults()
+        .build();
         assert_eq!(
             app.handle_key(key(KeyCode::Enter), &mut State::default()),
             Err(tui_pages::TuiPagesError::Handler("save failed")),
@@ -1055,13 +1229,17 @@ mod declarative_controls {
 
     #[test]
     fn replacing_focus_targets_clears_old_button_actions() {
-        let mut app: App = TuiPages::<AppTypes>::builder(View::Home, |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
+        let mut app: App = TuiPages::<AppTypes>::builder(
+            View::Home,
+            |_: &View, _: &State, _: Option<&FocusTarget<Control>>| {
                 PageSpec::new()
                     .button(Control::Save, Action::Save)
                     .focus(PageFocusBuilder::new().button(Control::Save))
-            }, Handler)
-            .vim_defaults()
-            .build();
+            },
+            Handler,
+        )
+        .vim_defaults()
+        .build();
         let mut state = State::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
         assert!(app.is_focused(Control::Save));
@@ -1077,7 +1255,6 @@ mod declarative_controls {
             .button(Control::Save, Action::Cancel);
     }
 }
-
 
 mod application_types {
     use super::key;
@@ -1156,7 +1333,9 @@ mod application_types {
                 }
                 Action::ShowModal => Ok(ActionOutcome::effect(TuiEffect::Focus(
                     FocusIntent::ShowModal {
-                        data: ModalData { title: "Result".to_owned() },
+                        data: ModalData {
+                            title: "Result".to_owned(),
+                        },
                         count: 1,
                     },
                 ))),
@@ -1165,7 +1344,8 @@ mod application_types {
     }
 
     fn activate<C: TuiApplication, S: ?Sized>(
-        app: &mut TuiPages<C>, state: &mut S,
+        app: &mut TuiPages<C>,
+        state: &mut S,
     ) -> TuiPagesResult<C, S>
     where
         C::Pages: PageProvider<C, S>,
@@ -1181,7 +1361,11 @@ mod application_types {
         let mut count = 0;
         let mut state = BorrowedState(&mut count);
         let mut app = TuiPages::<BorrowedApp<'_>>::builder(
-            (), Pages { increment_control: &control }, Handler,
+            (),
+            Pages {
+                increment_control: &control,
+            },
+            Handler,
         )
         .vim_defaults()
         .build();
@@ -1193,7 +1377,8 @@ mod application_types {
 
         app.handle_key(key(KeyCode::Tab), &mut state).unwrap();
         activate(&mut app, &mut state).unwrap();
-        let Some(tui_pages::focus::OverlayFocus::Modal { data, count, .. }) = app.focus.overlay() else {
+        let Some(tui_pages::focus::OverlayFocus::Modal { data, count, .. }) = app.focus.overlay()
+        else {
             panic!("expected the application modal");
         };
         assert_eq!(data.title, "Result");
@@ -1204,7 +1389,11 @@ mod application_types {
     fn runtime_reborrows_state_independently_of_provider_lifetime() {
         let control = String::from("increment");
         let mut app = TuiPages::<BorrowedApp<'_>>::builder(
-            (), Pages { increment_control: &control }, Handler,
+            (),
+            Pages {
+                increment_control: &control,
+            },
+            Handler,
         )
         .vim_defaults()
         .build();
@@ -1236,7 +1425,9 @@ mod application_types {
     }
 
     fn trait_page(
-        _view: &(), _state: &StateWithoutTraits, _focus: Option<&FocusTarget<String>>,
+        _view: &(),
+        _state: &StateWithoutTraits,
+        _focus: Option<&FocusTarget<String>>,
     ) -> PageSpec<TraitApp> {
         PageSpec::new().focus(PageFocusBuilder::new().custom("entry".to_owned()))
     }
@@ -1246,11 +1437,14 @@ mod application_types {
         let page = trait_page(&(), &StateWithoutTraits, None);
         assert_eq!(page, page.clone());
         let context = ActionContext::<TraitApp> {
-            current_view: (), focus: Some(FocusTarget::Custom("entry".to_owned())), has_overlay: false,
+            current_view: (),
+            focus: Some(FocusTarget::Custom("entry".to_owned())),
+            has_overlay: false,
         };
         assert_eq!(context, context.clone());
         let effect = TuiEffect::<TraitApp>::Focus(FocusIntent::ShowModal {
-            data: "content".to_owned(), count: 1,
+            data: "content".to_owned(),
+            count: 1,
         });
         assert_eq!(effect, effect.clone());
 

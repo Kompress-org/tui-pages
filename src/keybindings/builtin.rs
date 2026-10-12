@@ -93,7 +93,9 @@ where
     try_standard_navigation_action::<C>(action)
 }
 
-pub fn vim_action_outcome<C: crate::TuiApplication>(action: VimAction) -> crate::runtime::ActionOutcome<C> {
+pub fn vim_action_outcome<C: crate::TuiApplication>(
+    action: VimAction,
+) -> crate::runtime::ActionOutcome<C> {
     navigation_action_outcome(action)
 }
 
@@ -360,8 +362,14 @@ mod tests {
             (KeyCode::Right, NavigationAction::FocusRight),
             (KeyCode::Tab, NavigationAction::FocusNext),
         ] {
-            assert_eq!(pipeline.process(KeyEvent::new(key, KeyModifiers::empty()), &[modes::GENERAL], false),
-                crate::input::PipelineResponse::Execute(TestAction::Nav(action)));
+            assert_eq!(
+                pipeline.process(
+                    KeyEvent::new(key, KeyModifiers::empty()),
+                    &[modes::GENERAL],
+                    false
+                ),
+                crate::input::PipelineResponse::Execute(TestAction::Nav(action))
+            );
         }
 
         let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::empty());

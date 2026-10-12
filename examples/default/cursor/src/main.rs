@@ -21,11 +21,7 @@ fn main() -> Result<()> {
     loop {
         let mut hitboxes = None;
         terminal.draw(|frame| {
-            hitboxes = Some(ui::render(
-                frame,
-                *tui.current_view(),
-                tui.focus.current(),
-            ));
+            hitboxes = Some(ui::render(frame, *tui.current_view(), tui.focus.current()));
             if frame.area().contains(cursor) {
                 frame.set_cursor_position(cursor);
             }
@@ -37,7 +33,8 @@ fn main() -> Result<()> {
                 cursor = Position::new(mouse.column, mouse.row);
                 match mouse.kind {
                     MouseEventKind::Moved | MouseEventKind::Drag(_) => {
-                        if let Some(index) = ui::button_at(hitboxes.unwrap(), mouse.column, mouse.row)
+                        if let Some(index) =
+                            ui::button_at(hitboxes.unwrap(), mouse.column, mouse.row)
                         {
                             tui.focus
                                 .apply_focus_intent(FocusIntent::Set(FocusTarget::Button(index)));
@@ -45,7 +42,8 @@ fn main() -> Result<()> {
                         false
                     }
                     MouseEventKind::Down(crossterm::event::MouseButton::Left) => {
-                        if let Some(index) = ui::button_at(hitboxes.unwrap(), mouse.column, mouse.row)
+                        if let Some(index) =
+                            ui::button_at(hitboxes.unwrap(), mouse.column, mouse.row)
                         {
                             tui.focus
                                 .apply_focus_intent(FocusIntent::Set(FocusTarget::Button(index)));

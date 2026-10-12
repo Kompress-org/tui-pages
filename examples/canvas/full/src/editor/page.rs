@@ -2,11 +2,14 @@
 use tui_pages::prelude::*;
 
 use super::logic;
-use crate::app::{AppTypes, Action, AppState, Control};
+use crate::app::{Action, AppState, AppTypes, Control};
 
 pub fn page_spec(_state: &AppState) -> PageSpec<AppTypes> {
     PageSpec::new()
-        .focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(crate::app::TEXT_EDITOR)))
+        .focus(
+            PageFocusBuilder::new()
+                .target(tui_pages::FocusTarget::Component(crate::app::TEXT_EDITOR)),
+        )
         .button(Control::ClearEditor, Action::ClearEditor)
         .button(Control::BackToForm, Action::GotoForm)
 }

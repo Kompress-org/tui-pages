@@ -62,7 +62,10 @@ impl canvas::CanvasWidgetState for State {
         }
     }
 
-    fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+    fn canvas_textinput_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
         match focus_index {
             EDITOR_ID => Some(&mut self.entered),
             _ => None,
@@ -144,7 +147,10 @@ fn render(
             Style::default().fg(Color::Green),
         )
     } else {
-        (String::from(" Fruit "), Style::default().fg(Color::DarkGray))
+        (
+            String::from(" Fruit "),
+            Style::default().fg(Color::DarkGray),
+        )
     };
 
     let block = Block::default()
@@ -184,9 +190,11 @@ fn render(
     }
 
     frame.render_widget(
-        Paragraph::new("Type a fruit (try \"ap\" or \"gr\") · Tab accepts · Esc/Tab to buttons · Ctrl+C quits")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::DarkGray)),
+        Paragraph::new(
+            "Type a fruit (try \"ap\" or \"gr\") · Tab accepts · Esc/Tab to buttons · Ctrl+C quits",
+        )
+        .alignment(Alignment::Center)
+        .style(Style::default().fg(Color::DarkGray)),
         rows[2],
     );
 }
@@ -220,8 +228,16 @@ fn main() -> Result<()> {
         };
         let mode = state.input.mode();
 
-        terminal
-            .draw(|frame| render(frame, focused_button, on_input, state.entered, mode, &mut state))?;
+        terminal.draw(|frame| {
+            render(
+                frame,
+                focused_button,
+                on_input,
+                state.entered,
+                mode,
+                &mut state,
+            )
+        })?;
 
         let Event::Key(key) = crossterm::event::read()? else {
             continue;
