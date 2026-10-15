@@ -10,5 +10,6 @@ plans/
 !src/keybindings/README.md
 !CHANGELOG.md
 !theme.md
+!ALLOCATION_FIXES.md
 perf.data
 flamegraph.svg
