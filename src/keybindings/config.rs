@@ -827,10 +827,10 @@ where
     };
 
     for binding in &store.runtime_keymap.bindings {
-        if actions.name_of(&binding.action).is_some() {
+        if let Some(name) = actions.name_of(&binding.action) {
             runtime_owned.insert((
                 binding.mode.clone(),
-                actions.name_of(&binding.action).unwrap().to_string(),
+                name.to_string(),
             ));
         }
         record(binding);

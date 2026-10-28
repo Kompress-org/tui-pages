@@ -375,7 +375,7 @@ impl<C: TuiApplication> PageSpec<C> {
 /// }
 ///
 /// let mut app = TuiPages::<MyApp>::builder(View::Home, pages, Handler)
-///     .vim_defaults().build();
+///     .vim_defaults()?.build();
 /// let mut saves = 0;
 /// app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &mut saves).unwrap();
 /// assert_eq!(saves, 1);

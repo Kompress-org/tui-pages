@@ -69,12 +69,12 @@ fn page_spec(
         .button(Control::Quit, Action::Quit)
 }
 
-pub fn build() -> App {
+pub fn build() -> Result<App, tui_pages::NavigationPresetError> {
     let mut app = TuiPages::<AppTypes>::builder(View::Home, page_spec, Handler)
         // Vim preset covers the full surface: focus movement (tab/arrows/hjkl),
         // activate (enter), leave section (esc), and quit (ctrl+c).
-        .vim_defaults()
+        .vim_defaults()?
         .build();
     app.refresh_page(&());
-    app
+    Ok(app)
 }

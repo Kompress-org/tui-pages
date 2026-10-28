@@ -8,7 +8,7 @@ use crate::input::KeyMap;
 use crate::runtime::{TuiPagesBuilder, modes};
 
 use super::action::{NavigationAction, navigation_action_outcome, try_standard_navigation_action};
-use super::preset::{NavigationPreset, builtin_preset};
+use super::preset::{NavigationPreset, NavigationPresetError, builtin_preset};
 
 /// Alias for [`NavigationAction`] when using the Vim preset.
 pub type VimAction = NavigationAction;
@@ -58,8 +58,8 @@ impl BuiltinNavigationPreset {
         }
     }
 
-    pub fn preset(self) -> NavigationPreset {
-        builtin_preset(self.as_name(), self.toml())
+    pub fn preset(self) -> Result<NavigationPreset, NavigationPresetError> {
+        builtin_preset(self.toml())
     }
 }
 
@@ -111,132 +111,131 @@ pub fn helix_preset_toml() -> &'static str {
     include_str!("presets/helix.toml")
 }
 
-pub fn bind_builtin_general_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>)
+pub fn bind_builtin_general_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    preset.preset().bind_section_to_map("general", map).unwrap();
+    preset.preset()?.bind_section_to_map("general", map)
 }
 
-pub fn bind_builtin_global_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>)
+pub fn bind_builtin_global_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    preset.preset().bind_section_to_map("global", map).unwrap();
+    preset.preset()?.bind_section_to_map("global", map)
 }
 
-pub fn bind_builtin_navigation_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>)
+pub fn bind_builtin_navigation_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
     preset
-        .preset()
+        .preset()?
         .bind_section_to_map("navigation", map)
-        .unwrap();
 }
 
-pub fn bind_vim_general_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_vim_general_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_general_defaults(BuiltinNavigationPreset::Vim, map);
+    bind_builtin_general_defaults(BuiltinNavigationPreset::Vim, map)
 }
 
-pub fn bind_vim_global_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_vim_global_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_global_defaults(BuiltinNavigationPreset::Vim, map);
+    bind_builtin_global_defaults(BuiltinNavigationPreset::Vim, map)
 }
 
-pub fn bind_vim_navigation_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_vim_navigation_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Vim, map);
+    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Vim, map)
 }
 
-pub fn bind_emacs_general_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_emacs_general_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_general_defaults(BuiltinNavigationPreset::Emacs, map);
+    bind_builtin_general_defaults(BuiltinNavigationPreset::Emacs, map)
 }
 
-pub fn bind_emacs_global_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_emacs_global_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_global_defaults(BuiltinNavigationPreset::Emacs, map);
+    bind_builtin_global_defaults(BuiltinNavigationPreset::Emacs, map)
 }
 
-pub fn bind_emacs_navigation_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_emacs_navigation_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Emacs, map);
+    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Emacs, map)
 }
 
-pub fn bind_helix_general_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_helix_general_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_general_defaults(BuiltinNavigationPreset::Helix, map);
+    bind_builtin_general_defaults(BuiltinNavigationPreset::Helix, map)
 }
 
-pub fn bind_helix_global_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_helix_global_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_global_defaults(BuiltinNavigationPreset::Helix, map);
+    bind_builtin_global_defaults(BuiltinNavigationPreset::Helix, map)
 }
 
-pub fn bind_helix_navigation_defaults<A>(map: &mut KeyMap<A>)
+pub fn bind_helix_navigation_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
 where
     A: From<NavigationAction>,
 {
-    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Helix, map);
+    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Helix, map)
 }
 
 impl<C: crate::TuiApplication> TuiPagesBuilder<C> {
-    pub fn builtin_navigation_defaults(mut self, preset: BuiltinNavigationPreset) -> Self {
-        bind_builtin_general_defaults(preset, self.input_registry.map_mut(modes::GENERAL.as_str()));
-        bind_builtin_global_defaults(preset, self.input_registry.map_mut(modes::GLOBAL.as_str()));
-        self
+    pub fn builtin_navigation_defaults(mut self, preset: BuiltinNavigationPreset) -> Result<Self, NavigationPresetError> {
+        bind_builtin_general_defaults(preset, self.input_registry.map_mut(modes::GENERAL.as_str()))?;
+        bind_builtin_global_defaults(preset, self.input_registry.map_mut(modes::GLOBAL.as_str()))?;
+        Ok(self)
     }
 
     pub fn builtin_workspace_navigation_defaults(
         mut self,
         preset: BuiltinNavigationPreset,
-    ) -> Self {
+    ) -> Result<Self, NavigationPresetError> {
         bind_builtin_navigation_defaults(
             preset,
             self.input_registry.map_mut(modes::GENERAL.as_str()),
-        );
-        self
+        )?;
+        Ok(self)
     }
 
-    pub fn vim_defaults(self) -> Self {
+    pub fn vim_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_navigation_defaults(BuiltinNavigationPreset::Vim)
     }
 
-    pub fn vim_navigation_defaults(self) -> Self {
+    pub fn vim_navigation_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_workspace_navigation_defaults(BuiltinNavigationPreset::Vim)
     }
 
-    pub fn emacs_defaults(self) -> Self {
+    pub fn emacs_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_navigation_defaults(BuiltinNavigationPreset::Emacs)
     }
 
-    pub fn emacs_navigation_defaults(self) -> Self {
+    pub fn emacs_navigation_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_workspace_navigation_defaults(BuiltinNavigationPreset::Emacs)
     }
 
-    pub fn helix_defaults(self) -> Self {
+    pub fn helix_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_navigation_defaults(BuiltinNavigationPreset::Helix)
     }
 
-    pub fn helix_navigation_defaults(self) -> Self {
+    pub fn helix_navigation_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_workspace_navigation_defaults(BuiltinNavigationPreset::Helix)
     }
 }
@@ -272,7 +271,7 @@ mod tests {
             );
             assert_eq!(preset.to_string(), preset.as_name());
 
-            let parsed = preset.preset();
+            let parsed = preset.preset().unwrap();
             assert_eq!(parsed.sections().len(), 3);
         }
     }
@@ -303,8 +302,8 @@ mod tests {
     #[test]
     fn vim_defaults_bind_focus_and_quit() {
         let mut registry = InputRegistry::empty();
-        bind_vim_general_defaults(registry.map_mut(modes::GENERAL.as_str()));
-        bind_vim_global_defaults(registry.map_mut(modes::GLOBAL.as_str()));
+        bind_vim_general_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
+        bind_vim_global_defaults(registry.map_mut(modes::GLOBAL.as_str())).unwrap();
         let mut pipeline = InputPipeline::new(registry);
 
         let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
@@ -325,8 +324,8 @@ mod tests {
     #[test]
     fn emacs_defaults_bind_ctrl_n_and_ctrl_x_ctrl_c() {
         let mut registry = InputRegistry::empty();
-        bind_emacs_general_defaults(registry.map_mut(modes::GENERAL.as_str()));
-        bind_emacs_global_defaults(registry.map_mut(modes::GLOBAL.as_str()));
+        bind_emacs_general_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
+        bind_emacs_global_defaults(registry.map_mut(modes::GLOBAL.as_str())).unwrap();
         let mut pipeline = InputPipeline::new(registry);
 
         let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
@@ -349,8 +348,8 @@ mod tests {
     #[test]
     fn helix_defaults_bind_hjkl_and_gn() {
         let mut registry = InputRegistry::empty();
-        bind_helix_general_defaults(registry.map_mut(modes::GENERAL.as_str()));
-        bind_helix_navigation_defaults(registry.map_mut(modes::GENERAL.as_str()));
+        bind_helix_general_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
+        bind_helix_navigation_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
         let mut pipeline = InputPipeline::new(registry);
 
         for (key, action) in [

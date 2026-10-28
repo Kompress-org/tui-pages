@@ -68,8 +68,8 @@ fn page_spec(
         .canvas_editor(&state.editor)
 }
 
-pub fn build() -> TuiPages<AppTypes> {
-    TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
+pub fn build() -> Result<TuiPages<AppTypes>, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
         // Attach the form editor - it handles canvas actions internally
         // so they never reach our Action type.
         .canvas_form_editor(crate::EDITOR_ID)
@@ -78,6 +78,6 @@ pub fn build() -> TuiPages<AppTypes> {
         // Inside the form editor, j/k move between fields and the editor hands
         // off at the field boundary — the form editor's own pipeline swallows
         // those keys before they reach our Action type.
-        .vim_defaults()
-        .build()
+        .vim_defaults()?
+        .build())
 }

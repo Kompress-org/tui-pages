@@ -29,6 +29,7 @@ pub struct NavigationPresetBinding {
 #[derive(Debug)]
 pub enum NavigationPresetError {
     Toml(toml::de::Error),
+    Serialize(toml::ser::Error),
     Issues(Vec<NavigationPresetIssue>),
     UnknownSection { section: String },
 }
@@ -86,6 +87,7 @@ impl fmt::Display for NavigationPresetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NavigationPresetError::Toml(err) => write!(f, "invalid TOML: {err}"),
+            NavigationPresetError::Serialize(err) => write!(f, "cannot serialize TOML: {err}"),
             NavigationPresetError::Issues(issues) => {
                 write!(f, "{} keybinding preset issue(s)", issues.len())?;
                 for issue in issues {
@@ -180,6 +182,7 @@ impl std::error::Error for NavigationPresetError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             NavigationPresetError::Toml(err) => Some(err),
+            NavigationPresetError::Serialize(err) => Some(err),
             _ => None,
         }
     }
@@ -305,7 +308,7 @@ impl NavigationPreset {
     {
         self.validate()?;
         for section in &self.sections {
-            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()));
+            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()))?;
         }
         Ok(())
     }
@@ -319,7 +322,7 @@ impl NavigationPreset {
     {
         self.validate_against_registry(registry, NavigationConflictPolicy::Deny, false)?;
         for section in &self.sections {
-            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()));
+            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()))?;
         }
         Ok(())
     }
@@ -344,7 +347,7 @@ impl NavigationPreset {
         }
 
         for section in &self.sections {
-            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()));
+            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()))?;
         }
         Ok(())
     }
@@ -404,7 +407,7 @@ impl NavigationPreset {
                         }
                     };
                     let previous = seen.insert(
-                        (section.mode.clone(), sequence),
+                        (section.mode.clone(), sequence.clone()),
                         (section.name.clone(), binding.action),
                     );
                     if let Some((first_section, first_action)) = previous {
@@ -419,7 +422,7 @@ impl NavigationPreset {
                             seen.insert(
                                 (
                                     section.mode.clone(),
-                                    try_parse_binding(key).expect("binding was already parsed"),
+                                    sequence,
                                 ),
                                 (first_section, first_action),
                             );
@@ -508,20 +511,27 @@ impl NavigationPresetSection {
         A: From<NavigationAction>,
     {
         self.validate()?;
-        self.bind_validated_to_map(map);
-        Ok(())
+        self.bind_validated_to_map(map)
     }
 
-    fn bind_validated_to_map<A>(&self, map: &mut KeyMap<A>)
+    fn bind_validated_to_map<A>(&self, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
     where
         A: From<NavigationAction>,
     {
         for binding in &self.bindings {
             for key in &binding.keys {
-                let sequence = try_parse_binding(key).expect("binding was validated");
+                let sequence = try_parse_binding(key).map_err(|source| NavigationPresetError::Issues(vec![
+                    NavigationPresetIssue::InvalidBinding {
+                        section: self.name.clone(),
+                        action: binding.action,
+                        binding: key.clone(),
+                        source,
+                    },
+                ]))?;
                 map.bind(sequence, A::from(binding.action));
             }
         }
+        Ok(())
     }
 }
 
@@ -606,16 +616,13 @@ where
     }
 }
 
-pub(crate) fn builtin_preset(name: &str, source: &str) -> NavigationPreset {
-    let mut value = toml::from_str::<Value>(source)
-        .unwrap_or_else(|err| panic!("invalid built-in {name} keybinding preset: {err}"));
+pub(crate) fn builtin_preset(source: &str) -> Result<NavigationPreset, NavigationPresetError> {
+    let mut value = toml::from_str::<Value>(source).map_err(NavigationPresetError::Toml)?;
     if let Some(table) = value.as_table_mut() {
         table.remove("prompt");
     }
-    let navigation_source = toml::to_string(&value)
-        .unwrap_or_else(|err| panic!("invalid built-in {name} keybinding preset: {err}"));
+    let navigation_source = toml::to_string(&value).map_err(NavigationPresetError::Serialize)?;
     NavigationPreset::from_toml(&navigation_source)
-        .unwrap_or_else(|err| panic!("invalid built-in {name} keybinding preset: {err}"))
 }
 
 fn parse_user_preset_toml(source: &str) -> Result<NavigationPreset, NavigationPresetError> {

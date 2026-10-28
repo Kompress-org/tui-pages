@@ -153,7 +153,7 @@ type App = TuiPages<AppTypes>;
 fn build_app(config_toml: &str) -> Result<App> {
     let app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
         // A built-in fallback so Ctrl+C always quits even with an empty config.
-        .vim_defaults()
+        .vim_defaults()?
         .action_registry(action_registry())
         .keybindings_toml(config_toml)
         .context("config.toml has invalid keybindings")?

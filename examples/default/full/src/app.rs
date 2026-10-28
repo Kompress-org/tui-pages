@@ -112,7 +112,7 @@ fn page_spec(
     }
 }
 
-pub fn build() -> App {
+pub fn build() -> Result<App, tui_pages::NavigationPresetError> {
     let mut app = TuiPages::<AppTypes>::builder(View::Home, page_spec, Handler)
         .on_navigation(NavigationAction::Activate, Action::Activate)
         // Vim preset covers the standard navigation: focus movement (j/k/l/h,
@@ -120,8 +120,8 @@ pub fn build() -> App {
         // and the workspace operations (next/prev/close buffer, next/close
         // pane, vertical/horizontal split). Anything the preset doesn't cover
         // is bound explicitly below.
-        .vim_defaults()
-        .vim_navigation_defaults()
+        .vim_defaults()?
+        .vim_navigation_defaults()?
         // App-specific bindings: g h / g n / g ? switch views, : opens the
         // command palette. The preset has no notion of either, so they live
         // here.
@@ -136,5 +136,5 @@ pub fn build() -> App {
         .build();
 
     app.refresh_page(&AppState::default());
-    app
+    Ok(app)
 }

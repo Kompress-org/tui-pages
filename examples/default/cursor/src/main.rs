@@ -14,7 +14,7 @@ use tui_pages::prelude::*;
 fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter_with_mouse_capture()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
-    let mut tui = app::build();
+    let mut tui = app::build()?;
     let mut state = ();
     let mut cursor = Position::new(0, 0);
 

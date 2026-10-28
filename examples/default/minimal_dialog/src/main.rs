@@ -15,7 +15,7 @@ fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
 
-    let mut tui = app::build();
+    let mut tui = app::build()?;
     let mut state = app::AppState::default();
 
     run(&mut terminal, &mut tui, &mut state)

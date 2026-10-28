@@ -85,17 +85,17 @@ fn page_spec(_view: &(), state: &State, _focus: Option<&FocusTarget>) -> PageSpe
         .canvas_editor(&state.editor)
 }
 
-fn build() -> TuiPages<AppTypes> {
-    TuiPages::<AppTypes>::builder((), page_spec, ())
+fn build() -> Result<TuiPages<AppTypes>, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder((), page_spec, ())
         .canvas_form_editor_with_preset(EDITOR_ID, canvas::BuiltinCanvasKeybindingPreset::Helix)
-        .helix_defaults()
-        .build()
+        .helix_defaults()?
+        .build())
 }
 
 fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
-    let mut tui = build();
+    let mut tui = build()?;
     let mut state = State::new();
     tui.refresh_page(&state);
 

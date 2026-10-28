@@ -9,7 +9,7 @@
 //! use tui_pages::prelude::*;
 //!
 //! TuiPages::builder(view)
-//!     .vim_defaults()   // or .emacs_defaults() / .helix_defaults() — pick one
+//!     .vim_defaults()?  // or .emacs_defaults() / .helix_defaults() — pick one
 //!     .build();
 //! ```
 //!

@@ -30,11 +30,11 @@ pub use ui::{
 };
 
 use crate::focus::{FocusController, FocusIntent, FocusManager, OverlayFocus};
-use crate::input::{InputPipeline, InputRegistry, KeyMap, PipelineResponse};
+use crate::input::{InputPipeline, InputRegistry, KeyChord, KeyMap, PipelineResponse};
 use crate::keybindings::{
     BuiltinNavigationPreset, NavigationAction, NavigationPreset, NavigationPresetError,
 };
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub const GENERAL_KEYBINDING_SECTION: &str = "general";
 pub const DIALOG_MODE: &str = "dialog";
@@ -101,23 +101,35 @@ pub struct DialogKeyBindings {
 
 impl Default for DialogKeyBindings {
     fn default() -> Self {
-        Self::builtin(BuiltinNavigationPreset::Vim)
+        let mut map = KeyMap::new(DIALOG_MODE);
+        for (code, action) in [
+            (KeyCode::Char('j'), NavigationAction::FocusNext),
+            (KeyCode::Char('l'), NavigationAction::FocusNext),
+            (KeyCode::Down, NavigationAction::FocusNext),
+            (KeyCode::Tab, NavigationAction::FocusNext),
+            (KeyCode::Char('k'), NavigationAction::FocusPrev),
+            (KeyCode::Char('h'), NavigationAction::FocusPrev),
+            (KeyCode::Up, NavigationAction::FocusPrev),
+            (KeyCode::BackTab, NavigationAction::FocusPrev),
+            (KeyCode::Enter, NavigationAction::Activate),
+            (KeyCode::Esc, NavigationAction::LeaveSection),
+        ] {
+            map.bind(vec![KeyChord::new(code, KeyModifiers::NONE)], action);
+        }
+        let mut registry = InputRegistry::empty();
+        registry.add_map(map);
+        Self { input: InputPipeline::new(registry) }
     }
 }
 
 impl DialogKeyBindings {
-    pub fn builtin(preset: BuiltinNavigationPreset) -> Self {
+    pub fn builtin(preset: BuiltinNavigationPreset) -> Result<Self, NavigationPresetError> {
         let mut map = KeyMap::new(DIALOG_MODE);
-        preset
-            .preset()
-            .bind_section_to_map(GENERAL_KEYBINDING_SECTION, &mut map)
-            .expect("built-in dialog keybinding preset is valid");
+        preset.preset()?.bind_section_to_map(GENERAL_KEYBINDING_SECTION, &mut map)?;
 
         let mut registry = InputRegistry::empty();
         registry.add_map(map);
-        Self {
-            input: InputPipeline::new(registry),
-        }
+        Ok(Self { input: InputPipeline::new(registry) })
     }
 
     pub fn from_preset_toml(source: &str) -> Result<Self, NavigationPresetError> {
@@ -198,5 +210,20 @@ pub fn handle_key_with_bindings<O: Clone + PartialEq, D: Clone>(
         PipelineResponse::Wait(_) | PipelineResponse::Cancel => DialogKey::Consumed,
         // A modal swallows everything else while it is open.
         _ => DialogKey::Consumed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_bindings_match_vim_preset() {
+        let default = DialogKeyBindings::default();
+        let preset = DialogKeyBindings::builtin(BuiltinNavigationPreset::Vim).unwrap();
+        assert_eq!(
+            default.input.registry.maps[DIALOG_MODE].bindings,
+            preset.input.registry.maps[DIALOG_MODE].bindings,
+        );
     }
 }

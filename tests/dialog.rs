@@ -184,7 +184,7 @@ fn emacs_dialog_preset_dismisses_with_ctrl_g() {
     focus.apply_focus_intent(
         DialogData::new("Delete?", "msg", ["Delete"], Purpose::ConfirmDelete).show_intent(),
     );
-    let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Emacs);
+    let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Emacs).unwrap();
 
     assert_eq!(
         dialog::handle_key_with_bindings(

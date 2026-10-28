@@ -96,11 +96,11 @@ fn page_spec(_view: &View, state: &State, _focus: Option<&FocusTarget>) -> PageS
         .canvas_editor(&state.editor)
 }
 
-fn build() -> TuiPages<AppTypes> {
-    TuiPages::<AppTypes>::builder(View::Form, page_spec, ())
+fn build() -> Result<TuiPages<AppTypes>, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder(View::Form, page_spec, ())
         .canvas_form_editor_with_preset(EDITOR_ID, canvas::BuiltinCanvasKeybindingPreset::Vim)
-        .vim_defaults()
-        .build()
+        .vim_defaults()?
+        .build())
 }
 
 fn render(frame: &mut Frame, state: &State) {
@@ -123,7 +123,7 @@ fn render(frame: &mut Frame, state: &State) {
 fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
-    let mut tui = build();
+    let mut tui = build()?;
     let mut state = State::default();
     tui.refresh_page(&state);
 

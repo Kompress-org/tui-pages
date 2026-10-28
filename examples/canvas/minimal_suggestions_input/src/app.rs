@@ -72,14 +72,14 @@ fn page_spec(
         .button(Control::Quit, Action::Quit)
 }
 
-pub fn build() -> TuiPages<AppTypes> {
-    TuiPages::<AppTypes>::builder(View::Input, page_spec, Handler)
+pub fn build() -> Result<TuiPages<AppTypes>, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder(View::Input, page_spec, Handler)
         // Attach the text input widget - it handles enter/edit/exit and the
         // inline suggestion suffix internally.
         .canvas_textinput_widget(crate::EDITOR_ID)
         // Vim preset covers the focus line: j/k/h/l on the un-entered input
         // (a single stop) and stepping through the buttons, Tab/Backtab,
         // Enter to activate, Ctrl-C to quit.
-        .vim_defaults()
-        .build()
+        .vim_defaults()?
+        .build())
 }

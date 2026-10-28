@@ -290,8 +290,8 @@ fn page_spec(
     }
 }
 
-pub fn build() -> App {
-    TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
+pub fn build() -> Result<App, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder(View::Form, page_spec, Handler)
         // Attach the two canvas widgets. Each handles its own canvas keys
         // (i/a for modes, j/k/h/l movement, enter/edit/exit) internally, so
         // those never reach our Action type.
@@ -302,7 +302,7 @@ pub fn build() -> App {
         // flow continues straight off the canvas boundary onto the buttons.
         // The remaining bindings are app-specific: the `g`-prefixed view
         // switches and the `:` command palette.
-        .vim_defaults()
+        .vim_defaults()?
         .bind(modes::GENERAL, ":", Action::OpenPalette)
         .bind(modes::GLOBAL, "g f", Action::GotoForm)
         .bind(modes::GLOBAL, "g e", Action::GotoEditor)
@@ -312,7 +312,7 @@ pub fn build() -> App {
         .command("Go to Editor", ["e", "editor"], Action::GotoEditor)
         .command("Go to Help", ["?", "help"], Action::GotoHelp)
         .command("Quit", ["q", "quit"], Action::Quit)
-        .build()
+        .build())
 }
 
 pub const FORM_EDITOR: tui_pages::ComponentId = tui_pages::ComponentId(0);

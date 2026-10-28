@@ -30,7 +30,7 @@ explicit override for custom section activation or quit handling:
 
 ```rust,ignore
 TuiPages::<AppTypes>::builder(View::Home, page_spec, Handler)
-    .vim_defaults()
+    .vim_defaults()?
     .on_navigation(NavigationAction::Activate, Action::Activate)
     .on_navigation(NavigationAction::Quit, Action::ConfirmQuit)
     .build();

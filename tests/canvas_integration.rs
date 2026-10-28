@@ -1139,7 +1139,7 @@ mod borrowed_runtime_state {
     #[test]
     fn runtime_reborrows_event_and_render_state_and_resumes_pending_macros() {
         let mut app = TuiPages::<App>::builder((), Pages, Handler)
-            .vim_defaults()
+            .vim_defaults().unwrap()
             .canvas_form_editor(tui_pages::ComponentId(0))
             .action_registry(ActionRegistry::from_entries(vec![
                 BindableActionInfo::new(Action::Save, "save", "Save"),

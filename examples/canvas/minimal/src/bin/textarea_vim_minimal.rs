@@ -71,11 +71,11 @@ fn page_spec(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> Page
         .focus(PageFocusBuilder::new().target(tui_pages::FocusTarget::Component(EDITOR_ID)))
 }
 
-fn build() -> TuiPages<AppTypes> {
-    TuiPages::<AppTypes>::builder(View::Editor, page_spec, ())
+fn build() -> Result<TuiPages<AppTypes>, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder(View::Editor, page_spec, ())
         .canvas_textarea_widget_with_preset(EDITOR_ID, canvas::BuiltinCanvasKeybindingPreset::Vim)
-        .vim_defaults()
-        .build()
+        .vim_defaults()?
+        .build())
 }
 
 fn render(frame: &mut Frame, state: &mut State) {
@@ -93,7 +93,7 @@ fn render(frame: &mut Frame, state: &mut State) {
 fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
-    let mut tui = build();
+    let mut tui = build()?;
     let mut state = State::default();
     tui.refresh_page(&state);
 

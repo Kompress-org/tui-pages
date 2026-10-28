@@ -75,8 +75,8 @@ fn page_spec(
         .button(Control::Quit, Action::Quit)
 }
 
-pub fn build() -> TuiPages<AppTypes> {
-    TuiPages::<AppTypes>::builder(View::Editor, page_spec, Handler)
+pub fn build() -> Result<TuiPages<AppTypes>, tui_pages::NavigationPresetError> {
+    Ok(TuiPages::<AppTypes>::builder(View::Editor, page_spec, Handler)
         // Attach the textarea widget - it handles enter/edit/exit flow internally.
         // Canvas actions (i/a for modes, j/k/h/l for movement) are handled by
         // the builder and never reach our Action type.
@@ -84,6 +84,6 @@ pub fn build() -> TuiPages<AppTypes> {
         // Vim preset covers button navigation and the un-entered textarea as a
         // single focus stop: j/k/h/l + Tab/Backtab, Enter to activate, Ctrl-C
         // to quit. The widget builder turns j/k into a canvas-boundary exit.
-        .vim_defaults()
-        .build()
+        .vim_defaults()?
+        .build())
 }

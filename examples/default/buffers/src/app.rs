@@ -76,7 +76,7 @@ fn page_spec(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpe
     PageSpec::new().modes(vec![modes::GENERAL, modes::GLOBAL])
 }
 
-pub fn build() -> App {
+pub fn build() -> Result<App, tui_pages::NavigationPresetError> {
     let mut app = TuiPages::<AppTypes>::builder(View::Editor, page_spec, Handler)
         // Buffer and pane cycling honor the wrap policy too: with Wrap, NextBuffer
         // off the last buffer returns to the first (try it at the ends).
@@ -85,12 +85,12 @@ pub fn build() -> App {
         // (]/[/x), next/prev/close pane (ctrl+n/ctrl+p/ctrl+w), vertical and
         // horizontal splits (ctrl+s/ctrl+d), and quit (ctrl+c). The 1/2/3
         // shortcuts to open a specific view are app-specific and stay below.
-        .vim_defaults()
-        .vim_navigation_defaults()
+        .vim_defaults()?
+        .vim_navigation_defaults()?
         .bind(modes::GENERAL, "1", Action::Open(View::Editor))
         .bind(modes::GENERAL, "2", Action::Open(View::Terminal))
         .bind(modes::GENERAL, "3", Action::Open(View::Docs))
         .build();
     app.refresh_page(&());
-    app
+    Ok(app)
 }

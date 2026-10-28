@@ -108,13 +108,13 @@ fn page_spec(
         .button(Control::Quit, Action::Quit)
 }
 
-pub fn build() -> App {
+pub fn build() -> Result<App, tui_pages::NavigationPresetError> {
     let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
         // Vim preset covers focus movement (tab/arrows/hjkl), activate (enter),
         // leave section (esc), and quit (ctrl+c). The "Delete" action is the
         // app-specific payload that opens the dialog on activate.
-        .vim_defaults()
+        .vim_defaults()?
         .build();
     app.refresh_page(&AppState::default());
-    app
+    Ok(app)
 }

@@ -180,7 +180,7 @@ fn render(
 fn main() -> Result<()> {
     let _guard = tui_pages::terminal::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(std::io::stderr()))?;
-    let mut tui = app::build();
+    let mut tui = app::build()?;
     let mut state = State::default();
     tui.refresh_page(&state);
 

@@ -120,7 +120,7 @@ fn runtime_remap_navigation_preset_toml_changes_live_keymap_and_resets_sequence(
     };
 
     let mut tui = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
-        .helix_navigation_defaults()
+        .helix_navigation_defaults().unwrap()
         .build();
     let mut state = State::default();
     tui.refresh_page(&state);
@@ -619,7 +619,7 @@ mod automatic_navigation {
             },
             (),
         )
-        .vim_defaults()
+        .vim_defaults().unwrap()
         .build();
         app.handle_key(key(KeyCode::Tab), &mut ()).unwrap();
         assert_eq!(app.focus.current(), Some(FocusTarget::Button(1)));
@@ -641,7 +641,7 @@ mod automatic_navigation {
             BuiltinNavigationPreset::Helix,
         ] {
             let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
-                .builtin_navigation_defaults(preset)
+                .builtin_navigation_defaults(preset).unwrap()
                 .build();
             let mut state = AppState::default();
             app.refresh_page(&state);
@@ -669,7 +669,7 @@ mod automatic_navigation {
     #[test]
     fn workspace_navigation_uses_runtime_effects() {
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
-            .vim_navigation_defaults()
+            .vim_navigation_defaults().unwrap()
             .build();
         let mut state = AppState::default();
         app.apply_effect(TuiEffect::Navigate(View::Settings), &state);
@@ -696,7 +696,7 @@ mod automatic_navigation {
             },
             AppHandler,
         )
-        .vim_defaults()
+        .vim_defaults().unwrap()
         .build();
         let mut state = AppState::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
@@ -719,7 +719,7 @@ mod automatic_navigation {
     fn activation_override_follows_config_and_runtime_remaps() {
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
             .on_navigation(NavigationAction::Activate, AppAction::Activate)
-            .vim_defaults()
+            .vim_defaults().unwrap()
             .action_registry(tui_pages::ActionRegistry::from_entries(vec![
                 tui_pages::BindableActionInfo::new(
                     AppAction::Activate,
@@ -760,7 +760,7 @@ mod automatic_navigation {
     fn navigation_overrides_can_veto_continue_or_fail() {
         for (action, expected_quit) in [(AppAction::Veto, false), (AppAction::Pass, true)] {
             let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
-                .vim_defaults()
+                .vim_defaults().unwrap()
                 .on_navigation(NavigationAction::Quit, action.clone())
                 .build();
             let mut state = AppState::default();
@@ -771,7 +771,7 @@ mod automatic_navigation {
             assert_eq!(state.actions, vec![action]);
         }
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
-            .vim_defaults()
+            .vim_defaults().unwrap()
             .on_navigation(NavigationAction::Quit, AppAction::Fail)
             .build();
         assert_eq!(
@@ -786,7 +786,7 @@ mod automatic_navigation {
     #[test]
     fn navigation_config_round_trips_without_an_application_registry() {
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
-            .emacs_defaults()
+            .emacs_defaults().unwrap()
             .build();
         let mut state = AppState::default();
         let waiting = app
@@ -973,7 +973,7 @@ mod declarative_controls {
 
     fn app() -> App {
         TuiPages::<AppTypes>::builder(View::Home, page, Handler)
-            .vim_defaults()
+            .vim_defaults().unwrap()
             .bind(modes::GLOBAL, "ctrl+s", Action::Save)
             .command("Save", ["save"], Action::Save)
             .build()
@@ -1155,7 +1155,7 @@ mod declarative_controls {
     #[test]
     fn activation_override_can_consume_or_defer_to_registered_buttons() {
         let mut app: App = TuiPages::<AppTypes>::builder(View::Home, page, Handler)
-            .vim_defaults()
+            .vim_defaults().unwrap()
             .on_navigation(NavigationAction::Activate, Action::Intercept)
             .build();
         let mut state = State {
@@ -1219,7 +1219,7 @@ mod declarative_controls {
             },
             Handler,
         )
-        .vim_defaults()
+        .vim_defaults().unwrap()
         .build();
         assert_eq!(
             app.handle_key(key(KeyCode::Enter), &mut State::default()),
@@ -1238,7 +1238,7 @@ mod declarative_controls {
             },
             Handler,
         )
-        .vim_defaults()
+        .vim_defaults().unwrap()
         .build();
         let mut state = State::default();
         app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
@@ -1367,7 +1367,7 @@ mod application_types {
             },
             Handler,
         )
-        .vim_defaults()
+        .vim_defaults().unwrap()
         .build();
 
         app.refresh_page(&state);
@@ -1395,7 +1395,7 @@ mod application_types {
             },
             Handler,
         )
-        .vim_defaults()
+        .vim_defaults().unwrap()
         .build();
         let mut count = 0;
 
