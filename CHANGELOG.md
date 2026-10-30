@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- With `default-features = false`, the new `keybindings` feature provides only the bundled
+  presets and the key binding parser (`Key`, `KeyStroke`, `parse_key_sequence`), without
+  crossterm. The rest of the framework is on by default.
 - **Breaking:** declare application types once with `TuiApplication`.
   `TuiPages`, `TuiPagesBuilder`, `PageSpec`, `PageProvider`, `PageFn`,
   `TuiActionHandler`, `ActionContext`, `RuntimeContext`, `TuiEffect`, and

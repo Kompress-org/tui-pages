@@ -1,3 +1,4 @@
+#![cfg(feature = "default")]
 // tests/focus_navigation.rs
 use tui_pages::{
     BufferState, FocusController, FocusIntent, FocusManager, FocusTarget, FocusWrap,

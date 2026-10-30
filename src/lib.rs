@@ -14,17 +14,23 @@ pub use ux_config;
 
 #[cfg(feature = "canvas")]
 pub mod canvas;
+#[cfg(feature = "default")]
 pub mod command;
 #[cfg(feature = "tui")]
 pub mod completion_menu;
 #[cfg(feature = "tui")]
 pub mod dialog;
+#[cfg(feature = "default")]
 pub mod focus;
+#[cfg(feature = "default")]
 pub mod input;
+#[cfg(feature = "default")]
 pub mod interaction;
 #[cfg(feature = "tui")]
 pub mod key_menu;
+#[cfg(feature = "keybindings")]
 pub mod keybindings;
+#[cfg(feature = "default")]
 pub mod navigation;
 #[cfg(feature = "tui")]
 pub mod pane;
@@ -32,7 +38,9 @@ pub mod pane;
 pub mod picker;
 #[cfg(feature = "tui")]
 pub mod prompt;
+#[cfg(feature = "default")]
 pub mod runtime;
+#[cfg(feature = "default")]
 pub mod terminal;
 #[cfg(feature = "tui")]
 pub mod theme;
@@ -96,35 +104,45 @@ pub use ::canvas::{
     InteractionMovement, RowBoundary, RowSelection, Rows, RowsBoundaryBehavior, RowsOutcome,
     RowsSelectionAfterChange, RowsUnchangedReason, RowsViewport,
 };
+#[cfg(feature = "default")]
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
+#[cfg(feature = "default")]
 pub use focus::{
     ComponentId, FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap,
     Focusable, OverlayFocus, PageFocusBuilder, SectionId,
 };
+#[cfg(feature = "default")]
 pub use input::{
     BindableActionInfo, BindingAnalysis, BindingCatalog, BindingConflict, BindingInfo,
     BindingLayer, BindingSource, CanvasRoutingPrecedence, ChordSequenceTracker, HintTarget,
-    InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, ParseKeyError, PipelineResponse,
+    InputHint, InputPipeline, InputRegistry, KeyChord, KeyMap, PipelineResponse,
     analyze_keymap_bindings, navigation_bindable_actions, parse_binding, parse_key,
     try_parse_binding, try_parse_key,
 };
+#[cfg(feature = "default")]
 pub use interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOutcome};
+#[cfg(feature = "keybindings")]
+pub use keybindings::{
+    BuiltinNavigationPreset, Key, KeyStroke, NavigationAction, NavigationActionInfo,
+    NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,
+    NavigationPresetIssue, NavigationPresetSection, ParseBuiltinNavigationPresetError,
+    ParseKeyError, ParseNavigationActionError, VimAction, emacs_preset_toml, helix_preset_toml,
+    navigation_action_infos, parse_key_sequence, parse_key_stroke, vim_preset_toml,
+    vscode_preset_toml,
+};
+#[cfg(feature = "default")]
 pub use keybindings::{
     ActionMacroError, ActionMacroRegistry, ActionMacroResume, ActionRegistry, BindingNotice,
-    BindingStore, BuiltinNavigationPreset, KeybindingConfig, KeybindingConfigError,
-    KeybindingReport, NavigationAction, NavigationActionInfo, NavigationConflictPolicy,
-    NavigationPreset, NavigationPresetBinding, NavigationPresetError, NavigationPresetIssue,
-    NavigationPresetSection, ParseBuiltinNavigationPresetError, ParseNavigationActionError,
-    VimAction, apply_navigation_preset_toml, bind_builtin_general_defaults,
-    bind_builtin_global_defaults, bind_builtin_navigation_defaults, bind_emacs_general_defaults,
-    bind_emacs_global_defaults, bind_emacs_navigation_defaults, bind_helix_general_defaults,
-    bind_helix_global_defaults, bind_helix_navigation_defaults,
-    bind_vscode_general_defaults, bind_vscode_global_defaults, bind_vscode_navigation_defaults,
-    bind_vim_general_defaults, bind_vim_global_defaults, bind_vim_navigation_defaults,
-    emacs_preset_toml, helix_preset_toml, vscode_preset_toml,
-    navigation_action_infos, navigation_action_outcome, remap_navigation_preset_toml,
-    try_standard_navigation_action, try_standard_vim_action, vim_action_outcome, vim_preset_toml,
+    BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingReport,
+    apply_navigation_preset_toml, bind_builtin_general_defaults, bind_builtin_global_defaults,
+    bind_builtin_navigation_defaults, bind_emacs_general_defaults, bind_emacs_global_defaults,
+    bind_emacs_navigation_defaults, bind_helix_general_defaults, bind_helix_global_defaults,
+    bind_helix_navigation_defaults, bind_vim_general_defaults, bind_vim_global_defaults,
+    bind_vim_navigation_defaults, bind_vscode_general_defaults, bind_vscode_global_defaults,
+    bind_vscode_navigation_defaults, navigation_action_outcome, remap_navigation_preset_toml,
+    try_standard_navigation_action, try_standard_vim_action, vim_action_outcome,
 };
+#[cfg(feature = "default")]
 pub use navigation::{
     BufferState, NavigationCoordinator, NavigationEvent, NavigationResult, NavigationRouter,
     PaneId, PaneSession, PaneSplit, ViewBuffer, WorkspaceState,
@@ -142,12 +160,14 @@ pub use prompt::PromptEffect;
 pub use runtime::CanvasHooks;
 #[cfg(feature = "command-line")]
 pub use runtime::CommandLineAreas;
+#[cfg(feature = "default")]
 pub use runtime::{
     ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
     PageSpec, RuntimeBindingNotice, RuntimeContext, RuntimeKeybindingReport, TuiActionHandler,
     TuiApplication, TuiEffect, TuiHooks, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput,
     TuiPagesResult, TuiPagesStatus, modes,
 };
+#[cfg(feature = "default")]
 pub use terminal::{TerminalGuard, enter as enter_terminal};
 
 /// Everything a typical application needs in one glob import.
@@ -161,6 +181,7 @@ pub use terminal::{TerminalGuard, enter as enter_terminal};
 /// method is otherwise invisible until the trait is in scope. With the
 /// `tui` feature it also brings in the dialog and picker content, result,
 /// theme, and renderer types, plus the `dialog::*` driver helpers.
+#[cfg(feature = "default")]
 pub mod prelude {
     #[cfg(feature = "canvas")]
     pub use crate::CanvasHooks;

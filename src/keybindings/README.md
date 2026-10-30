@@ -10,11 +10,20 @@ Page-level default keymaps for **tui-pages** (focus, quit, buffers, panes).
 |------|---------|
 | `action.rs` | Shared [`NavigationAction`] enum and `try_standard_navigation_action` |
 | `preset.rs` | TOML preset loader and validation |
-| `builtin.rs` | Shared Rust wrappers for all bundled editor presets |
+| `builtin.rs` | Bundled editor presets |
+| `key.rs` | Key binding parser |
+| `binding.rs` | Binds presets into the runtime (default features only) |
 | `presets/vim.toml` | Vim key data → `.vim_defaults()` |
 | `presets/emacs.toml` | GNU Emacs key data → `.emacs_defaults()` |
 | `presets/helix.toml` | Helix key data → `.helix_defaults()` |
 | `presets/vscode.toml` | VS Code key data → `.vscode_defaults()` |
+
+## Without a terminal
+
+With `default-features = false` and the `keybindings` feature (no crossterm), a frontend
+that is not a terminal gets the presets and the parser as plain data:
+`BuiltinNavigationPreset::preset()`, `NavigationPreset`, `NavigationAction`, and
+`parse_key_sequence`. Everything that binds keys into the runtime needs the default features.
 
 ## Runtime-owned navigation
 

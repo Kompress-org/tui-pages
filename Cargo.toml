@@ -17,10 +17,10 @@ all-features = true
 [dependencies]
 ux-config = { path = "ux-config", version = "0.8.48" }
 ratatui = { workspace = true, optional = true }
-crossterm = { workspace = true }
+crossterm = { workspace = true, optional = true }
 serde  = { workspace = true, optional = true }
-toml = { workspace = true }
-tracing = { workspace = true }
+toml = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 canvas = { path = "../tui-canvas", package = "tui-canvas", version = "0.8.12", optional = true }
 nucleo = { workspace = true, optional = true }
 unicode-width = { workspace = true, optional = true }
@@ -35,10 +35,17 @@ harness = false
 required-features = ["phonenumber"]
 
 [features]
-default = []
+# The framework itself: input pipeline, focus, navigation, and the terminal guard.
+# Every feature below builds on it.
+default = ["keybindings", "dep:crossterm", "dep:tracing"]
+
+# Only the bundled keybinding presets and the key binding parser, as plain data
+# with no terminal dependency. Use with `default-features = false` for frontends
+# that are not terminals.
+keybindings = ["dep:toml"]
 
 # Built-in command-line 
-command-line = ["dep:ratatui"]
+command-line = ["default", "dep:ratatui"]
 
 # Full base canvas integration in one switch. Enabling `canvas` turns on the
 # standard canvas surfaces — GUI renderers,
@@ -48,6 +55,7 @@ command-line = ["dep:ratatui"]
 # default `textmode-vim` rides along, satisfying its "exactly one text mode"
 # contract. Inline validation diagnostics remain separately opt-in.
 canvas = [
+    "default",
     "dep:canvas",
     "dep:ratatui",
     "canvas/gui",
@@ -72,7 +80,7 @@ gtin = ["canvas", "canvas/gtin"]
 
 # Derives serde on the input/mode types. KeyChord embeds crossterm's KeyCode /
 # KeyModifiers, so we also turn on crossterm's own serde impls.
-serde = ["dep:serde", "crossterm/serde"]
+serde = ["dep:serde", "crossterm?/serde"]
 # Built-in ratatui overlays: the modal dialog, prefix-key menu, completion menu,
 # and the generic, scope-aware fuzzy picker. The picker drives a canvas text input (scope
 # autocompletion, inline suffixes), so this turns on `canvas`; it also needs

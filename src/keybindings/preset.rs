@@ -1,16 +1,14 @@
 // src/keybindings/preset.rs
-use crate::input::{InputRegistry, KeyMap, ParseKeyError, try_parse_binding};
-use crate::runtime::{TuiPages, TuiPagesBuilder};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use toml::Value;
-use tracing::warn;
 
 use super::action::NavigationAction;
+use super::key::{ParseKeyError, parse_key_sequence};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NavigationPreset {
-    sections: Vec<NavigationPresetSection>,
+    pub(super) sections: Vec<NavigationPresetSection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -299,102 +297,13 @@ impl NavigationPreset {
         self.collect_binding_issues()
     }
 
-    pub fn apply_to_registry<A>(
-        &self,
-        registry: &mut InputRegistry<A>,
-    ) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction>,
-    {
-        self.validate()?;
-        for section in &self.sections {
-            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()))?;
-        }
-        Ok(())
-    }
-
-    pub fn apply_to_registry_checked<A>(
-        &self,
-        registry: &mut InputRegistry<A>,
-    ) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction> + PartialEq,
-    {
-        self.validate_against_registry(registry, NavigationConflictPolicy::Deny, false)?;
-        for section in &self.sections {
-            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()))?;
-        }
-        Ok(())
-    }
-
-    pub fn remap_registry<A>(
-        &self,
-        registry: &mut InputRegistry<A>,
-    ) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction> + PartialEq,
-    {
-        self.validate_against_registry(registry, NavigationConflictPolicy::Deny, true)?;
-        let mut cleared = HashSet::new();
-        for section in &self.sections {
-            for binding in &section.bindings {
-                if cleared.insert((section.mode.clone(), binding.action)) {
-                    registry
-                        .map_mut(section.mode.as_str())
-                        .unbind_action(&A::from(binding.action));
-                }
-            }
-        }
-
-        for section in &self.sections {
-            section.bind_validated_to_map(registry.map_mut(section.mode.as_str()))?;
-        }
-        Ok(())
-    }
-
-    pub fn bind_section_to_map<A>(
-        &self,
-        name: &str,
-        map: &mut KeyMap<A>,
-    ) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction>,
-    {
-        let section = self
-            .section(name)
-            .ok_or_else(|| NavigationPresetError::UnknownSection {
-                section: name.to_string(),
-            })?;
-        section.bind_to_map(map)
-    }
-
-    pub fn validate_against_registry<A>(
-        &self,
-        registry: &InputRegistry<A>,
-        conflict_policy: NavigationConflictPolicy,
-        remap: bool,
-    ) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction> + PartialEq,
-    {
-        let mut issues = self.collect_binding_issues();
-        if conflict_policy == NavigationConflictPolicy::Deny {
-            issues.extend(self.collect_registry_conflicts(registry, remap));
-        }
-        if issues.is_empty() {
-            Ok(())
-        } else {
-            Err(NavigationPresetError::Issues(issues))
-        }
-    }
-
-    fn collect_binding_issues(&self) -> Vec<NavigationPresetIssue> {
+    pub(super) fn collect_binding_issues(&self) -> Vec<NavigationPresetIssue> {
         let mut issues = Vec::new();
         let mut seen = HashMap::new();
         for section in &self.sections {
             for binding in &section.bindings {
                 for key in &binding.keys {
-                    let sequence = match try_parse_binding(key) {
+                    let sequence = match parse_key_sequence(key) {
                         Ok(sequence) => sequence,
                         Err(source) => {
                             issues.push(NavigationPresetIssue::InvalidBinding {
@@ -433,60 +342,6 @@ impl NavigationPreset {
         }
         issues
     }
-
-    fn collect_registry_conflicts<A>(
-        &self,
-        registry: &InputRegistry<A>,
-        remap: bool,
-    ) -> Vec<NavigationPresetIssue>
-    where
-        A: From<NavigationAction> + PartialEq,
-    {
-        let mut replaced = HashSet::new();
-        if remap {
-            for section in &self.sections {
-                for binding in &section.bindings {
-                    replaced.insert((section.mode.clone(), binding.action));
-                }
-            }
-        }
-
-        let mut issues = Vec::new();
-        for section in &self.sections {
-            let Some(map) = registry.maps.get(section.mode.as_str()) else {
-                continue;
-            };
-            for binding in &section.bindings {
-                for key in &binding.keys {
-                    let Ok(sequence) = try_parse_binding(key) else {
-                        continue;
-                    };
-                    let Some(existing) = map.bindings.get(&sequence) else {
-                        continue;
-                    };
-                    if *existing == A::from(binding.action) {
-                        continue;
-                    }
-
-                    let existing_action = navigation_action_for(existing);
-                    if let Some(existing_action) = existing_action {
-                        if replaced.contains(&(section.mode.clone(), existing_action)) {
-                            continue;
-                        }
-                    }
-
-                    issues.push(NavigationPresetIssue::ExistingBindingConflict {
-                        section: section.name.clone(),
-                        mode: section.mode.clone(),
-                        binding: key.clone(),
-                        action: binding.action,
-                        existing_action,
-                    });
-                }
-            }
-        }
-        issues
-    }
 }
 
 impl NavigationPresetSection {
@@ -505,115 +360,6 @@ impl NavigationPresetSection {
         };
         preset.collect_binding_issues()
     }
-
-    pub fn bind_to_map<A>(&self, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction>,
-    {
-        self.validate()?;
-        self.bind_validated_to_map(map)
-    }
-
-    fn bind_validated_to_map<A>(&self, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
-    where
-        A: From<NavigationAction>,
-    {
-        for binding in &self.bindings {
-            for key in &binding.keys {
-                let sequence = try_parse_binding(key).map_err(|source| NavigationPresetError::Issues(vec![
-                    NavigationPresetIssue::InvalidBinding {
-                        section: self.name.clone(),
-                        action: binding.action,
-                        binding: key.clone(),
-                        source,
-                    },
-                ]))?;
-                map.bind(sequence, A::from(binding.action));
-            }
-        }
-        Ok(())
-    }
-}
-
-pub fn apply_navigation_preset_toml<A>(
-    registry: &mut InputRegistry<A>,
-    source: &str,
-) -> Result<(), NavigationPresetError>
-where
-    A: From<NavigationAction> + PartialEq,
-{
-    let preset = parse_user_preset_toml(source)?;
-    if let Err(err) = preset.apply_to_registry_checked(registry) {
-        warn!(error = %err, "failed to apply navigation keybinding preset");
-        return Err(err);
-    }
-    Ok(())
-}
-
-pub fn remap_navigation_preset_toml<A>(
-    registry: &mut InputRegistry<A>,
-    source: &str,
-) -> Result<(), NavigationPresetError>
-where
-    A: From<NavigationAction> + PartialEq,
-{
-    let preset = parse_user_preset_toml(source)?;
-    if let Err(err) = preset.remap_registry(registry) {
-        warn!(error = %err, "failed to remap navigation keybinding preset");
-        return Err(err);
-    }
-    Ok(())
-}
-
-impl<C: crate::TuiApplication> TuiPagesBuilder<C>
-where
-    C::Action: PartialEq,
-{
-    pub fn navigation_preset_toml(mut self, source: &str) -> Result<Self, NavigationPresetError> {
-        apply_navigation_preset_toml(&mut self.input_registry, source)?;
-        Ok(self)
-    }
-}
-
-impl<C: crate::TuiApplication> TuiPagesBuilder<C>
-where
-    C::Action: PartialEq,
-{
-    pub fn remap_navigation_preset_toml(
-        mut self,
-        source: &str,
-    ) -> Result<Self, NavigationPresetError> {
-        remap_navigation_preset_toml(&mut self.input_registry, source)?;
-        Ok(self)
-    }
-}
-
-impl<C: crate::TuiApplication> TuiPages<C>
-where
-    C::Action: PartialEq,
-{
-    pub fn apply_navigation_preset_toml(
-        &mut self,
-        source: &str,
-    ) -> Result<(), NavigationPresetError> {
-        apply_navigation_preset_toml(&mut self.input.registry, source)?;
-        self.clear_input_routing();
-        Ok(())
-    }
-}
-
-impl<C: crate::TuiApplication> TuiPages<C>
-where
-    C::Action: PartialEq,
-{
-    pub fn remap_navigation_preset_toml(
-        &mut self,
-        source: &str,
-    ) -> Result<(), NavigationPresetError> {
-        remap_navigation_preset_toml(&mut self.input.registry, source)?;
-        self.clear_input_routing();
-        Ok(())
-    }
 }
 
 pub(crate) fn builtin_preset(source: &str) -> Result<NavigationPreset, NavigationPresetError> {
@@ -623,16 +369,6 @@ pub(crate) fn builtin_preset(source: &str) -> Result<NavigationPreset, Navigatio
     }
     let navigation_source = toml::to_string(&value).map_err(NavigationPresetError::Serialize)?;
     NavigationPreset::from_toml(&navigation_source)
-}
-
-fn parse_user_preset_toml(source: &str) -> Result<NavigationPreset, NavigationPresetError> {
-    match NavigationPreset::from_toml(source) {
-        Ok(preset) => Ok(preset),
-        Err(err) => {
-            warn!(error = %err, "failed to parse navigation keybinding preset");
-            Err(err)
-        }
-    }
 }
 
 pub(crate) fn parse_string_list(
@@ -663,65 +399,9 @@ fn parse_string_list_value(value: &Value) -> Option<Vec<String>> {
         .collect()
 }
 
-fn navigation_action_for<A>(action: &A) -> Option<NavigationAction>
-where
-    A: From<NavigationAction> + PartialEq,
-{
-    for nav in NavigationAction::all() {
-        if *action == A::from(nav) {
-            return Some(nav);
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::InputPipeline;
-    use crate::runtime::modes;
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    enum TestAction {
-        Nav(NavigationAction),
-    }
-
-    impl From<NavigationAction> for TestAction {
-        fn from(value: NavigationAction) -> Self {
-            TestAction::Nav(value)
-        }
-    }
-
-    #[test]
-    fn toml_preset_applies_to_registry_modes() {
-        let preset = r#"
-[general]
-mode = "general"
-focus_next = ["j"]
-
-[global]
-mode = "global"
-quit = "ctrl+c"
-"#;
-        let mut registry = InputRegistry::empty();
-        apply_navigation_preset_toml::<TestAction>(&mut registry, preset).unwrap();
-        let mut pipeline = InputPipeline::new(registry);
-
-        let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
-        match pipeline.process(j, &[modes::GENERAL], false) {
-            crate::input::PipelineResponse::Execute(TestAction::Nav(
-                NavigationAction::FocusNext,
-            )) => {}
-            other => panic!("expected FocusNext, got {other:?}"),
-        }
-
-        let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-        match pipeline.process(ctrl_c, &[modes::GLOBAL], false) {
-            crate::input::PipelineResponse::Execute(TestAction::Nav(NavigationAction::Quit)) => {}
-            other => panic!("expected Quit, got {other:?}"),
-        }
-    }
 
     #[test]
     fn toml_preset_reports_unknown_actions() {
@@ -737,37 +417,6 @@ does_not_exist = ["j"]
             issues
                 .iter()
                 .any(|issue| matches!(issue, NavigationPresetIssue::UnknownAction { .. }))
-        );
-    }
-
-    #[test]
-    fn toml_preset_collects_multiple_issues() {
-        let preset = r#"
-[general]
-does_not_exist = ["j"]
-focus_next = ["ctrl+shft+j"]
-focus_prev = []
-"#;
-        let mut registry = InputRegistry::empty();
-        let err = apply_navigation_preset_toml::<TestAction>(&mut registry, preset).unwrap_err();
-        let NavigationPresetError::Issues(issues) = err else {
-            panic!("expected validation issues");
-        };
-        assert_eq!(issues.len(), 3);
-        assert!(
-            issues
-                .iter()
-                .any(|issue| matches!(issue, NavigationPresetIssue::UnknownAction { .. }))
-        );
-        assert!(
-            issues
-                .iter()
-                .any(|issue| matches!(issue, NavigationPresetIssue::InvalidBinding { .. }))
-        );
-        assert!(
-            issues
-                .iter()
-                .any(|issue| matches!(issue, NavigationPresetIssue::EmptyBindings { .. }))
         );
     }
 
@@ -805,70 +454,5 @@ focus_prev = ["backtab"]
                 .iter()
                 .any(|issue| matches!(issue, NavigationPresetIssue::DuplicateBinding { .. }))
         );
-    }
-
-    #[test]
-    fn toml_remap_replaces_actions_it_mentions() {
-        let mut registry = InputRegistry::empty();
-        registry.map_mut(modes::GENERAL.as_str()).bind(
-            try_parse_binding("j").unwrap(),
-            TestAction::Nav(NavigationAction::FocusNext),
-        );
-
-        let preset = r#"
-[general]
-mode = "general"
-focus_next = ["ctrl+n"]
-"#;
-        remap_navigation_preset_toml::<TestAction>(&mut registry, preset).unwrap();
-        let mut pipeline = InputPipeline::new(registry);
-
-        let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
-        match pipeline.process(j, &[modes::GENERAL], false) {
-            crate::input::PipelineResponse::Type(_) => {}
-            other => panic!("expected j to be unbound, got {other:?}"),
-        }
-
-        let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
-        match pipeline.process(ctrl_n, &[modes::GENERAL], false) {
-            crate::input::PipelineResponse::Execute(TestAction::Nav(
-                NavigationAction::FocusNext,
-            )) => {}
-            other => panic!("expected FocusNext, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn toml_remap_rejects_conflicts_with_remaining_defaults() {
-        let mut registry = InputRegistry::empty();
-        registry.map_mut(modes::GENERAL.as_str()).bind(
-            try_parse_binding("ctrl+n").unwrap(),
-            TestAction::Nav(NavigationAction::NextPane),
-        );
-
-        let preset = r#"
-[general]
-mode = "general"
-focus_next = ["ctrl+n"]
-"#;
-        let err = remap_navigation_preset_toml::<TestAction>(&mut registry, preset).unwrap_err();
-        let NavigationPresetError::Issues(issues) = err else {
-            panic!("expected validation issues");
-        };
-        assert!(
-            issues.iter().any(|issue| matches!(
-                issue,
-                NavigationPresetIssue::ExistingBindingConflict { .. }
-            ))
-        );
-
-        let mut pipeline = InputPipeline::new(registry);
-        let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
-        match pipeline.process(ctrl_n, &[modes::GENERAL], false) {
-            crate::input::PipelineResponse::Execute(TestAction::Nav(
-                NavigationAction::NextPane,
-            )) => {}
-            other => panic!("expected existing NextPane binding to remain, got {other:?}"),
-        }
     }
 }

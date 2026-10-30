@@ -23,40 +23,54 @@
 //! runtime configuration; neither API reads or writes files.
 
 mod action;
+#[cfg(feature = "default")]
 mod action_macro;
+#[cfg(feature = "default")]
 mod action_registry;
+#[cfg(feature = "default")]
+mod binding;
 mod builtin;
+#[cfg(feature = "default")]
 mod config;
+pub(crate) mod key;
 mod preset;
 
+#[cfg(feature = "default")]
 pub use action_macro::{ActionMacroError, ActionMacroRegistry, ActionMacroResume};
+#[cfg(feature = "default")]
 pub use action_registry::ActionRegistry;
 // The routing target a keymap is keyed on, and the expanded macro inside it,
 // are implementation details of how the runtime dispatches a binding.
 // Applications only ever name their own action type.
+#[cfg(feature = "default")]
 pub(crate) use action_macro::BindingTarget;
+#[cfg(feature = "default")]
 pub(crate) use config::export_to_toml;
 
 pub use action::{
     NavigationAction, NavigationActionInfo, ParseNavigationActionError, navigation_action_infos,
-    navigation_action_outcome, try_standard_navigation_action,
+};
+#[cfg(feature = "default")]
+pub use binding::{
+    apply_navigation_preset_toml, bind_builtin_general_defaults, bind_builtin_global_defaults,
+    bind_builtin_navigation_defaults, bind_emacs_general_defaults, bind_emacs_global_defaults,
+    bind_emacs_navigation_defaults, bind_helix_general_defaults, bind_helix_global_defaults,
+    bind_helix_navigation_defaults, bind_vim_general_defaults, bind_vim_global_defaults,
+    bind_vim_navigation_defaults, bind_vscode_general_defaults, bind_vscode_global_defaults,
+    bind_vscode_navigation_defaults, navigation_action_outcome, remap_navigation_preset_toml,
+    try_standard_navigation_action, try_standard_vim_action, vim_action_outcome,
 };
 pub use builtin::{
-    BuiltinNavigationPreset, ParseBuiltinNavigationPresetError, VimAction,
-    bind_builtin_general_defaults, bind_builtin_global_defaults, bind_builtin_navigation_defaults,
-    bind_emacs_general_defaults, bind_emacs_global_defaults, bind_emacs_navigation_defaults,
-    bind_helix_general_defaults, bind_helix_global_defaults, bind_helix_navigation_defaults,
-    bind_vscode_general_defaults, bind_vscode_global_defaults, bind_vscode_navigation_defaults,
-    bind_vim_general_defaults, bind_vim_global_defaults, bind_vim_navigation_defaults,
-    emacs_preset_toml, helix_preset_toml, vscode_preset_toml, try_standard_vim_action, vim_action_outcome,
-    vim_preset_toml,
+    BuiltinNavigationPreset, ParseBuiltinNavigationPresetError, VimAction, emacs_preset_toml,
+    helix_preset_toml, vim_preset_toml, vscode_preset_toml,
 };
+#[cfg(feature = "default")]
 pub use config::{
     BindingNotice, BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance,
     KeybindingReport, RawKeymap, RawKeymapBinding, RawKeymapSection,
 };
+pub use key::{Key, KeyStroke, ParseKeyError, parse_key_sequence, parse_key_stroke};
 pub use preset::{
     NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,
-    NavigationPresetIssue, NavigationPresetSection, apply_navigation_preset_toml,
-    remap_navigation_preset_toml,
+    NavigationPresetIssue, NavigationPresetSection,
 };
