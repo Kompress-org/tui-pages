@@ -1,0 +1,25 @@
+[general]
+mode = "general"
+focus_down = ["down"]
+focus_up = ["up"]
+focus_left = ["left"]
+focus_right = ["right"]
+focus_next = ["tab"]
+focus_prev = ["shift+tab", "backtab"]
+activate = ["enter"]
+leave_section = ["esc"]
+
+[global]
+mode = "global"
+quit = ["ctrl+q"]
+
+[navigation]
+mode = "general"
+next_buffer = ["ctrl+pagedown"]
+prev_buffer = ["ctrl+pageup"]
+close_buffer = ["ctrl+w"]
+split_vertical = ["ctrl+\\"]
+split_horizontal = ["ctrl+k ctrl+\\"]
+close_pane = ["ctrl+k w"]
+next_pane = ["ctrl+k ctrl+right"]
+prev_pane = ["ctrl+k ctrl+left"]

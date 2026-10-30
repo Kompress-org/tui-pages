@@ -14,16 +14,17 @@ Page-level default keymaps for **tui-pages** (focus, quit, buffers, panes).
 | `presets/vim.toml` | Vim key data → `.vim_defaults()` |
 | `presets/emacs.toml` | GNU Emacs key data → `.emacs_defaults()` |
 | `presets/helix.toml` | Helix key data → `.helix_defaults()` |
+| `presets/vscode.toml` | VS Code key data → `.vscode_defaults()` |
 
 ## Runtime-owned navigation
 
-Calling `.vim_defaults()`, `.emacs_defaults()`, or `.helix_defaults()` installs
+Calling `.vim_defaults()`, `.emacs_defaults()`, `.helix_defaults()`, or `.vscode_defaults()` installs
 navigation that the runtime executes directly. The application's action enum
 does not need a `Nav` variant or `From<NavigationAction>` implementation.
 A navigation-only app can use `std::convert::Infallible` as its action type and
 declare `type Handler = ()`; pass `()` as the builder’s handler argument.
 Workspace bindings remain opt-in through `.vim_navigation_defaults()` and the
-corresponding Emacs/Helix methods.
+corresponding Emacs/Helix/VS Code methods.
 
 Register button actions on `PageSpec` with `.button(control, action)`. Use an
 explicit override for custom section activation or quit handling:
@@ -71,7 +72,7 @@ For user-editable keymaps, load a TOML string with `NavigationPreset::from_toml`
 `.navigation_preset_toml(...)` / `.remap_navigation_preset_toml(...)`. The
 `apply` functions add bindings; the `remap` functions first remove old bindings
 for the actions named in the TOML. The public `vim_preset_toml()`,
-`emacs_preset_toml()`, and `helix_preset_toml()` helpers expose starter files
+`emacs_preset_toml()`, `helix_preset_toml()`, and `vscode_preset_toml()` helpers expose starter files
 an app can write into a user config directory. Preset sections are mode-aware:
 
 ```toml

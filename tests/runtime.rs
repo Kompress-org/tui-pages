@@ -639,6 +639,7 @@ mod automatic_navigation {
             BuiltinNavigationPreset::Vim,
             BuiltinNavigationPreset::Emacs,
             BuiltinNavigationPreset::Helix,
+            BuiltinNavigationPreset::Vscode,
         ] {
             let mut app: App = TuiPages::<AppTypes>::builder(View::Home, pages, AppHandler)
                 .builtin_navigation_defaults(preset).unwrap()

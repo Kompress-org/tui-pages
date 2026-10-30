@@ -20,6 +20,7 @@ pub enum BuiltinNavigationPreset {
     Vim,
     Emacs,
     Helix,
+    Vscode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +48,7 @@ impl BuiltinNavigationPreset {
             BuiltinNavigationPreset::Vim => "vim",
             BuiltinNavigationPreset::Emacs => "emacs",
             BuiltinNavigationPreset::Helix => "helix",
+            BuiltinNavigationPreset::Vscode => "vscode",
         }
     }
 
@@ -55,6 +57,7 @@ impl BuiltinNavigationPreset {
             BuiltinNavigationPreset::Vim => include_str!("presets/vim.toml"),
             BuiltinNavigationPreset::Emacs => include_str!("presets/emacs.toml"),
             BuiltinNavigationPreset::Helix => include_str!("presets/helix.toml"),
+            BuiltinNavigationPreset::Vscode => include_str!("presets/vscode.toml"),
         }
     }
 
@@ -71,6 +74,7 @@ impl FromStr for BuiltinNavigationPreset {
             "vim" => Ok(BuiltinNavigationPreset::Vim),
             "emacs" => Ok(BuiltinNavigationPreset::Emacs),
             "helix" => Ok(BuiltinNavigationPreset::Helix),
+            "vscode" => Ok(BuiltinNavigationPreset::Vscode),
             _ => Err(ParseBuiltinNavigationPresetError {
                 name: name.to_string(),
             }),
@@ -109,6 +113,10 @@ pub fn emacs_preset_toml() -> &'static str {
 
 pub fn helix_preset_toml() -> &'static str {
     include_str!("presets/helix.toml")
+}
+
+pub fn vscode_preset_toml() -> &'static str {
+    include_str!("presets/vscode.toml")
 }
 
 pub fn bind_builtin_general_defaults<A>(preset: BuiltinNavigationPreset, map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
@@ -197,6 +205,27 @@ where
     bind_builtin_navigation_defaults(BuiltinNavigationPreset::Helix, map)
 }
 
+pub fn bind_vscode_general_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
+where
+    A: From<NavigationAction>,
+{
+    bind_builtin_general_defaults(BuiltinNavigationPreset::Vscode, map)
+}
+
+pub fn bind_vscode_global_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
+where
+    A: From<NavigationAction>,
+{
+    bind_builtin_global_defaults(BuiltinNavigationPreset::Vscode, map)
+}
+
+pub fn bind_vscode_navigation_defaults<A>(map: &mut KeyMap<A>) -> Result<(), NavigationPresetError>
+where
+    A: From<NavigationAction>,
+{
+    bind_builtin_navigation_defaults(BuiltinNavigationPreset::Vscode, map)
+}
+
 impl<C: crate::TuiApplication> TuiPagesBuilder<C> {
     pub fn builtin_navigation_defaults(mut self, preset: BuiltinNavigationPreset) -> Result<Self, NavigationPresetError> {
         bind_builtin_general_defaults(preset, self.input_registry.map_mut(modes::GENERAL.as_str()))?;
@@ -238,6 +267,14 @@ impl<C: crate::TuiApplication> TuiPagesBuilder<C> {
     pub fn helix_navigation_defaults(self) -> Result<Self, NavigationPresetError> {
         self.builtin_workspace_navigation_defaults(BuiltinNavigationPreset::Helix)
     }
+
+    pub fn vscode_defaults(self) -> Result<Self, NavigationPresetError> {
+        self.builtin_navigation_defaults(BuiltinNavigationPreset::Vscode)
+    }
+
+    pub fn vscode_navigation_defaults(self) -> Result<Self, NavigationPresetError> {
+        self.builtin_workspace_navigation_defaults(BuiltinNavigationPreset::Vscode)
+    }
 }
 
 #[cfg(test)]
@@ -264,6 +301,7 @@ mod tests {
             BuiltinNavigationPreset::Vim,
             BuiltinNavigationPreset::Emacs,
             BuiltinNavigationPreset::Helix,
+            BuiltinNavigationPreset::Vscode,
         ] {
             assert_eq!(
                 preset.to_string().parse::<BuiltinNavigationPreset>(),
@@ -319,6 +357,33 @@ mod tests {
             crate::input::PipelineResponse::Execute(TestAction::Nav(NavigationAction::Quit)) => {}
             other => panic!("expected Quit, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn vscode_defaults_bind_focus_and_quit_and_next_pane() {
+        let mut registry = InputRegistry::empty();
+        bind_vscode_general_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
+        bind_vscode_global_defaults(registry.map_mut(modes::GLOBAL.as_str())).unwrap();
+        bind_vscode_navigation_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
+        let mut pipeline = InputPipeline::new(registry);
+
+        for (key, modifiers, mode, action) in [
+            (KeyCode::Down, KeyModifiers::empty(), modes::GENERAL, NavigationAction::FocusDown),
+            (KeyCode::Char('q'), KeyModifiers::CONTROL, modes::GLOBAL, NavigationAction::Quit),
+        ] {
+            assert_eq!(
+                pipeline.process(KeyEvent::new(key, modifiers), &[mode], false),
+                crate::input::PipelineResponse::Execute(TestAction::Nav(action))
+            );
+        }
+
+        let ctrl_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
+        let _ = pipeline.process(ctrl_k, &[modes::GENERAL], false);
+        let ctrl_right = KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL);
+        assert_eq!(
+            pipeline.process(ctrl_right, &[modes::GENERAL], false),
+            crate::input::PipelineResponse::Execute(TestAction::Nav(NavigationAction::NextPane))
+        );
     }
 
     #[test]

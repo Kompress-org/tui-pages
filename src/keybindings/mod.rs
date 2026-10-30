@@ -1,5 +1,5 @@
 // src/keybindings/mod.rs
-//! Editor-style default keybinding presets (Vim, Emacs, Helix, …).
+//! Editor-style default keybinding presets (Vim, Emacs, Helix, VS Code, …).
 //!
 //! All preset sources live in this module directory. See [`README.md`](README.md) in this folder.
 //!
@@ -9,7 +9,7 @@
 //! use tui_pages::prelude::*;
 //!
 //! TuiPages::builder(view)
-//!     .vim_defaults()?  // or .emacs_defaults() / .helix_defaults() — pick one
+//!     .vim_defaults()?  // or .emacs_defaults() / .helix_defaults() / .vscode_defaults() — pick one
 //!     .build();
 //! ```
 //!
@@ -46,8 +46,9 @@ pub use builtin::{
     bind_builtin_general_defaults, bind_builtin_global_defaults, bind_builtin_navigation_defaults,
     bind_emacs_general_defaults, bind_emacs_global_defaults, bind_emacs_navigation_defaults,
     bind_helix_general_defaults, bind_helix_global_defaults, bind_helix_navigation_defaults,
+    bind_vscode_general_defaults, bind_vscode_global_defaults, bind_vscode_navigation_defaults,
     bind_vim_general_defaults, bind_vim_global_defaults, bind_vim_navigation_defaults,
-    emacs_preset_toml, helix_preset_toml, try_standard_vim_action, vim_action_outcome,
+    emacs_preset_toml, helix_preset_toml, vscode_preset_toml, try_standard_vim_action, vim_action_outcome,
     vim_preset_toml,
 };
 pub use config::{

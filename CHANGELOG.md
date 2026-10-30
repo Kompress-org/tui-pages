@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- VS Code navigation preset with arrow-key focus, Ctrl+Q quit, and buffer/pane bindings.
+
 ### Changed
 
 - **Breaking:** declare application types once with `TuiApplication`.
