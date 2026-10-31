@@ -1,7 +1,11 @@
 [general]
 mode = "general"
-focus_next = ["ctrl+n", "ctrl+f", "down", "right", "tab"]
-focus_prev = ["ctrl+p", "ctrl+b", "up", "left", "shift+tab", "backtab"]
+focus_down = ["ctrl+n", "down"]
+focus_up = ["ctrl+p", "up"]
+focus_left = ["ctrl+b", "left"]
+focus_right = ["ctrl+f", "right"]
+focus_next = ["tab"]
+focus_prev = ["shift+tab", "backtab"]
 activate = ["enter"]
 leave_section = ["esc", "ctrl+g"]
 

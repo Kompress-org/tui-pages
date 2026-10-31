@@ -63,28 +63,30 @@ impl fmt::Display for PromptAction {
     }
 }
 
-pub fn bind_helix_prompt_defaults<A>(map: &mut KeyMap<A>)
-where
+pub fn bind_prompt_defaults<A>(
+    preset: crate::keybindings::BuiltinNavigationPreset,
+    map: &mut KeyMap<A>,
+) where
     A: From<PromptAction> + From<InteractionIntent>,
 {
-    let root = toml::from_str::<toml::Value>(crate::keybindings::helix_preset_toml())
-        .expect("built-in Helix prompt preset must be valid TOML");
+    let root = toml::from_str::<toml::Value>(preset.toml())
+        .expect("built-in prompt preset must be valid TOML");
     let bindings = root
         .get("prompt")
         .and_then(toml::Value::as_table)
-        .expect("built-in Helix prompt preset must contain a [prompt] table");
+        .expect("built-in prompt preset must contain a [prompt] table");
 
     for (action_name, keys) in bindings {
         let action_name = action_name.replace('-', "_").to_ascii_lowercase();
         let keys = keys
             .as_array()
-            .expect("built-in Helix prompt action bindings must be arrays");
+            .expect("built-in prompt action bindings must be arrays");
         for key in keys {
             let key = key
                 .as_str()
-                .expect("built-in Helix prompt bindings must be strings");
+                .expect("built-in prompt bindings must be strings");
             let sequence = try_parse_binding(key)
-                .expect("built-in Helix prompt bindings must be valid key sequences");
+                .expect("built-in prompt bindings must be valid key sequences");
             let action = match action_name.as_str() {
                 "move_next" => A::from(InteractionIntent::Move(InteractionMovement::Next)),
                 "move_previous" => A::from(InteractionIntent::Move(InteractionMovement::Previous)),
@@ -93,7 +95,7 @@ where
                 _ => A::from(
                     action_name
                         .parse::<PromptAction>()
-                        .expect("built-in Helix prompt preset must use known actions"),
+                        .expect("built-in prompt preset must use known actions"),
                 ),
             };
             map.bind(sequence, action);
@@ -265,7 +267,7 @@ impl Default for PromptData {
 
 #[cfg(test)]
 mod tests {
-    use super::{PromptAction, PromptData, bind_helix_prompt_defaults};
+    use super::{PromptAction, PromptData, bind_prompt_defaults};
     use crate::{
         CompletionEntry, InputPipeline, InteractionIntent, InteractionMovement, KeyMap,
         PipelineResponse,
@@ -453,7 +455,7 @@ mod tests {
     #[test]
     fn helix_defaults_map_general_intents_and_completion_activation() {
         let mut map = KeyMap::new("command");
-        bind_helix_prompt_defaults(&mut map);
+        bind_prompt_defaults(crate::keybindings::BuiltinNavigationPreset::Helix, &mut map);
         let mut registry = crate::InputRegistry::empty();
         registry.maps.insert("command".to_string(), map);
         let mut pipeline = InputPipeline::new(registry);

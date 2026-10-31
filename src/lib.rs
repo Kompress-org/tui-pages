@@ -68,7 +68,7 @@ pub use picker::{
 };
 
 #[cfg(feature = "tui")]
-pub use prompt::{ParsePromptActionError, PromptAction, PromptData, bind_helix_prompt_defaults};
+pub use prompt::{ParsePromptActionError, PromptAction, PromptData, bind_prompt_defaults};
 
 #[cfg(feature = "tui")]
 pub use key_menu::{
@@ -244,7 +244,7 @@ pub mod prelude {
 
     #[cfg(feature = "tui")]
     pub use crate::prompt::{
-        ParsePromptActionError, PromptAction, PromptData, bind_helix_prompt_defaults,
+        ParsePromptActionError, PromptAction, PromptData, bind_prompt_defaults,
     };
 
     #[cfg(feature = "tui")]

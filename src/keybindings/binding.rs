@@ -595,9 +595,9 @@ mod tests {
         let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty());
         match pipeline.process(j, &[modes::GENERAL], false) {
             crate::input::PipelineResponse::Execute(TestAction::Nav(
-                NavigationAction::FocusNext,
+                NavigationAction::FocusDown,
             )) => {}
-            other => panic!("expected FocusNext, got {other:?}"),
+            other => panic!("expected FocusDown, got {other:?}"),
         }
 
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
@@ -644,9 +644,9 @@ mod tests {
         let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
         match pipeline.process(ctrl_n, &[modes::GENERAL], false) {
             crate::input::PipelineResponse::Execute(TestAction::Nav(
-                NavigationAction::FocusNext,
+                NavigationAction::FocusDown,
             )) => {}
-            other => panic!("expected FocusNext, got {other:?}"),
+            other => panic!("expected FocusDown, got {other:?}"),
         }
 
         let ctrl_x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);

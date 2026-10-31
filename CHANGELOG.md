@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `bind_helix_prompt_defaults(map)` is now `bind_prompt_defaults(preset, map)`.
+- **Breaking:** the Vim and Emacs presets bind direction keys to `FocusUp`, `FocusDown`,
+  `FocusLeft` and `FocusRight`, like Helix and VS Code. `FocusNext` and `FocusPrev` keep Tab.
+- Dialogs treat direction actions as next and previous button.
 - With `default-features = false`, the new `keybindings` feature provides only the bundled
   presets and the key binding parser (`Key`, `KeyStroke`, `parse_key_sequence`), without
   crossterm. The rest of the framework is on by default.

@@ -59,9 +59,10 @@ and runtime configuration reloads. An application action registry only needs
 application-specific entries. Low-level `InputRegistry`/preset helpers still
 map navigation into the caller's chosen action type for manually driven input.
 
-## Directional Helix focus
+## Directional focus
 
-Helix binds `h/j/k/l` and the arrow keys to `FocusLeft`, `FocusDown`,
+Every preset binds its direction keys, such as Helix's `h/j/k/l` and the arrow
+keys, to `FocusLeft`, `FocusDown`,
 `FocusUp`, and `FocusRight`. Tab and Shift+Tab retain linear next/previous
 focus. The runtime applies the linear fallback automatically: left/up become
 previous, right/down become next. A page with spatial navigation can override

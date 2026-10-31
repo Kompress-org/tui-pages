@@ -103,13 +103,15 @@ impl Default for DialogKeyBindings {
     fn default() -> Self {
         let mut map = KeyMap::new(DIALOG_MODE);
         for (code, action) in [
-            (KeyCode::Char('j'), NavigationAction::FocusNext),
-            (KeyCode::Char('l'), NavigationAction::FocusNext),
-            (KeyCode::Down, NavigationAction::FocusNext),
+            (KeyCode::Char('j'), NavigationAction::FocusDown),
+            (KeyCode::Down, NavigationAction::FocusDown),
+            (KeyCode::Char('k'), NavigationAction::FocusUp),
+            (KeyCode::Up, NavigationAction::FocusUp),
+            (KeyCode::Char('h'), NavigationAction::FocusLeft),
+            (KeyCode::Left, NavigationAction::FocusLeft),
+            (KeyCode::Char('l'), NavigationAction::FocusRight),
+            (KeyCode::Right, NavigationAction::FocusRight),
             (KeyCode::Tab, NavigationAction::FocusNext),
-            (KeyCode::Char('k'), NavigationAction::FocusPrev),
-            (KeyCode::Char('h'), NavigationAction::FocusPrev),
-            (KeyCode::Up, NavigationAction::FocusPrev),
             (KeyCode::BackTab, NavigationAction::FocusPrev),
             (KeyCode::Enter, NavigationAction::Activate),
             (KeyCode::Esc, NavigationAction::LeaveSection),
@@ -153,8 +155,9 @@ impl DialogKeyBindings {
 /// Drive an open modal dialog from a raw key event, using the Vim preset's
 /// `[general]` bindings so you don't have to hand-roll them:
 ///
-/// - `focus_next` moves to the next button and `focus_prev` to the previous
-///   button (clamped, no wrap — matching the focus manager).
+/// - `focus_next`, `focus_down` and `focus_right` move to the next button;
+///   `focus_prev`, `focus_up` and `focus_left` to the previous one (clamped,
+///   no wrap — matching the focus manager).
 /// - `Enter` selects the active button and closes the dialog, returning
 ///   [`DialogKey::Resolved`] with [`DialogResult::Selected`].
 /// - `Esc` dismisses the dialog and returns [`DialogResult::Dismissed`].
@@ -190,11 +193,15 @@ pub fn handle_key_with_bindings<O: Clone + PartialEq, D: Clone>(
     }
 
     match bindings.input.process(key, &[DIALOG_MODE], false) {
-        PipelineResponse::Execute(NavigationAction::FocusNext) => {
+        PipelineResponse::Execute(
+            NavigationAction::FocusNext | NavigationAction::FocusDown | NavigationAction::FocusRight,
+        ) => {
             focus.apply_focus_intent(FocusIntent::Next);
             DialogKey::Consumed
         }
-        PipelineResponse::Execute(NavigationAction::FocusPrev) => {
+        PipelineResponse::Execute(
+            NavigationAction::FocusPrev | NavigationAction::FocusUp | NavigationAction::FocusLeft,
+        ) => {
             focus.apply_focus_intent(FocusIntent::Prev);
             DialogKey::Consumed
         }
