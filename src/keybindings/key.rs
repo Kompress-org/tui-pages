@@ -96,7 +96,7 @@ fn is_modifier_sequence(parts: &[&str]) -> bool {
 fn is_modifier(part: &str) -> bool {
     matches!(
         part.to_ascii_lowercase().as_str(),
-        "ctrl" | "control" | "c" | "alt" | "meta" | "m" | "shift" | "s"
+        "ctrl" | "control" | "alt" | "meta" | "shift"
     )
 }
 
@@ -114,9 +114,9 @@ pub fn parse_key_stroke(token: &str) -> Result<KeyStroke, ParseKeyError> {
         };
 
         match prefix.to_ascii_lowercase().as_str() {
-            "ctrl" | "control" | "c" => ctrl = true,
-            "alt" | "meta" | "m" => alt = true,
-            "shift" | "s" => shift = true,
+            "ctrl" | "control" => ctrl = true,
+            "alt" | "meta" => alt = true,
+            "shift" => shift = true,
             // Not a modifier — the remainder (including this prefix, e.g. the
             // literal `+` key) is the key code.
             _ => break,
@@ -214,6 +214,16 @@ mod tests {
                 ..stroke(Key::Char('.'))
             }]
         );
+    }
+
+    #[test]
+    fn c_m_and_s_are_plain_letters() {
+        for letter in ['c', 'm', 's'] {
+            assert_eq!(
+                parse_key_sequence(&format!("{letter}+e")).unwrap(),
+                vec![stroke(Key::Char(letter)), stroke(Key::Char('e'))]
+            );
+        }
     }
 
     #[test]
