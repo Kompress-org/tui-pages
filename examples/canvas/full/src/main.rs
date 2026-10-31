@@ -32,6 +32,7 @@ fn main() -> Result<()> {
     let mut tui = app::build()?;
     let mut state = app::AppState::default();
     tui.refresh_page(&state);
+    let mut dialog_keys = DialogKeyBindings::builtin(tui_pages::BuiltinNavigationPreset::Vim)?;
 
     loop {
         // Keep the state's view in sync with the runtime so `CanvasWidgetState`
@@ -88,27 +89,10 @@ fn main() -> Result<()> {
             }
         }
 
-        // While a dialog is open, let the vim keys move between its buttons too —
-        // `dialog::handle_key` only knows Tab/arrows, so h/k and l/j would
-        // otherwise be swallowed with no effect.
-        if dialog::current_dialog(&tui.focus).is_some() {
-            match key.code {
-                KeyCode::Char('h') | KeyCode::Char('k') => {
-                    tui.focus.apply_focus_intent(FocusIntent::Prev);
-                    continue;
-                }
-                KeyCode::Char('l') | KeyCode::Char('j') => {
-                    tui.focus.apply_focus_intent(FocusIntent::Next);
-                    continue;
-                }
-                _ => {}
-            }
-        }
-
         // A modal dialog intercepts input until it is answered. `dialog::handle_key`
-        // applies the conventional bindings (Tab/arrows move, Enter selects, Esc
-        // dismisses) and closes the dialog for us — we only act on the result.
-        match dialog::handle_key(&mut tui.focus, key) {
+        // applies the preset's bindings and closes the dialog for us — we only act
+        // on the result.
+        match dialog::handle_key(&mut tui.focus, key, &mut dialog_keys) {
             DialogKey::Ignored => {
                 if tui.handle_key(key, &mut state)?.quit_requested {
                     break;

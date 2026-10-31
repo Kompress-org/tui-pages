@@ -68,12 +68,13 @@ fn dialog_shows_navigates_and_resolves() {
 
 #[test]
 fn handle_key_drives_the_conventional_bindings() {
+    let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Vim).unwrap();
     let mut focus: Focus = FocusManager::new();
     focus.register_page(vec![FocusTarget::Button(0)]);
 
     // With no dialog open, keys are left untouched for the rest of the loop.
     assert_eq!(
-        dialog::handle_key(&mut focus, key(KeyCode::Enter)),
+        dialog::handle_key(&mut focus, key(KeyCode::Enter), &mut bindings),
         DialogKey::Ignored
     );
 
@@ -85,26 +86,26 @@ fn handle_key_drives_the_conventional_bindings() {
     );
     focus.apply_focus_intent(data.show_intent());
 
-    // The default Vim general bindings drive dialog focus too.
+    // The preset's general bindings drive dialog focus too.
     assert_eq!(
-        dialog::handle_key(&mut focus, key(KeyCode::Tab)),
+        dialog::handle_key(&mut focus, key(KeyCode::Tab), &mut bindings),
         DialogKey::Consumed
     );
     assert_eq!(dialog::active_button(&focus), Some(1));
     assert_eq!(
-        dialog::handle_key(&mut focus, key(KeyCode::Char('h'))),
+        dialog::handle_key(&mut focus, key(KeyCode::Char('h')), &mut bindings),
         DialogKey::Consumed
     );
     assert_eq!(dialog::active_button(&focus), Some(0));
     // Unbound keys are swallowed by the modal rather than leaking through.
     assert_eq!(
-        dialog::handle_key(&mut focus, key(KeyCode::Char('x'))),
+        dialog::handle_key(&mut focus, key(KeyCode::Char('x')), &mut bindings),
         DialogKey::Consumed
     );
 
     // Enter resolves to the active button and closes the dialog.
     assert_eq!(
-        dialog::handle_key(&mut focus, key(KeyCode::Enter)),
+        dialog::handle_key(&mut focus, key(KeyCode::Enter), &mut bindings),
         DialogKey::Resolved(DialogResult::Selected {
             purpose: Some(Purpose::ConfirmDelete),
             index: 0,
@@ -118,7 +119,7 @@ fn handle_key_drives_the_conventional_bindings() {
         DialogData::new("Delete?", "msg", ["Delete"], Purpose::ConfirmDelete).show_intent(),
     );
     assert_eq!(
-        dialog::handle_key(&mut focus, key(KeyCode::Esc)),
+        dialog::handle_key(&mut focus, key(KeyCode::Esc), &mut bindings),
         DialogKey::Resolved(DialogResult::Dismissed)
     );
     assert!(dialog::current_dialog(&focus).is_none());
@@ -151,25 +152,25 @@ leave_section = ["q"]
     .unwrap();
 
     assert_eq!(
-        dialog::handle_key_with_bindings(&mut focus, key(KeyCode::Tab), &mut bindings),
+        dialog::handle_key(&mut focus, key(KeyCode::Tab), &mut bindings),
         DialogKey::Consumed
     );
     assert_eq!(dialog::active_button(&focus), Some(0));
 
     assert_eq!(
-        dialog::handle_key_with_bindings(&mut focus, key(KeyCode::Char('n')), &mut bindings),
+        dialog::handle_key(&mut focus, key(KeyCode::Char('n')), &mut bindings),
         DialogKey::Consumed
     );
     assert_eq!(dialog::active_button(&focus), Some(1));
 
     assert_eq!(
-        dialog::handle_key_with_bindings(&mut focus, key(KeyCode::Char('p')), &mut bindings),
+        dialog::handle_key(&mut focus, key(KeyCode::Char('p')), &mut bindings),
         DialogKey::Consumed
     );
     assert_eq!(dialog::active_button(&focus), Some(0));
 
     assert_eq!(
-        dialog::handle_key_with_bindings(&mut focus, key(KeyCode::Char('y')), &mut bindings),
+        dialog::handle_key(&mut focus, key(KeyCode::Char('y')), &mut bindings),
         DialogKey::Resolved(DialogResult::Selected {
             purpose: Some(Purpose::ConfirmDelete),
             index: 0,
@@ -187,7 +188,7 @@ fn emacs_dialog_preset_dismisses_with_ctrl_g() {
     let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Emacs).unwrap();
 
     assert_eq!(
-        dialog::handle_key_with_bindings(
+        dialog::handle_key(
             &mut focus,
             chord(KeyCode::Char('g'), KeyModifiers::CONTROL),
             &mut bindings,

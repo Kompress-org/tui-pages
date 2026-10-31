@@ -148,13 +148,15 @@ pub fn parse_key_stroke(token: &str) -> Result<KeyStroke, ParseKeyError> {
             let number = text[1..].parse().map_err(|_| unknown())?;
             Key::F(number)
         }
-        text => {
-            let mut chars = text.chars();
+        _ => {
+            let mut chars = key.chars();
             let first = chars.next().ok_or_else(unknown)?;
             if chars.next().is_some() {
                 return Err(unknown());
             }
-            Key::Char(first)
+            // A capital letter is its shifted key: `G` is `shift+g`.
+            shift |= first.is_ascii_uppercase();
+            Key::Char(first.to_ascii_lowercase())
         }
     };
 
@@ -224,6 +226,13 @@ mod tests {
                 vec![stroke(Key::Char(letter)), stroke(Key::Char('e'))]
             );
         }
+    }
+
+    #[test]
+    fn a_capital_letter_is_its_shifted_key() {
+        assert_eq!(parse_key_sequence("G"), parse_key_sequence("shift+g"));
+        assert_eq!(parse_key_sequence("g G"), parse_key_sequence("g shift+g"));
+        assert_eq!(parse_key_sequence("Home"), parse_key_sequence("home"));
     }
 
     #[test]

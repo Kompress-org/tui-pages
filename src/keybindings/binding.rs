@@ -659,7 +659,7 @@ mod tests {
     }
 
     #[test]
-    fn helix_defaults_bind_hjkl_and_gn() {
+    fn helix_defaults_bind_hjkl_and_space_b_n() {
         let mut registry = InputRegistry::empty();
         bind_helix_general_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
         bind_helix_navigation_defaults(registry.map_mut(modes::GENERAL.as_str())).unwrap();
@@ -684,14 +684,26 @@ mod tests {
             );
         }
 
-        let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::empty());
-        let _ = pipeline.process(g, &[modes::GENERAL], false);
+        for key in [' ', 'b'] {
+            let key = KeyEvent::new(KeyCode::Char(key), KeyModifiers::empty());
+            let _ = pipeline.process(key, &[modes::GENERAL], false);
+        }
         let n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty());
         match pipeline.process(n, &[modes::GENERAL], false) {
             crate::input::PipelineResponse::Execute(TestAction::Nav(
                 NavigationAction::NextBuffer,
             )) => {}
-            other => panic!("expected NextBuffer for g n, got {other:?}"),
+            other => panic!("expected NextBuffer for space b n, got {other:?}"),
+        }
+
+        let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::empty());
+        let _ = pipeline.process(g, &[modes::GENERAL], false);
+        let p = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::empty());
+        match pipeline.process(p, &[modes::GENERAL], false) {
+            crate::input::PipelineResponse::Execute(TestAction::Nav(
+                NavigationAction::PrevBuffer,
+            )) => {}
+            other => panic!("expected PrevBuffer for g p, got {other:?}"),
         }
     }
 

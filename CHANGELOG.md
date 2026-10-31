@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** the Vim and Emacs presets bind direction keys to `FocusUp`, `FocusDown`,
   `FocusLeft` and `FocusRight`, like Helix and VS Code. `FocusNext` and `FocusPrev` keep Tab.
 - Dialogs treat direction actions as next and previous button.
+- **Breaking:** `dialog::handle_key` takes `&mut DialogKeyBindings` and replaces
+  `handle_key_with_bindings`. `DialogKeyBindings` has no `Default`: pick a preset with
+  `DialogKeyBindings::builtin`.
+- **Breaking:** the Helix preset's buffer and pane keys are `space+b+...` and `space+w+...`;
+  `g+n` and `g+p` also switch buffers.
+- **Breaking:** `c`, `m` and `s` are no longer short for `ctrl`, `alt` and `shift`, so `c+e`
+  means press `c`, then `e`.
+- A capital letter in a binding is its shifted key: `G` is `shift+g`. It used to mean `g`.
 - With `default-features = false`, the new `keybindings` feature provides only the bundled
   presets and the key binding parser (`Key`, `KeyStroke`, `parse_key_sequence`), without
   crossterm. The rest of the framework is on by default.
