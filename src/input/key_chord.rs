@@ -40,6 +40,7 @@ impl KeyChord {
         }
 
         match self.code {
+            KeyCode::Char(' ') => out.push_str("Space"),
             KeyCode::Char(c) => out.push(c),
             KeyCode::Enter => out.push_str("Enter"),
             KeyCode::Tab => out.push_str("Tab"),
