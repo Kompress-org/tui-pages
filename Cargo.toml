@@ -44,6 +44,11 @@ default = ["keybindings", "dep:crossterm", "dep:tracing"]
 # that are not terminals.
 keybindings = ["dep:toml"]
 
+# Only the picker's `%command` query parser (`picker::parse_picker_command_query`
+# and friends), as plain data with no terminal dependency. Use with
+# `default-features = false` for frontends that are not terminals.
+picker-query = []
+
 # Built-in command-line 
 command-line = ["default", "dep:ratatui"]
 
@@ -85,6 +90,6 @@ serde = ["dep:serde", "crossterm?/serde"]
 # and the generic, scope-aware fuzzy picker. The picker drives a canvas text input (scope
 # autocompletion, inline suffixes), so this turns on `canvas`; it also needs
 # `nucleo` for fuzzy matching and `unicode-width` for column-aware rendering.
-tui = ["canvas", "dep:ratatui", "dep:nucleo", "dep:unicode-width"]
+tui = ["canvas", "picker-query", "dep:ratatui", "dep:nucleo", "dep:unicode-width"]
 
 full = ["canvas", "validation-diagnostics", "jiff", "phonenumber", "iban", "email-address", "credit-card", "gtin", "serde", "tui", "command-line"]

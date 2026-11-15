@@ -34,7 +34,7 @@ pub mod keybindings;
 pub mod navigation;
 #[cfg(feature = "tui")]
 pub mod pane;
-#[cfg(feature = "tui")]
+#[cfg(feature = "picker-query")]
 pub mod picker;
 #[cfg(feature = "tui")]
 pub mod prompt;

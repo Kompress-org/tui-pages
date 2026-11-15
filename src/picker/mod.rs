@@ -1,5 +1,6 @@
 // src/picker/mod.rs
-//! Built-in fuzzy picker (feature = `tui`).
+//! Built-in fuzzy picker (feature = `tui`). The `%command` query parser alone
+//! is available under `picker-query`, with no terminal dependency.
 //!
 //! A turnkey fuzzy-search overlay: a list of [`PickerEntry`] rows, a canvas
 //! text input with scope (`%token`) parsing and autocompletion, a
@@ -27,15 +28,19 @@
 //! [`PickerData::with_field_weights`].
 
 mod query;
+#[cfg(feature = "tui")]
 mod state;
+#[cfg(feature = "tui")]
 mod ui;
 
 pub use query::{
     PickerCommandArgument, PickerCommandClause, PickerCommandQuery, PickerCommandSpec,
     parse_picker_command_query, parse_picker_command_query_with_specs,
 };
+#[cfg(feature = "tui")]
 pub use state::{
     PickerData, PickerEffect, PickerEntry, PickerField, PickerFieldWeights, PickerHead,
     PickerHeadColumn, PickerHeadColumnBuilder, PickerInputProvider, PickerLayout, PickerScope,
 };
+#[cfg(feature = "tui")]
 pub use ui::{PickerTheme, centered_picker_area, render_picker, render_picker_with_custom_preview};
