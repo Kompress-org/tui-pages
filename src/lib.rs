@@ -30,7 +30,9 @@ pub mod interaction;
 pub mod key_menu;
 #[cfg(feature = "keybindings")]
 pub mod keybindings;
-#[cfg(feature = "default")]
+#[cfg(feature = "buffers")]
+mod focus_wrap;
+#[cfg(feature = "buffers")]
 pub mod navigation;
 #[cfg(feature = "tui")]
 pub mod pane;
@@ -108,9 +110,11 @@ pub use ::canvas::{
 pub use command::{CommandHint, CommandRegistry, CommandResolver, CommandResponse};
 #[cfg(feature = "default")]
 pub use focus::{
-    ComponentId, FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, FocusWrap,
-    Focusable, OverlayFocus, PageFocusBuilder, SectionId,
+    ComponentId, FocusController, FocusIntent, FocusManager, FocusQuery, FocusTarget, Focusable,
+    OverlayFocus, PageFocusBuilder, SectionId,
 };
+#[cfg(feature = "buffers")]
+pub use focus_wrap::FocusWrap;
 #[cfg(feature = "default")]
 pub use input::{
     BindableActionInfo, BindingAnalysis, BindingCatalog, BindingConflict, BindingInfo,
@@ -142,11 +146,10 @@ pub use keybindings::{
     bind_vscode_navigation_defaults, navigation_action_outcome, remap_navigation_preset_toml,
     try_standard_navigation_action, try_standard_vim_action, vim_action_outcome,
 };
+#[cfg(feature = "buffers")]
+pub use navigation::{BufferState, PaneId, PaneSession, PaneSplit, ViewBuffer, WorkspaceState};
 #[cfg(feature = "default")]
-pub use navigation::{
-    BufferState, NavigationCoordinator, NavigationEvent, NavigationResult, NavigationRouter,
-    PaneId, PaneSession, PaneSplit, ViewBuffer, WorkspaceState,
-};
+pub use navigation::{NavigationCoordinator, NavigationEvent, NavigationResult, NavigationRouter};
 #[cfg(feature = "tui")]
 pub use pane::{
     PaneGroup, PaneGroupState, PaneLayoutAction, PaneLayoutContext, PaneLayoutOwner,

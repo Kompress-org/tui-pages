@@ -1,5 +1,5 @@
 // src/navigation/buffer.rs
-use crate::focus::FocusWrap;
+use crate::FocusWrap;
 use crate::navigation::{PaneId, PaneSession, PaneSplit, WorkspaceState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +129,18 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
                 pane.view = to.clone();
             }
         }
+    }
+
+    /// Moves to the next or previous buffer, applying `wrap` at the ends.
+    /// Returns `false` when there is no other buffer to move to.
+    pub fn switch_buffer(&mut self, forward: bool, wrap: FocusWrap) -> bool {
+        let len = self.history.len();
+        if len <= 1 {
+            return false;
+        }
+        self.active_index = wrap.step(self.active_index, len, forward);
+        self.sync_active_pane_to_active_buffer();
+        true
     }
 
     pub fn close_active_buffer(&mut self, fallback: V) -> Option<V> {

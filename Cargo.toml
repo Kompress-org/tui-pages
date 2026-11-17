@@ -37,7 +37,13 @@ required-features = ["phonenumber"]
 [features]
 # The framework itself: input pipeline, focus, navigation, and the terminal guard.
 # Every feature below builds on it.
-default = ["keybindings", "dep:crossterm", "dep:tracing"]
+default = ["keybindings", "buffers", "dep:crossterm", "dep:tracing"]
+
+# Only the buffer and pane model (`BufferState`, `WorkspaceState`, panes, and
+# the `FocusWrap` end-of-list policy that buffer and pane cycling use), as plain
+# data with no terminal dependency. Use with `default-features = false` for
+# frontends that are not terminals.
+buffers = []
 
 # Only the bundled keybinding presets and the key binding parser, as plain data
 # with no terminal dependency. Use with `default-features = false` for frontends

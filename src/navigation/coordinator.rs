@@ -75,14 +75,12 @@ impl NavigationCoordinator {
         V: Clone + PartialEq,
         R: NavigationRouter<V>,
     {
-        if buffer.history.len() <= 1 {
+        let Some(old_view) = buffer.get_active_view().cloned() else {
+            return (NavigationResult::NoChange, None);
+        };
+        if !buffer.switch_buffer(forward, wrap) {
             return (NavigationResult::NoChange, None);
         }
-
-        let old_view = buffer.history[buffer.active_index].clone();
-        let len = buffer.history.len();
-        buffer.active_index = wrap.step(buffer.active_index, len, forward);
-        buffer.sync_active_pane_to_active_buffer();
 
         let new_view = buffer.history[buffer.active_index].clone();
         router.sync_to_view(&new_view);
