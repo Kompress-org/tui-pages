@@ -12,12 +12,15 @@ use crate::runtime::InputLayerContext;
 use crate::runtime::ModeId;
 
 use super::{ActionRegistry, NavigationPresetError, NavigationPresetIssue};
+#[cfg(feature = "canvas-keybindings")]
+use super::canvas_keybindings::fold_keymap_canvas_overrides;
 
 #[cfg(feature = "canvas")]
-use crate::canvas::{
-    BuiltinCanvasKeybindingPreset, CanvasAction, CanvasKeybindingPresetError,
-    CanvasKeybindingProfile, analyze_canvas_overlaps, canvas_default_binding_catalog,
-};
+use crate::canvas::{CanvasAction, analyze_canvas_overlaps, canvas_default_binding_catalog};
+#[cfg(feature = "canvas-keybindings")]
+use ::canvas::keybindings::CanvasKeybindingPresetError;
+#[cfg(feature = "canvas-keybindings")]
+use ::canvas::{BuiltinCanvasKeybindingPreset, CanvasKeybindingProfile};
 
 #[derive(Debug)]
 pub enum KeybindingConfigError {
@@ -31,7 +34,7 @@ pub enum KeybindingConfigError {
     CanvasAction {
         action: String,
     },
-    #[cfg(feature = "canvas")]
+    #[cfg(feature = "canvas-keybindings")]
     Canvas(CanvasKeybindingPresetError),
 }
 
@@ -48,7 +51,7 @@ impl fmt::Display for KeybindingConfigError {
             Self::CanvasAction { action } => {
                 write!(f, "unknown canvas keybinding action {action:?}")
             }
-            #[cfg(feature = "canvas")]
+            #[cfg(feature = "canvas-keybindings")]
             Self::Canvas(err) => write!(f, "invalid canvas keybindings: {err}"),
         }
     }
@@ -61,7 +64,7 @@ impl std::error::Error for KeybindingConfigError {
             Self::Serialize(err) => Some(err),
             Self::Navigation(err) => Some(err),
             Self::KeyBinding(err) => Some(err),
-            #[cfg(feature = "canvas")]
+            #[cfg(feature = "canvas-keybindings")]
             Self::Canvas(err) => Some(err),
             Self::CanvasPreset { .. } => None,
             Self::CanvasAction { .. } => None,
@@ -108,9 +111,9 @@ fn keybinding_issue(issue: ux_config::keybindings::KeybindingIssue) -> Navigatio
 pub struct KeybindingConfig {
     pub keymap: RawKeymap,
     pub keymap_issues: Vec<NavigationPresetIssue>,
-    #[cfg(feature = "canvas")]
+    #[cfg(feature = "canvas-keybindings")]
     pub canvas_preset: BuiltinCanvasKeybindingPreset,
-    #[cfg(feature = "canvas")]
+    #[cfg(feature = "canvas-keybindings")]
     pub canvas_overrides_toml: String,
 }
 
@@ -132,7 +135,7 @@ impl KeybindingConfig {
         let keymap = parsed.document;
         let keymap_issues = parsed.issues.into_iter().map(keybinding_issue).collect();
 
-        #[cfg(feature = "canvas")]
+        #[cfg(feature = "canvas-keybindings")]
         {
             let canvas = root.get("canvas").and_then(Value::as_table);
             let canvas_preset = canvas
@@ -164,7 +167,7 @@ impl KeybindingConfig {
             Self::from_keymap_parts(keymap, keymap_issues, canvas_preset, canvas_overrides)
         }
 
-        #[cfg(not(feature = "canvas"))]
+        #[cfg(not(feature = "canvas-keybindings"))]
         {
             Ok(Self {
                 keymap,
@@ -179,12 +182,12 @@ impl KeybindingConfig {
     /// Canvas-enabled builds use the Vim preset unless another is supplied via
     /// `from_keymap_with_canvas_preset`.
     pub fn from_keymap(keymap: RawKeymap) -> Result<Self, KeybindingConfigError> {
-        #[cfg(feature = "canvas")]
+        #[cfg(feature = "canvas-keybindings")]
         {
             Self::from_keymap_with_canvas_preset(keymap, BuiltinCanvasKeybindingPreset::Vim)
         }
 
-        #[cfg(not(feature = "canvas"))]
+        #[cfg(not(feature = "canvas-keybindings"))]
         {
             Ok(Self {
                 keymap,
@@ -198,7 +201,7 @@ impl KeybindingConfig {
     ///
     /// Use this instead of generating `[canvas] preset = "..."` TOML when the
     /// host application already stores the preset as structured data.
-    #[cfg(feature = "canvas")]
+    #[cfg(feature = "canvas-keybindings")]
     pub fn from_keymap_with_canvas_preset(
         keymap: RawKeymap,
         canvas_preset: BuiltinCanvasKeybindingPreset,
@@ -206,7 +209,7 @@ impl KeybindingConfig {
         Self::from_keymap_parts(keymap, Vec::new(), canvas_preset, Map::new())
     }
 
-    #[cfg(feature = "canvas")]
+    #[cfg(feature = "canvas-keybindings")]
     fn from_keymap_parts(
         mut keymap: RawKeymap,
         keymap_issues: Vec<NavigationPresetIssue>,
@@ -229,56 +232,13 @@ impl KeybindingConfig {
         })
     }
 
-    #[cfg(feature = "canvas")]
+    #[cfg(feature = "canvas-keybindings")]
     pub fn canvas_profile(&self) -> Result<CanvasKeybindingProfile, KeybindingConfigError> {
         CanvasKeybindingProfile::with_overrides_toml(
             self.canvas_preset,
             &self.canvas_overrides_toml,
         )
         .map_err(KeybindingConfigError::Canvas)
-    }
-}
-
-/// Whether an action *name* belongs to the canvas modal editor rather than the
-/// navigation keymap. `exit` / `enter_decider` are excluded: they are canvas
-/// vocabulary, but the keymap owns them (an app typically binds `exit` to quit),
-/// so they stay keymap bindings. Mirrors the routing the client used to do.
-#[cfg(feature = "canvas")]
-fn is_canvas_override_action(name: &str) -> bool {
-    use crate::canvas::CanvasKeyAction as C;
-    !matches!(
-        C::from_name(name),
-        None | Some(C::Exit) | Some(C::EnterDecider)
-    )
-}
-
-/// Move canvas-action bindings out of the keymap's modal sections
-/// (`nor`/`ins`/`sel`) and into `overrides`, keyed by mode name — the schema
-/// `CanvasKeybindingProfile::with_overrides_toml` expects. Non-canvas bindings
-/// (and the keymap-owned `exit`/`enter_decider`) are left in the keymap.
-#[cfg(feature = "canvas")]
-fn fold_keymap_canvas_overrides(keymap: &mut RawKeymap, overrides: &mut Map<String, Value>) {
-    for section in &mut keymap.sections {
-        if !matches!(section.mode.as_str(), "nor" | "ins" | "sel") {
-            continue;
-        }
-        let mut i = 0;
-        while i < section.bindings.len() {
-            if !is_canvas_override_action(&section.bindings[i].name) {
-                i += 1;
-                continue;
-            }
-            let binding = section.bindings.remove(i);
-            let mode_table = overrides
-                .entry(section.mode.clone())
-                .or_insert_with(|| Value::Table(Map::new()));
-            if let Value::Table(table) = mode_table {
-                table.insert(
-                    binding.name,
-                    Value::Array(binding.keys.into_iter().map(Value::String).collect()),
-                );
-            }
-        }
     }
 }
 
@@ -778,7 +738,7 @@ fn canvas_profile_overrides_catalog(
             sequence: entry
                 .sequence
                 .iter()
-                .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
+                .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
                 .collect(),
             action,
             source: BindingSource::Config,

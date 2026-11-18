@@ -47,7 +47,7 @@ fn hook_waiting_outcome<C: TuiApplication>(
         .into_iter()
         .map(|(stroke, action)| {
             InputHint::layer(
-                KeyChord::new(stroke.code, stroke.modifiers),
+                KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()),
                 action.as_str(),
                 action.description(),
             )

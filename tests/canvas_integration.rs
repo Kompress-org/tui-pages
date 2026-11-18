@@ -1364,6 +1364,7 @@ fn runtime_rebind_canvas_reinstalls_existing_form_editor_bindings() {
 fn canvas_config_profile_preserves_exit_binding() {
     // A runtime config change must preserve the contextual row exit binding
     // straight from the preset.
+    use ::canvas::keybindings::{KeyCode, KeyModifiers};
     use canvas::{CanvasKeyAction, KeyStroke};
 
     let config =

@@ -30,6 +30,8 @@ mod action_registry;
 #[cfg(feature = "default")]
 mod binding;
 mod builtin;
+#[cfg(feature = "canvas-keybindings")]
+mod canvas_keybindings;
 #[cfg(feature = "default")]
 mod config;
 pub(crate) mod key;
@@ -69,6 +71,8 @@ pub use config::{
     BindingNotice, BindingStore, KeybindingConfig, KeybindingConfigError, KeybindingInheritance,
     KeybindingReport, RawKeymap, RawKeymapBinding, RawKeymapSection,
 };
+#[cfg(feature = "canvas-keybindings")]
+pub use canvas_keybindings::canvas_profile_from_keymap;
 pub use key::{Key, KeyStroke, ParseKeyError, parse_key_sequence, parse_key_stroke};
 pub use preset::{
     NavigationConflictPolicy, NavigationPreset, NavigationPresetBinding, NavigationPresetError,

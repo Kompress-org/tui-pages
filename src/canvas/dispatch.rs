@@ -542,7 +542,7 @@ fn bind_builtin_defaults_for_mode<A>(
         let sequence = binding
             .sequence
             .into_iter()
-            .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
+            .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
             .collect::<Vec<_>>();
         map.bind(sequence, A::from(binding.action));
     }

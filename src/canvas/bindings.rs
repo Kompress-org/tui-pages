@@ -119,7 +119,7 @@ where
 fn key_strokes_to_chords(sequence: &[KeyStroke]) -> Vec<KeyChord> {
     sequence
         .iter()
-        .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
+        .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
         .collect()
 }
 
@@ -161,7 +161,7 @@ where
             sequence: binding
                 .sequence
                 .into_iter()
-                .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
+                .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
                 .collect(),
             action: A::from(binding.action),
             source: BindingSource::CanvasBuiltin,
