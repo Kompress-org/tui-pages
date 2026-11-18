@@ -11,5 +11,6 @@ plans/
 !CHANGELOG.md
 !theme.md
 !ALLOCATION_FIXES.md
+!TODO_CROSSTERM_REWRITE.md
 perf.data
 flamegraph.svg
