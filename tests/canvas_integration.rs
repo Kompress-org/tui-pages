@@ -678,7 +678,7 @@ fn validation_display_masks_and_character_filters_are_reachable() {
 }
 
 #[test]
-fn computed_fields_are_recomputed_and_skipped_by_navigation() {
+fn computed_fields_are_recomputed_and_read_only() {
     struct SumProvider;
 
     impl canvas::ComputedProvider for SumProvider {
@@ -706,7 +706,9 @@ fn computed_fields_are_recomputed_and_skipped_by_navigation() {
     editor.execute(CanvasAction::MoveDown);
     assert_eq!(editor.current_field(), 1);
     editor.execute(CanvasAction::MoveDown);
-    assert_eq!(editor.current_field(), 1);
+    assert_eq!(editor.current_field(), 2);
+    editor.execute(CanvasAction::EnterEditMode);
+    assert_eq!(editor.mode(), AppMode::Nor);
 }
 
 // --- TextInput surface (proves textinput re-export works end to end) ----------
