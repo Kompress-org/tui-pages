@@ -1373,6 +1373,26 @@ impl<C: TuiApplication> TuiPages<C> {
         self.refresh_page(state);
     }
 
+    /// The cursor the current page and focus call for, ready to hand to
+    /// [`update_default_cursor_style`](crate::canvas::update_default_cursor_style).
+    ///
+    /// - A focused canvas widget that is being edited reports
+    ///   [`Active`](crate::canvas::DefaultCursorBehavior::Active) in its own
+    ///   mode; this always wins.
+    /// - Otherwise, when the page spec sets
+    ///   [`accepts_text_input`](PageSpec::accepts_text_input) and no canvas
+    ///   widget owns the focused target — a picker, prompt, or command bar
+    ///   overlay, or any application-drawn text field — the result is
+    ///   `Active { mode: AppMode::Ins }`: a text surface is live and draws or
+    ///   positions its own cursor.
+    /// - Otherwise a canvas widget on the page that is not being edited gives
+    ///   [`InactiveUnderscore`](crate::canvas::DefaultCursorBehavior::InactiveUnderscore),
+    ///   and a page with neither gives
+    ///   [`Hidden`](crate::canvas::DefaultCursorBehavior::Hidden).
+    ///
+    /// A focused canvas widget that is not being edited keeps its
+    /// `InactiveUnderscore` even on a page that accepts text input: the widget,
+    /// not the page, owns the cursor of the target it occupies.
     #[cfg(feature = "canvas")]
     pub fn default_cursor_behavior<S: ?Sized>(
         &mut self, state: &S,
@@ -1381,14 +1401,25 @@ impl<C: TuiApplication> TuiPages<C> {
         C::Pages: PageProvider<C, S>,
         C::Hooks: TuiHooks<C, S>,
     {
+        use crate::canvas::{AppMode, DefaultCursorBehavior};
+
         let spec = self.current_page_spec(state);
+        let page_accepts_text_input = spec.accepts_text_input;
         self.sync_focus_to_spec(spec);
         let ctx = ActionContext::<C> {
             current_view: self.current_view().clone(),
             focus: self.focus.current(),
             has_overlay: self.focus.has_overlay(),
         };
-        <C::Hooks as HookDispatch<C, S>>::cursor_behavior(&self.key_hooks, &ctx, state)
+        let hooks_behavior =
+            <C::Hooks as HookDispatch<C, S>>::cursor_behavior(&self.key_hooks, &ctx, state);
+        if matches!(hooks_behavior, DefaultCursorBehavior::Active { .. }) {
+            return hooks_behavior;
+        }
+        if page_accepts_text_input && self.focused_hook_context(&ctx, state).is_none() {
+            return DefaultCursorBehavior::Active { mode: AppMode::Ins };
+        }
+        hooks_behavior
     }
 
     pub fn handle_key<S: ?Sized>(

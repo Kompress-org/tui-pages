@@ -107,6 +107,27 @@ mod tests {
         assert_eq!(focus.current(), None);
     }
 
+    /// Smoke test: a text-input page with no canvas widget owning focus (an
+    /// overlay such as a picker or prompt) asks for an active insert cursor.
+    #[cfg(feature = "canvas")]
+    #[test]
+    fn default_cursor_behavior_is_active_insert_for_text_input_pages() {
+        use crate::canvas::{AppMode, DefaultCursorBehavior};
+
+        fn text_page(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
+            PageSpec::new().accepts_text_input(true)
+        }
+
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+        assert_eq!(app.default_cursor_behavior(&()), DefaultCursorBehavior::Hidden);
+
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, text_page, Handler).build();
+        assert_eq!(
+            app.default_cursor_behavior(&()),
+            DefaultCursorBehavior::Active { mode: AppMode::Ins }
+        );
+    }
+
     #[test]
     fn ordered_page_spec_refresh_clamps_selection_when_only_counts_change() {
         let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
