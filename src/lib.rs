@@ -50,7 +50,7 @@ pub mod theme;
 #[cfg(feature = "tui")]
 pub use dialog::{
     DialogButtonRenderer, DialogData, DialogKey, DialogPurposeClass, DialogPurposeStyle,
-    DialogResult, DialogTheme, render_dialog, render_dialog_error,
+    DialogResult, DialogTheme, ModalDialog, render_dialog, render_dialog_error,
     render_dialog_error_with_button_renderer, render_dialog_success,
     render_dialog_success_with_button_renderer, render_dialog_with_button_renderer,
 };
@@ -219,7 +219,7 @@ pub mod prelude {
     #[cfg(feature = "tui")]
     pub use crate::dialog::{
         self, DialogButtonRenderer, DialogData, DialogKey, DialogKeyBindings, DialogPurposeClass,
-        DialogPurposeStyle, DialogResult, DialogTheme, render_dialog_error,
+        DialogPurposeStyle, DialogResult, DialogTheme, ModalDialog, render_dialog_error,
         render_dialog_error_with_button_renderer, render_dialog_success,
         render_dialog_success_with_button_renderer, render_dialog_with_button_renderer,
     };

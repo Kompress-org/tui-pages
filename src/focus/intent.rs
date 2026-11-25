@@ -27,13 +27,16 @@ pub enum FocusIntent<O = (), M = ()> {
         item_count: usize,
         item: usize,
     },
-    /// Open a modal overlay carrying `data` with `count` selectable items
-    /// (`0` for a non-interactive modal such as a loading dialog).
+    /// Open an indexed choice modal ([`OverlayFocus::Modal`](crate::focus::OverlayFocus::Modal))
+    /// carrying `data` with `count` selectable items (`0` for a
+    /// non-interactive modal such as a loading dialog).
     ShowModal {
         data: M,
         count: usize,
     },
-    /// Replace the open modal's data and item count in place.
+    /// Replace the open modal's data and item count in place. The focused item
+    /// is kept, clamped to the new count (`0` when `count` is `0`). Does
+    /// nothing when no modal is open.
     UpdateModal {
         data: M,
         count: usize,

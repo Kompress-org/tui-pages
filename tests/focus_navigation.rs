@@ -406,3 +406,44 @@ fn component_boundary_moves_to_adjacent_components_and_skips_internal_targets() 
     focus.exit_canvas_backward();
     assert_eq!(focus.current(), Some(FocusTarget::Button(())));
 }
+
+#[test]
+fn update_modal_clamps_selection_and_preserves_it_when_growing() {
+    use tui_pages::focus::OverlayFocus;
+
+    let mut focus: FocusManager<usize, &str> = FocusManager::new();
+    focus.register_page(vec![FocusTarget::Button(0)]);
+    focus.apply_focus_intent(FocusIntent::UpdateModal { data: "unopened", count: 3 });
+    assert_eq!(focus.overlay(), None);
+    assert_eq!(focus.current(), Some(FocusTarget::Button(0)));
+
+    focus.apply_focus_intent(FocusIntent::ShowModal { data: "initial", count: 4 });
+    for _ in 0..3 {
+        focus.apply_focus_intent(FocusIntent::Next);
+    }
+    assert_eq!(focus.current(), Some(FocusTarget::ModalItem(3)));
+    for (data, count, index) in [("shrink", 2, 1), ("grow", 4, 1), ("empty", 0, 0)] {
+        focus.apply_focus_intent(FocusIntent::UpdateModal { data, count });
+        assert_eq!(focus.overlay(), Some(&OverlayFocus::Modal { data, count, index }));
+    }
+}
+
+#[test]
+fn coordinator_navigation_preserves_typed_pane_state() {
+    use tui_pages::NavigationResult;
+
+    let mut router = Router { current: View::Home };
+    let mut buffer = BufferState::new_with_pane_state(View::Home, 42_u32);
+    let (result, focus) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(View::Form),
+        &mut router,
+        &mut buffer,
+        View::Home,
+        FocusWrap::Wrap,
+    );
+
+    assert_eq!(result, NavigationResult::Navigated { to: View::Form });
+    assert_eq!(focus, Some(FocusIntent::RegisterPage(router.focus_targets())));
+    assert_eq!(buffer.active_pane_view(), Some(&View::Form));
+    assert_eq!(buffer.workspace.active_pane().unwrap().state, 42);
+}

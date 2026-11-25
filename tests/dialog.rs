@@ -226,3 +226,67 @@ fn loading_dialog_has_no_buttons() {
         Some(0)
     );
 }
+
+#[test]
+fn dialog_helpers_only_handle_dialog_payloads_inside_custom_modals() {
+    use tui_pages::dialog::ModalDialog;
+
+    enum TestModal {
+        Dialog(DialogData<Purpose>),
+        Wizard,
+    }
+
+    impl ModalDialog for TestModal {
+        type Purpose = Purpose;
+
+        fn as_dialog(&self) -> Option<&DialogData<Purpose>> {
+            match self {
+                Self::Dialog(data) => Some(data),
+                Self::Wizard => None,
+            }
+        }
+    }
+
+    impl From<DialogData<Purpose>> for TestModal {
+        fn from(data: DialogData<Purpose>) -> Self {
+            Self::Dialog(data)
+        }
+    }
+
+    let mut focus = FocusManager::<usize, TestModal>::new();
+    let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Vim).unwrap();
+    let data = DialogData::new("Delete?", "msg", ["Delete", "Cancel"], Purpose::ConfirmDelete);
+    focus.apply_focus_intent(data.show_intent_as());
+    assert_eq!(dialog::current_dialog(&focus).map(DialogData::button_count), Some(2));
+    assert_eq!(dialog::active_button(&focus), Some(0));
+    assert_eq!(
+        dialog::handle_key(&mut focus, key(KeyCode::Tab), &mut bindings),
+        DialogKey::Consumed
+    );
+    let selected = DialogResult::Selected { purpose: Some(Purpose::ConfirmDelete), index: 1 };
+    assert_eq!(dialog::selection(&focus), Some(selected.clone()));
+    assert_eq!(
+        dialog::handle_key(&mut focus, key(KeyCode::Enter), &mut bindings),
+        DialogKey::Resolved(selected)
+    );
+
+    focus.apply_focus_intent(FocusIntent::ShowModal { data: TestModal::Wizard, count: 2 });
+    assert!(dialog::current_dialog(&focus).is_none());
+    assert_eq!(dialog::active_button(&focus), None);
+    assert_eq!(dialog::selection(&focus), None);
+    assert_eq!(
+        dialog::handle_key(&mut focus, key(KeyCode::Enter), &mut bindings),
+        DialogKey::Ignored
+    );
+    assert_eq!(focus.current(), Some(FocusTarget::ModalItem(0)));
+}
+
+#[test]
+fn show_intent_infers_dialog_payload_type() {
+    let mut focus = FocusManager::new();
+    focus.register_page(vec![FocusTarget::Button(0)]);
+    let data = DialogData::new("Delete?", "msg", ["Delete"], Purpose::ConfirmDelete);
+    let intent = data.show_intent();
+    focus.apply_focus_intent(intent);
+    assert_eq!(dialog::active_button(&focus), Some(0));
+}
