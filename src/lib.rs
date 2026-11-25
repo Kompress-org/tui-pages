@@ -99,6 +99,7 @@ pub use crate::canvas::{
 pub use crate::canvas::{
     analyze_canvas_overlaps, canvas_action_name, canvas_bindable_actions,
     canvas_default_binding_catalog, canvas_interaction_default_bindings,
+    canvas_key_default_binding_catalog,
 };
 #[cfg(feature = "canvas")]
 pub use ::canvas::{

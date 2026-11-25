@@ -345,8 +345,10 @@ pub struct BindingStore<A> {
     #[cfg(feature = "canvas")]
     pub builtin_canvas: BindingCatalog<CanvasAction>,
     #[cfg(feature = "canvas")]
+    /// User overrides. An empty sequence removes all lower-priority keys for the action and mode.
     pub user_canvas: BindingCatalog<CanvasAction>,
     #[cfg(feature = "canvas")]
+    /// Runtime overrides, with the same empty-sequence convention as `user_canvas`.
     pub runtime_canvas: BindingCatalog<CanvasAction>,
 }
 
@@ -425,10 +427,22 @@ where
 
         #[cfg(feature = "canvas")]
         {
-            let mut canvas = BindingCatalog::new();
-            canvas.extend(self.builtin_canvas.clone());
-            canvas.extend(self.user_canvas.clone());
-            canvas.extend(self.runtime_canvas.clone());
+            let mut canvas = self.builtin_canvas.clone();
+            for overrides in [&self.user_canvas, &self.runtime_canvas] {
+                canvas.bindings.retain(|binding| {
+                    !overrides.bindings.iter().any(|override_binding| {
+                        override_binding.mode == binding.mode
+                            && override_binding.action == binding.action
+                    })
+                });
+                canvas.bindings.extend(
+                    overrides
+                        .bindings
+                        .iter()
+                        .filter(|binding| !binding.sequence.is_empty())
+                        .cloned(),
+                );
+            }
             notices.extend(
                 analyze_canvas_overlaps(&effective, &canvas, InputLayerContext::Command)
                     .into_iter()
@@ -724,31 +738,37 @@ fn canvas_profile_overrides_catalog(
 ) -> BindingCatalog<CanvasAction> {
     let mut catalog = BindingCatalog::new();
     let default_entries = profile.defaults().entries();
-    for entry in profile.current().entries() {
+    let current_entries = profile.current().entries();
+    let mut seen = Vec::new();
+    for entry in default_entries.iter().chain(&current_entries) {
         let Some(action) = entry.action.to_canvas_action() else {
             continue;
         };
-        let default_same = default_entries.iter().any(|default| {
-            default.mode == entry.mode
-                && default.action == entry.action
-                && default.sequence == entry.sequence
-        });
-        if default_same {
+        if seen.contains(&(entry.mode, &entry.action)) {
             continue;
         }
-        catalog.push(BindingInfo {
-            layer: BindingLayer::Canvas,
-            mode: crate::canvas::mode_for_app_mode(entry.mode)
-                .as_str()
-                .to_string(),
-            sequence: entry
-                .sequence
-                .iter()
-                .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
-                .collect(),
-            action,
-            source: BindingSource::Config,
-        });
+        seen.push((entry.mode, &entry.action));
+
+        let defaults = profile.defaults().bindings_for(entry.mode, &entry.action);
+        let mut current = profile.current().bindings_for(entry.mode, &entry.action);
+        if current.len() == defaults.len() && current.iter().all(|sequence| defaults.contains(sequence))
+        {
+            continue;
+        }
+        if current.is_empty() {
+            // An empty sequence marks an action whose bindings were removed.
+            current.push(Vec::new());
+        }
+        let mode = crate::canvas::mode_for_app_mode(entry.mode);
+        for sequence in current {
+            catalog.push(BindingInfo {
+                layer: BindingLayer::Canvas,
+                mode: mode.as_str().to_string(),
+                sequence: crate::canvas::canvas_key_strokes_to_chords(&sequence),
+                action: action.clone(),
+                source: BindingSource::Config,
+            });
+        }
     }
     catalog
 }

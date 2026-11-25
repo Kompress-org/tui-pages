@@ -47,7 +47,7 @@ fn hook_waiting_outcome<C: TuiApplication>(
         .into_iter()
         .map(|(stroke, action)| {
             InputHint::layer(
-                KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()),
+                canvas_key_stroke_to_chord(&stroke),
                 action.as_str(),
                 action.description(),
             )
@@ -113,9 +113,14 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
             {
                 return Some(InputLayerContext::Command);
             }
-            state
-                .canvas_textarea_ref(*focus_index)
-                .map(|textarea| input_layer_context_for_mode(textarea.mode()))
+            // An open `:`/`/` prompt takes its keys before the keymap does.
+            state.canvas_textarea_ref(*focus_index).map(|textarea| {
+                if textarea.commandline_active() {
+                    InputLayerContext::Text
+                } else {
+                    input_layer_context_for_mode(textarea.mode())
+                }
+            })
         }
         KeyHookKind::CanvasTextInput { focus_index, .. } => {
             if !focused_component(ctx, *focus_index) {
@@ -317,30 +322,17 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
                 install_textarea_profile(textarea, profile, installed_generation);
             }
 
-            let mode = state.canvas_textarea(*focus_index)?.mode();
-            if mode == AppMode::Ins {
-                return match (key.code, key.modifiers) {
-                    (KeyCode::Char('c'), KeyModifiers::CONTROL) => None,
-                    (KeyCode::Esc, _) => {
-                        state.canvas_textarea(*focus_index)?.exit_edit_mode();
-                        hook_status_outcome(TuiPagesStatus::ActionHandled)
-                    }
-                    _ => match state
-                        .canvas_textarea(*focus_index)?
-                        .input_key(normalize_shift(key))
-                    {
-                        TextAreaEventOutcome::Handled => {
-                            hook_status_outcome(TuiPagesStatus::TextHandled)
-                        }
-                        TextAreaEventOutcome::Ignored => None,
-                    },
-                };
+            if key.kind != KeyEventKind::Press {
+                return None;
             }
 
+            let textarea = state.canvas_textarea(*focus_index)?;
             if matches!(
                 (key.code, key.modifiers),
                 (KeyCode::Char('g'), KeyModifiers::CONTROL)
-            ) && key.kind == KeyEventKind::Press
+            ) && textarea.mode() != AppMode::Ins
+                && !textarea.commandline_active()
+                && !textarea.is_sequence_pending()
             {
                 if let Some(entered) = state.canvas_textarea_entered(*focus_index) {
                     *entered = false;
@@ -348,13 +340,14 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
                 return hook_focus_outcome(FocusIntent::ExitCanvasForward);
             }
 
-            if let Some(boundary) = state.canvas_textarea(*focus_index)?.boundary_for_key(&key) {
+            if let Some(boundary) = textarea.boundary_for_key(&key) {
+                if let Some(entered) = state.canvas_textarea_entered(*focus_index) {
+                    *entered = false;
+                }
                 return hook_focus_outcome(focus_intent_for_boundary(boundary));
             }
 
-            let outcome = state
-                .canvas_textarea(*focus_index)?
-                .input_key(normalize_shift(key));
+            let outcome = textarea.handle_key_dispatch(normalize_shift(key));
             // A consumed key that left the editor mid-sequence (operator/count or
             // an `f`/`r` literal-char capture) is reported as Waiting so the
             // orchestrator keeps this hook in the pending routing set.
@@ -365,9 +358,27 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
             let pending = textarea.is_sequence_pending();
             let hints = textarea.sequence_hints();
             match outcome {
-                TextAreaEventOutcome::Handled if pending => hook_waiting_outcome(hints),
-                TextAreaEventOutcome::Handled => hook_status_outcome(TuiPagesStatus::TextHandled),
-                TextAreaEventOutcome::Ignored => None,
+                CanvasKeyDispatchOutcome::Consumed(_) if pending => hook_waiting_outcome(hints),
+                CanvasKeyDispatchOutcome::Consumed(_) => {
+                    hook_status_outcome(TuiPagesStatus::TextHandled)
+                }
+                CanvasKeyDispatchOutcome::PendingSequence => hook_waiting_outcome(hints),
+                CanvasKeyDispatchOutcome::NotHandled => None,
+                CanvasKeyDispatchOutcome::Focus(FocusIntent::ExitCanvasBackward) => {
+                    if let Some(entered) = state.canvas_textarea_entered(*focus_index) {
+                        *entered = false;
+                    }
+                    hook_focus_outcome(FocusIntent::ExitCanvasBackward)
+                }
+                CanvasKeyDispatchOutcome::Focus(FocusIntent::ExitCanvasForward) => {
+                    if let Some(entered) = state.canvas_textarea_entered(*focus_index) {
+                        *entered = false;
+                    }
+                    hook_focus_outcome(FocusIntent::ExitCanvasForward)
+                }
+                CanvasKeyDispatchOutcome::Focus(_) => {
+                    hook_status_outcome(TuiPagesStatus::ActionHandled)
+                }
             }
         }
         KeyHookKind::CanvasTextInput {
@@ -402,28 +413,23 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
                 install_textinput_profile(input, profile, installed_generation);
             }
 
-            // Ctrl+C is never owned by the input — let the global keymap quit.
-            if matches!(
-                (key.code, key.modifiers),
-                (KeyCode::Char('c'), KeyModifiers::CONTROL)
-            ) {
+            if key.kind != KeyEventKind::Press {
                 return None;
             }
 
-            // Modal Esc: from INSERT drop to NORMAL (stay in the field); from
-            // NORMAL leave the field back to the surrounding focus order.
-            if matches!(key.code, KeyCode::Esc) && key.kind == KeyEventKind::Press {
-                if state.canvas_textinput(*focus_index)?.mode() == AppMode::Ins {
-                    state.canvas_textinput(*focus_index)?.exit_edit_mode();
-                } else if let Some(entered) = state.canvas_textinput_entered(*focus_index) {
-                    *entered = false;
-                }
-                return hook_status_outcome(TuiPagesStatus::ActionHandled);
-            }
+            // Modal Esc: the input handles it first (leaving insert or select,
+            // dismissing suggestions, cancelling a pending command); an Esc it
+            // has no use for leaves the field back to the surrounding focus order.
+            let is_esc = matches!(key.code, KeyCode::Esc) && key.kind == KeyEventKind::Press;
+            let was_pending = state.canvas_textinput(*focus_index)?.is_sequence_pending();
 
             // Enter submits the single-row input and hands focus forward — the
-            // input has no second line to open, so Enter is always "done".
-            if matches!(key.code, KeyCode::Enter) && key.kind == KeyEventKind::Press {
+            // input has no second line to open, so Enter is "done" unless a
+            // pending command (`r`, `f`, …) takes it as its argument.
+            if matches!(key.code, KeyCode::Enter)
+                && key.kind == KeyEventKind::Press
+                && !was_pending
+            {
                 if let Some(entered) = state.canvas_textinput_entered(*focus_index) {
                     *entered = false;
                 }
@@ -455,11 +461,25 @@ pub(crate) fn dispatch_canvas_key_hook<C: TuiApplication, S: CanvasWidgetState +
             let hints = input.sequence_hints();
             match outcome {
                 CanvasKeyDispatchOutcome::Consumed(_) if pending => hook_waiting_outcome(hints),
+                CanvasKeyDispatchOutcome::Consumed(_) if is_esc => {
+                    refresh_textinput_suggestion_suffix(state, *focus_index);
+                    hook_status_outcome(TuiPagesStatus::ActionHandled)
+                }
                 CanvasKeyDispatchOutcome::Consumed(_) => {
                     refresh_textinput_suggestion_suffix(state, *focus_index);
                     hook_status_outcome(TuiPagesStatus::TextHandled)
                 }
                 CanvasKeyDispatchOutcome::PendingSequence => hook_waiting_outcome(hints),
+                // An unmatched Esc still cancels a half-typed command; only a
+                // clean Esc leaves the field.
+                CanvasKeyDispatchOutcome::NotHandled if is_esc => {
+                    if !was_pending
+                        && let Some(entered) = state.canvas_textinput_entered(*focus_index)
+                    {
+                        *entered = false;
+                    }
+                    hook_status_outcome(TuiPagesStatus::ActionHandled)
+                }
                 CanvasKeyDispatchOutcome::NotHandled => None,
                 CanvasKeyDispatchOutcome::Focus(FocusIntent::ExitCanvasBackward) => {
                     if let Some(entered) = state.canvas_textinput_entered(*focus_index) {

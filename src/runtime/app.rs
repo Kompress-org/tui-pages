@@ -456,19 +456,18 @@ impl<C: TuiApplication> TuiPages<C> {
         };
         // Parse every sequence with tui-pages' parser up front, before mutating
         // anything, so a parse error can't leave the live profile half-changed.
-        let parsed_sequences = sequences
-            .iter()
-            .map(|sequence| crate::input::try_parse_binding(sequence))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(KeybindingConfigError::KeyBinding)?;
-        {
+        for sequence in &sequences {
+            crate::input::try_parse_binding(sequence).map_err(KeybindingConfigError::KeyBinding)?;
+        }
+        let mut current_sequences = {
             let mut profile = self.canvas_keybinding_profile.borrow_mut();
             profile
                 .profile
-                .remap_action(mode, action.clone(), sequences.clone())
+                .remap_action(mode, action.clone(), sequences)
                 .map_err(KeybindingConfigError::Canvas)?;
             profile.bump();
-        }
+            profile.profile.current().bindings_for(mode, &action)
+        };
 
         let mut store = self.keybinding_store.clone().unwrap_or_else(|| {
             let mut store = BindingStore::default();
@@ -486,11 +485,15 @@ impl<C: TuiApplication> TuiPages<C> {
                 && crate::canvas::canvas_action_name(&binding.action) == Some(action_name))
         });
         if let Some(canvas_action) = action.to_canvas_action() {
-            for sequence in parsed_sequences {
+            if current_sequences.is_empty() {
+                // An empty sequence masks lower-priority bindings for this action.
+                current_sequences.push(Vec::new());
+            }
+            for sequence in current_sequences {
                 store.runtime_canvas.push(crate::input::BindingInfo {
                     layer: crate::input::BindingLayer::Canvas,
                     mode: crate::canvas::mode_for_app_mode(mode).as_str().to_string(),
-                    sequence,
+                    sequence: crate::canvas::canvas_key_strokes_to_chords(&sequence),
                     action: canvas_action.clone(),
                     source: crate::input::BindingSource::Runtime,
                 });
@@ -525,6 +528,10 @@ impl<C: TuiApplication> TuiPages<C> {
         C::Handler: TuiActionHandler<C, S>,
         C::Hooks: TuiHooks<C, S>,
     {
+        if key.kind != crossterm::event::KeyEventKind::Press {
+            return Ok(TuiPagesOutput::new(TuiPagesStatus::Cancelled, false));
+        }
+
         self.flush_hook_sequence_resets(state);
         let spec = self.current_page_spec(state);
         let modes = spec.modes.clone();
@@ -726,7 +733,7 @@ impl<C: TuiApplication> TuiPages<C> {
                                 (routing, quit_requested)
                             }
                             BindingTarget::Navigation(action) => {
-                                (ActionRouting::Handled, self.dispatch_navigation(action, state)?)
+                                self.dispatch_navigation(action, state)?
                             }
                             BindingTarget::Macro(action_macro) => {
                                 let (quit_requested, _) = self.dispatch_action_macro(
@@ -958,7 +965,7 @@ impl<C: TuiApplication> TuiPages<C> {
         &mut self,
         navigation: NavigationAction,
         state: &mut S,
-    ) -> TuiPagesResult<C, S, bool>
+    ) -> TuiPagesResult<C, S, (ActionRouting, bool)>
     where
         C::Pages: PageProvider<C, S>,
         C::Handler: TuiActionHandler<C, S>,
@@ -968,21 +975,28 @@ impl<C: TuiApplication> TuiPages<C> {
             let (routing, quit, _) = self.dispatch_action(action, state)?;
             quit_requested |= quit;
             if routing == ActionRouting::Handled {
-                return Ok(quit_requested);
+                return Ok((ActionRouting::Handled, quit_requested));
             }
         }
 
-        if navigation == NavigationAction::Activate
-            && let Some(action) = self.focused_button_action(state) {
+        if navigation == NavigationAction::Activate {
+            if let Some(action) = self.focused_button_action(state) {
                 let (routing, quit, _) = self.dispatch_action(action, state)?;
                 quit_requested |= quit;
                 if routing == ActionRouting::Handled {
-                    return Ok(quit_requested);
+                    return Ok((ActionRouting::Handled, quit_requested));
                 }
             }
+            let routing = if self.focus.activate() {
+                ActionRouting::Handled
+            } else {
+                ActionRouting::Continue
+            };
+            return Ok((routing, quit_requested));
+        }
 
         quit_requested |= self.apply_effect(navigation.to_effect(), state);
-        Ok(quit_requested)
+        Ok((ActionRouting::Handled, quit_requested))
     }
 
     fn focused_button_action<S: ?Sized>(&self, state: &S) -> Option<C::Action>

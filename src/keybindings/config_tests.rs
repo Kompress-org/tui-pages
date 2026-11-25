@@ -346,6 +346,55 @@ redo = ["ctrl+y"]
 
     #[cfg(feature = "canvas")]
     #[test]
+    fn canvas_overlap_report_uses_effective_bindings() {
+        let mut builtin = InputRegistry::empty();
+        for binding in ["u", "Q", "f9", "h", "left", "k"] {
+            builtin
+                .map_mut("global")
+                .bind(seq(binding), TestAction::Nav(NavigationAction::Quit));
+        }
+        let config = KeybindingConfig::from_toml(
+            r#"
+[canvas.bindings.nor]
+undo = ["Q"]
+move_left = ["Left"]
+move_up = []
+"#,
+        )
+        .unwrap();
+        let (mut store, _, report) =
+            BindingStore::with_user_config(&builtin, &config, &ActionRegistry::navigation()).unwrap();
+        let has_overlap = |report: &KeybindingReport<TestAction>, key: &str, action: CanvasAction| {
+            let key_sequence = seq(key);
+            report.notices.iter().any(|notice| matches!(
+                notice,
+                BindingNotice::CrossLayerOverlap(BindingConflict::CanvasOverlap {
+                    mode, sequence, canvas_action, ..
+                }) if mode == "nor" && *sequence == key_sequence && *canvas_action == action
+            ))
+        };
+
+        assert!(!has_overlap(&report, "u", CanvasAction::Undo));
+        assert!(has_overlap(&report, "Q", CanvasAction::Undo));
+        assert!(!has_overlap(&report, "h", CanvasAction::MoveLeft));
+        assert!(has_overlap(&report, "left", CanvasAction::MoveLeft));
+        assert!(!has_overlap(&report, "k", CanvasAction::MoveUp));
+
+        store.runtime_canvas.push(BindingInfo {
+            layer: BindingLayer::Canvas,
+            mode: "nor".to_string(),
+            sequence: seq("f9"),
+            action: CanvasAction::Undo,
+            source: BindingSource::Runtime,
+        });
+        let report = store.report(&["global", "nor"]);
+        assert!(!has_overlap(&report, "u", CanvasAction::Undo));
+        assert!(!has_overlap(&report, "Q", CanvasAction::Undo));
+        assert!(has_overlap(&report, "f9", CanvasAction::Undo));
+    }
+
+    #[cfg(feature = "canvas")]
+    #[test]
     fn root_modal_sections_split_canvas_and_app_actions() {
         #[derive(Debug, Clone, PartialEq, Eq)]
         enum App {

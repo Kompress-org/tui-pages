@@ -1,6 +1,6 @@
 // src/input/pipeline.rs
 use crate::input::{ChordSequenceTracker, InputRegistry, KeyChord, PipelineResponse};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use tracing::debug;
 
 #[derive(Debug, Clone)]
@@ -36,6 +36,10 @@ impl<A: Clone> InputPipeline<A> {
         modes: &[impl AsRef<str>],
         accepts_text_input: bool,
     ) -> PipelineResponse<A> {
+        if event.kind != KeyEventKind::Press {
+            return PipelineResponse::Cancel;
+        }
+
         let chord = KeyChord::from_event(&event);
         let raw_chord = KeyChord::new(event.code, event.modifiers);
         let mode_refs: Vec<&str> = modes.iter().map(|mode| mode.as_ref()).collect();

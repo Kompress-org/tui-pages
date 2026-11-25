@@ -426,7 +426,7 @@ where
         return CanvasTextWidgetOutcome::Focus(focus_intent_for_boundary(boundary));
     }
 
-    if textarea.commandline().is_some() {
+    if textarea.core().has_keybindings() || textarea.commandline().is_some() {
         match textarea.handle_key_event(event) {
             KeyEventOutcome::Consumed(_) | KeyEventOutcome::Pending => {
                 CanvasTextWidgetOutcome::Handled
@@ -467,16 +467,32 @@ pub fn text_area_boundary_for_key<P>(
 where
     P: TextAreaDataProvider,
 {
-    if event.kind != KeyEventKind::Press {
+    // Only a plain vertical move in normal mode leaves the area: insert and
+    // select mode, a half-typed command and an open prompt keep their keys.
+    if event.kind != KeyEventKind::Press
+        || textarea.mode() != AppMode::Nor
+        || textarea.is_sequence_pending()
+        || textarea.commandline().is_some_and(|cl| cl.state().is_active())
+    {
         return None;
     }
 
+    // Lines are logical: `TextAreaState` keeps its wrap geometry private, so
+    // `Up` on a wrapped first line exits even when the cursor sits on a lower
+    // visual row of it.
     let current = textarea.current_field();
     let last = textarea.data_provider().field_count().saturating_sub(1);
 
-    match event.code {
-        KeyCode::Up | KeyCode::BackTab if current == 0 => Some(BoundaryExit::Top),
-        KeyCode::Down if current >= last => Some(BoundaryExit::Bottom),
+    match (event.code, event.modifiers) {
+        (KeyCode::Up, modifiers) if modifiers.is_empty() && current == 0 => {
+            Some(BoundaryExit::Top)
+        }
+        (KeyCode::BackTab, KeyModifiers::NONE | KeyModifiers::SHIFT) if current == 0 => {
+            Some(BoundaryExit::Top)
+        }
+        (KeyCode::Down, modifiers) if modifiers.is_empty() && current >= last => {
+            Some(BoundaryExit::Bottom)
+        }
         _ => None,
     }
 }
@@ -536,17 +552,20 @@ fn bind_builtin_defaults_for_mode<A>(
         .into_iter()
         .filter(|binding| binding.mode == mode)
     {
-        let sequence = binding
-            .sequence
-            .into_iter()
-            .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
-            .collect::<Vec<_>>();
+        let sequence = canvas_key_strokes_to_chords(&binding.sequence);
         map.bind(sequence, A::from(binding.action));
     }
 }
 
+/// Fold a shifted character into the character itself, so `Shift+o` is `O`
+/// and `Shift+$` stays `$`.
 fn normalize_shift(mut key: KeyEvent) -> KeyEvent {
-    if matches!(key.code, KeyCode::Char(_)) && key.modifiers == KeyModifiers::SHIFT {
+    if let KeyCode::Char(ch) = key.code
+        && key.modifiers == KeyModifiers::SHIFT
+    {
+        if ch.is_ascii_alphabetic() {
+            key.code = KeyCode::Char(ch.to_ascii_uppercase());
+        }
         key.modifiers = KeyModifiers::NONE;
     }
     key

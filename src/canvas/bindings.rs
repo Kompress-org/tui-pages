@@ -116,11 +116,27 @@ where
         .collect()
 }
 
-fn key_strokes_to_chords(sequence: &[KeyStroke]) -> Vec<KeyChord> {
-    sequence
-        .iter()
-        .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
-        .collect()
+pub(crate) fn canvas_key_stroke_to_chord(stroke: &KeyStroke) -> KeyChord {
+    let mut code = stroke.code.to_crossterm();
+    let mut modifiers = stroke.modifiers.to_crossterm();
+    if let KeyCode::Char(ch) = code {
+        if ch.is_ascii_uppercase() {
+            code = KeyCode::Char(ch.to_ascii_lowercase());
+            modifiers.insert(KeyModifiers::SHIFT);
+        } else if modifiers == KeyModifiers::SHIFT
+            && !ch.is_whitespace()
+            && !ch.is_ascii_alphanumeric()
+        {
+            modifiers.remove(KeyModifiers::SHIFT);
+        }
+    } else if code == KeyCode::BackTab {
+        modifiers.remove(KeyModifiers::SHIFT);
+    }
+    KeyChord::new(code, modifiers)
+}
+
+pub(crate) fn canvas_key_strokes_to_chords(sequence: &[KeyStroke]) -> Vec<KeyChord> {
+    sequence.iter().map(canvas_key_stroke_to_chord).collect()
 }
 
 /// The canvas editing defaults for `preset` as a source-tagged catalog, *without*
@@ -139,8 +155,26 @@ where
         .map(|binding| BindingInfo {
             layer: BindingLayer::Canvas,
             mode: mode_for_app_mode(binding.mode).as_str().to_string(),
-            sequence: key_strokes_to_chords(&binding.sequence),
+            sequence: canvas_key_strokes_to_chords(&binding.sequence),
             action: A::from(binding.action),
+            source: BindingSource::CanvasBuiltin,
+        })
+        .collect();
+    BindingCatalog { bindings }
+}
+
+/// Every canvas key action bound by `preset`, including widget-specific actions.
+pub fn canvas_key_default_binding_catalog(
+    preset: BuiltinCanvasKeybindingPreset,
+) -> BindingCatalog<CanvasKeyAction> {
+    let bindings = CanvasKeyBindings::from_builtin_preset(preset)
+        .entries()
+        .into_iter()
+        .map(|entry| BindingInfo {
+            layer: BindingLayer::Canvas,
+            mode: mode_for_app_mode(entry.mode).as_str().to_string(),
+            sequence: canvas_key_strokes_to_chords(&entry.sequence),
+            action: entry.action,
             source: BindingSource::CanvasBuiltin,
         })
         .collect();
@@ -158,11 +192,7 @@ where
         .map(|binding| BindingInfo {
             layer: BindingLayer::Canvas,
             mode: mode_for_app_mode(binding.mode).as_str().to_string(),
-            sequence: binding
-                .sequence
-                .into_iter()
-                .map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm()))
-                .collect(),
+            sequence: canvas_key_strokes_to_chords(&binding.sequence),
             action: A::from(binding.action),
             source: BindingSource::CanvasBuiltin,
         })
@@ -171,20 +201,18 @@ where
 
 /// Report keymap/canvas sequence overlaps as [`BindingConflict::CanvasOverlap`].
 ///
-/// When a keymap binding and a canvas binding share a sequence in the same mode,
-/// the routing for `context` decides which layer the runtime consults first:
-/// `Command`-context keys go to the keymap first ([`CanvasRoutingPrecedence::KeymapFirst`]),
-/// `Text`-context keys go to the canvas layer first
-/// ([`CanvasRoutingPrecedence::CanvasFirst`]). These are informational — the
-/// routing is deterministic — but surface surprises like a config binding that
-/// will never fire while editing text.
+/// Equal sequences and prefixes overlap when their modes can be active together.
+/// The routing for `context` decides which layer the runtime consults first.
+/// `Command` context starts with the keymap ([`CanvasRoutingPrecedence::KeymapFirst`]).
+/// `Select` and `Text` contexts start with the canvas layer
+/// ([`CanvasRoutingPrecedence::CanvasFirst`]).
 pub fn analyze_canvas_overlaps<A>(
     keymap_catalog: &BindingCatalog<A>,
     canvas_catalog: &BindingCatalog<CanvasAction>,
     context: InputLayerContext,
 ) -> Vec<BindingConflict<A>>
 where
-    A: Clone,
+    A: Clone + PartialEq,
 {
     let routing = match context {
         InputLayerContext::Command => CanvasRoutingPrecedence::KeymapFirst,
@@ -193,20 +221,33 @@ where
 
     let mut conflicts = Vec::new();
     for keymap_binding in &keymap_catalog.bindings {
-        if keymap_binding.layer != BindingLayer::Keymap {
+        if keymap_binding.layer != BindingLayer::Keymap || keymap_binding.sequence.is_empty() {
             continue;
         }
         for canvas_binding in &canvas_catalog.bindings {
-            if canvas_binding.mode == keymap_binding.mode
-                && canvas_binding.sequence == keymap_binding.sequence
+            let canvas_mode = canvas_binding.mode.as_str();
+            let modes_overlap = canvas_binding.mode == keymap_binding.mode
+                || match keymap_binding.mode.as_str() {
+                    "global" => true,
+                    "common" => CANVAS_EDIT_MODES.contains(&canvas_mode),
+                    "general" => canvas_mode == "nor" && context == InputLayerContext::Command,
+                    _ => false,
+                };
+            if modes_overlap
+                && !canvas_binding.sequence.is_empty()
+                && (keymap_binding.sequence.starts_with(&canvas_binding.sequence)
+                    || canvas_binding.sequence.starts_with(&keymap_binding.sequence))
             {
-                conflicts.push(BindingConflict::CanvasOverlap {
-                    mode: keymap_binding.mode.clone(),
+                let conflict = BindingConflict::CanvasOverlap {
+                    mode: canvas_binding.mode.clone(),
                     sequence: keymap_binding.sequence.clone(),
                     keymap_action: keymap_binding.action.clone(),
                     canvas_action: canvas_binding.action.clone(),
                     routing,
-                });
+                };
+                if !conflicts.contains(&conflict) {
+                    conflicts.push(conflict);
+                }
             }
         }
     }

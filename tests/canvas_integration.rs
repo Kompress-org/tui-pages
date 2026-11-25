@@ -9,7 +9,7 @@
 //! re-export surface for every canvas capability — GUI, suggestions,
 //! validation, computed, textarea, textinput, keybindings, and cursor style.
 
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use tui_pages::{
     ActionContext, ActionOutcome, CanvasAction, CanvasDispatchOutcome, CanvasHooks, FocusIntent,
     FocusTarget, InteractionIntent, InteractionMovement, NoCanvasHooks, PageFn, PageFocusBuilder,
@@ -835,6 +835,44 @@ fn textarea_dispatch_uses_default_commandline_when_enabled() {
     );
 }
 
+#[test]
+fn textarea_dispatch_uses_installed_keybindings_without_commandline() {
+    let mut textarea = canvas::TextAreaState::<canvas::TextAreaProvider>::from_text("abc");
+    textarea.use_keybinding_preset(canvas::BuiltinCanvasKeybindingPreset::Vim);
+
+    let outcome =
+        canvas::dispatch_text_area_key::<_, (), ()>(&mut textarea, key(KeyCode::Char('x')));
+
+    assert_eq!(outcome, canvas::CanvasTextWidgetOutcome::Handled);
+    assert_eq!(textarea.text(), "bc", "vim `x` deletes instead of typing");
+    assert_eq!(textarea.mode(), AppMode::Nor);
+}
+
+#[test]
+fn textarea_host_canvas_actions_open_real_lines() {
+    let mut above = canvas::TextAreaState::<canvas::TextAreaProvider>::from_text("a");
+    let outcome =
+        canvas::CanvasTextAreaHost::dispatch_canvas_action(&mut above, CanvasAction::OpenLineAbove);
+    assert!(matches!(
+        outcome,
+        canvas::HostActionOutcome::Applied(canvas::ActionResult::Success)
+    ));
+    assert_eq!(above.text(), "\na");
+    assert_eq!(above.current_field(), 0);
+    assert_eq!(above.mode(), AppMode::Ins);
+
+    let mut below = canvas::TextAreaState::<canvas::TextAreaProvider>::from_text("a");
+    let outcome =
+        canvas::CanvasTextAreaHost::dispatch_canvas_action(&mut below, CanvasAction::OpenLineBelow);
+    assert!(matches!(
+        outcome,
+        canvas::HostActionOutcome::Applied(canvas::ActionResult::Success)
+    ));
+    assert_eq!(below.text(), "a\n");
+    assert_eq!(below.current_field(), 1);
+    assert_eq!(below.mode(), AppMode::Ins);
+}
+
 // --- Builder widgets ----------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1548,6 +1586,256 @@ fn canvas_textinput_widget_builder_updates_inline_suggestion_suffix() {
     assert_eq!(state.textinput.suggestion_suffix(), None);
 }
 
+fn shift(ch: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(ch), KeyModifiers::SHIFT)
+}
+
+fn press_all(app: &mut WidgetApp, state: &mut WidgetState, keys: &[KeyEvent]) {
+    for key in keys {
+        app.handle_key(*key, state).unwrap();
+    }
+}
+
+/// An entered textarea using `preset`, holding `text`.
+fn entered_textarea_app(
+    preset: canvas::BuiltinCanvasKeybindingPreset,
+    text: &str,
+) -> (WidgetApp, WidgetState) {
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
+        .canvas_textarea_widget_with_preset(tui_pages::ComponentId(0), preset)
+        .build();
+    let mut state = WidgetState::default();
+    state.textarea = canvas::TextAreaState::from_text(text);
+    app.refresh_page(&state);
+    app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+    assert!(state.textarea_entered);
+    assert_eq!(state.textarea.mode(), AppMode::Nor);
+    (app, state)
+}
+
+#[test]
+fn hosted_textarea_open_line_above_inserts_and_repeats() {
+    for preset in [
+        canvas::BuiltinCanvasKeybindingPreset::Vim,
+        canvas::BuiltinCanvasKeybindingPreset::Helix,
+    ] {
+        let (mut app, mut state) = entered_textarea_app(preset, "a");
+
+        press_all(
+            &mut app,
+            &mut state,
+            &[shift('O'), shift('X'), key(KeyCode::Esc)],
+        );
+        assert_eq!(state.textarea.text(), "X\na", "{preset:?}: O inserts above");
+        assert_eq!(state.textarea.mode(), AppMode::Nor);
+
+        app.handle_key(key(KeyCode::Char('.')), &mut state).unwrap();
+        assert_eq!(state.textarea.text(), "X\nX\na", "{preset:?}: . repeats O");
+        assert!(state.textarea_entered);
+    }
+}
+
+#[test]
+fn shift_o_opens_line_above_in_hosted_textarea() {
+    let (mut app, mut state) =
+        entered_textarea_app(canvas::BuiltinCanvasKeybindingPreset::Vim, "a\nb");
+    app.handle_key(key(KeyCode::Char('j')), &mut state).unwrap();
+    assert_eq!(state.textarea.current_field(), 1);
+
+    app.handle_key(shift('o'), &mut state).unwrap();
+
+    assert_eq!(state.textarea.text(), "a\n\nb");
+    assert_eq!(state.textarea.current_field(), 1);
+    assert_eq!(state.textarea.mode(), AppMode::Ins);
+}
+
+#[test]
+fn shift_o_opens_line_above_in_hosted_form() {
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
+        .canvas_form_editor(tui_pages::ComponentId(0))
+        .build();
+    let mut state = WidgetState::default();
+    state.editor = FormEditor::new(Provider::new(&["a", "b", "c"]));
+    app.refresh_page(&state);
+    app.handle_key(key(KeyCode::Char('j')), &mut state).unwrap();
+    assert_eq!(state.editor.current_field(), 1);
+
+    app.handle_key(shift('o'), &mut state).unwrap();
+
+    assert_eq!(state.editor.current_field(), 0, "Shift+o is O, not o");
+    assert_eq!(state.editor.mode(), AppMode::Ins);
+}
+
+#[test]
+fn unentered_textarea_with_navigation_defaults_enters_on_enter() {
+    for (preset, vim) in [
+        (canvas::BuiltinCanvasKeybindingPreset::Vim, true),
+        (canvas::BuiltinCanvasKeybindingPreset::Helix, false),
+    ] {
+        let builder = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
+            .canvas_textarea_widget_with_preset(tui_pages::ComponentId(0), preset);
+        let builder = if vim {
+            builder.vim_defaults()
+        } else {
+            builder.helix_defaults()
+        };
+        let mut app = builder.unwrap().build();
+        let mut state = WidgetState::default();
+        state.textarea = canvas::TextAreaState::from_text("a");
+        app.refresh_page(&state);
+
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        assert!(state.textarea_entered, "{preset:?}: Enter enters the textarea");
+        assert_eq!(
+            app.focus.current(),
+            Some(FocusTarget::Component(tui_pages::ComponentId(0)))
+        );
+
+        app.handle_key(shift('O'), &mut state).unwrap();
+        assert_eq!(state.textarea.text(), "\na", "{preset:?}: O opens a line above");
+        assert_eq!(state.textarea.mode(), AppMode::Ins);
+    }
+}
+
+#[test]
+fn active_textarea_commandline_owns_vertical_keys_text_and_paste() {
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
+        .canvas_textarea_widget(tui_pages::ComponentId(0))
+        .bind(modes::GLOBAL, "q", WidgetAction::Quit)
+        .build();
+    let mut state = WidgetState::default();
+    state.textarea = canvas::TextAreaState::from_text("first\nsecond");
+    state.textarea.use_default_commandline();
+    app.refresh_page(&state);
+    app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+
+    app.handle_key(key(KeyCode::Char(':')), &mut state).unwrap();
+    assert!(canvas::CanvasTextAreaHost::commandline_active(&state.textarea));
+
+    press_all(&mut app, &mut state, &[key(KeyCode::Up), key(KeyCode::Down)]);
+    assert!(state.textarea_entered, "Up/Down browse prompt history");
+    assert_eq!(
+        app.focus.current(),
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
+    );
+
+    let output = app.handle_key(key(KeyCode::Char('q')), &mut state).unwrap();
+    assert!(!output.quit_requested, "the prompt owns its characters");
+    assert!(state.actions.is_empty());
+
+    let output = app.handle_paste("w", &mut state).unwrap();
+    assert_eq!(output.status, TuiPagesStatus::TextHandled);
+    let commandline = state.textarea.commandline().unwrap().state();
+    assert!(commandline.is_active());
+    assert_eq!(commandline.input(), "qw");
+    assert_eq!(state.textarea.text(), "first\nsecond");
+    assert_eq!(state.textarea.mode(), AppMode::Nor);
+}
+
+#[test]
+fn textarea_boundary_exit_leaves_only_from_plain_normal_mode_moves() {
+    // Normal mode: Down on the last line hands focus on and leaves the widget.
+    let (mut app, mut state) =
+        entered_textarea_app(canvas::BuiltinCanvasKeybindingPreset::Vim, "one\ntwo");
+    press_all(&mut app, &mut state, &[key(KeyCode::Down), key(KeyCode::Down)]);
+    assert!(!state.textarea_entered);
+    assert_eq!(app.focus.current(), Some(FocusTarget::Button(0)));
+
+    let stays = |state: &WidgetState, app: &WidgetApp, why: &str| {
+        assert!(state.textarea_entered, "{why}");
+        assert_eq!(
+            app.focus.current(),
+            Some(FocusTarget::Component(tui_pages::ComponentId(0))),
+            "{why}"
+        );
+    };
+
+    // Select mode.
+    let (mut app, mut state) =
+        entered_textarea_app(canvas::BuiltinCanvasKeybindingPreset::Vim, "one");
+    press_all(
+        &mut app,
+        &mut state,
+        &[key(KeyCode::Char('v')), key(KeyCode::Up), key(KeyCode::Down)],
+    );
+    stays(&state, &app, "select mode keeps Up/Down");
+    assert_eq!(state.textarea.mode(), AppMode::Sel);
+
+    // Insert mode.
+    let (mut app, mut state) =
+        entered_textarea_app(canvas::BuiltinCanvasKeybindingPreset::Vim, "one");
+    press_all(
+        &mut app,
+        &mut state,
+        &[key(KeyCode::Char('i')), key(KeyCode::Up), key(KeyCode::Down)],
+    );
+    stays(&state, &app, "insert mode keeps Up/Down");
+    assert_eq!(state.textarea.mode(), AppMode::Ins);
+
+    // Modified vertical keys.
+    let (mut app, mut state) =
+        entered_textarea_app(canvas::BuiltinCanvasKeybindingPreset::Vim, "one");
+    press_all(
+        &mut app,
+        &mut state,
+        &[
+            KeyEvent::new(KeyCode::Up, KeyModifiers::ALT),
+            KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT),
+            KeyEvent::new(KeyCode::Down, KeyModifiers::ALT),
+            KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT),
+        ],
+    );
+    stays(&state, &app, "Alt/Shift+Up/Down are not boundary moves");
+
+    // Mid-operator: `d` then Down is a motion for the operator.
+    let (mut app, mut state) =
+        entered_textarea_app(canvas::BuiltinCanvasKeybindingPreset::Vim, "one");
+    press_all(
+        &mut app,
+        &mut state,
+        &[key(KeyCode::Char('d')), key(KeyCode::Down)],
+    );
+    stays(&state, &app, "a pending operator owns Down");
+}
+
+fn entered_textinput_app() -> (WidgetApp, WidgetState) {
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
+        .canvas_textinput_widget(tui_pages::ComponentId(0))
+        .build();
+    let mut state = WidgetState::default();
+    state.textinput = canvas::TextInputState::from_text("xyz");
+    app.refresh_page(&state);
+    app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+    assert!(state.textinput_entered);
+    assert_eq!(state.textinput.mode(), AppMode::Nor);
+    (app, state)
+}
+
+#[test]
+fn textinput_esc_leaves_modes_and_pending_commands_before_the_field() {
+    let (mut app, mut state) = entered_textinput_app();
+
+    press_all(&mut app, &mut state, &[key(KeyCode::Char('i')), key(KeyCode::Esc)]);
+    assert_eq!(state.textinput.mode(), AppMode::Nor, "Esc leaves insert");
+    assert!(state.textinput_entered);
+
+    press_all(&mut app, &mut state, &[key(KeyCode::Char('v')), key(KeyCode::Esc)]);
+    assert_eq!(state.textinput.mode(), AppMode::Nor, "Esc leaves select");
+    assert!(state.textinput_entered);
+
+    press_all(&mut app, &mut state, &[key(KeyCode::Char('f')), key(KeyCode::Esc)]);
+    assert!(state.textinput_entered, "Esc cancels a pending f");
+    assert!(!canvas::CanvasTextInputHost::is_sequence_pending(&state.textinput));
+
+    press_all(&mut app, &mut state, &[key(KeyCode::Char('d')), key(KeyCode::Esc)]);
+    assert!(state.textinput_entered, "Esc cancels a pending d");
+    assert!(!canvas::CanvasTextInputHost::is_sequence_pending(&state.textinput));
+    assert_eq!(state.textinput.text(), "xyz");
+
+    app.handle_key(key(KeyCode::Esc), &mut state).unwrap();
+    assert!(!state.textinput_entered, "a clean Esc leaves the field");
+}
+
 // --- Full-surface re-export proof ---------------------------------------------
 
 /// Compile-time proof that the single `canvas` feature re-exports every canvas
@@ -2038,6 +2326,23 @@ fn esc_cancels_a_pending_prefix_in_every_layer_holding_it() {
     let before = state.textarea.cursor_position();
     app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
     assert_eq!(state.textarea.cursor_position(), before - 1);
+}
+
+#[test]
+fn key_releases_neither_run_actions_nor_disturb_a_pending_sequence() {
+    let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
+    let release =
+        |code| KeyEvent::new_with_kind(code, KeyModifiers::empty(), KeyEventKind::Release);
+
+    app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+    app.handle_key(release(KeyCode::Char('g')), &mut state).unwrap();
+    app.handle_key(release(KeyCode::Char('d')), &mut state).unwrap();
+
+    assert!(state.actions.is_empty(), "a released `d` must not resolve `g d`");
+    assert!(app.input_active(), "the prefix survives key releases");
+
+    app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+    assert_eq!(state.textarea.cursor_position(), 0, "gh still resolves");
 }
 
 mod component_identity {

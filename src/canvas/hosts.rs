@@ -177,8 +177,20 @@ pub trait CanvasTextAreaHost {
     fn commandline_enabled(&self) -> bool {
         false
     }
+    /// Whether a `:`/`/` prompt is open and owns the keys and pastes.
+    fn commandline_active(&self) -> bool {
+        false
+    }
     fn boundary_for_key(&self, key: &KeyEvent) -> Option<BoundaryExit>;
     fn input_key(&mut self, key: KeyEvent) -> TextAreaEventOutcome;
+    /// Like [`Self::input_key`], but keeps pending sequences and boundary exits
+    /// apart instead of folding them into `Handled`.
+    fn handle_key_dispatch(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome {
+        match self.input_key(key) {
+            TextAreaEventOutcome::Handled => CanvasKeyDispatchOutcome::Consumed(None),
+            TextAreaEventOutcome::Ignored => CanvasKeyDispatchOutcome::NotHandled,
+        }
+    }
     /// Insert pasted (bracketed-paste) text. Returns whether anything was
     /// inserted.
     fn paste(&mut self, text: &str) -> bool;
@@ -222,6 +234,10 @@ where
         self.commandline().is_some()
     }
 
+    fn commandline_active(&self) -> bool {
+        self.commandline().is_some_and(|cl| cl.state().is_active())
+    }
+
     fn boundary_for_key(&self, key: &KeyEvent) -> Option<BoundaryExit> {
         text_area_boundary_for_key(self, key)
     }
@@ -240,7 +256,38 @@ where
         }
     }
 
+    fn handle_key_dispatch(&mut self, key: KeyEvent) -> CanvasKeyDispatchOutcome {
+        if !self.core().has_keybindings() && !self.commandline_enabled() {
+            return match self.input(key) {
+                TextAreaEventOutcome::Handled => CanvasKeyDispatchOutcome::Consumed(None),
+                TextAreaEventOutcome::Ignored => CanvasKeyDispatchOutcome::NotHandled,
+            };
+        }
+        match self.handle_key_event(key) {
+            KeyEventOutcome::Consumed(message) => CanvasKeyDispatchOutcome::Consumed(message),
+            KeyEventOutcome::Pending => CanvasKeyDispatchOutcome::PendingSequence,
+            KeyEventOutcome::ExitTop => {
+                CanvasKeyDispatchOutcome::Focus(focus_intent_for_boundary(BoundaryExit::Top))
+            }
+            KeyEventOutcome::ExitBottom => {
+                CanvasKeyDispatchOutcome::Focus(focus_intent_for_boundary(BoundaryExit::Bottom))
+            }
+            KeyEventOutcome::NotMatched => CanvasKeyDispatchOutcome::NotHandled,
+        }
+    }
+
     fn paste(&mut self, text: &str) -> bool {
+        // An open prompt owns the paste; pasting into the document behind it
+        // would also force the document into insert mode.
+        if self.commandline_active()
+            && let Some(cl) = self.commandline_mut()
+        {
+            return matches!(
+                cl.state_mut()
+                    .handle_event(crossterm::event::Event::Paste(text.to_string())),
+                CommandLineEventOutcome::Handled
+            );
+        }
         matches!(
             TextAreaState::paste(self, text),
             TextAreaEventOutcome::Handled
@@ -252,7 +299,31 @@ where
     }
 
     fn dispatch_canvas_action(&mut self, action: CanvasAction) -> HostActionOutcome {
-        HostActionOutcome::Applied(self.core_mut().execute(action))
+        // Line edits need the text area's row model; the shared core would only
+        // move the cursor.
+        match action {
+            CanvasAction::OpenLineBelow => {
+                self.open_line_below();
+                HostActionOutcome::Applied(ActionResult::Success)
+            }
+            CanvasAction::OpenLineAbove => {
+                self.open_line_above();
+                HostActionOutcome::Applied(ActionResult::Success)
+            }
+            CanvasAction::DeleteBackward => {
+                if self.mode() == AppMode::Ins {
+                    self.backspace();
+                }
+                HostActionOutcome::Applied(ActionResult::Success)
+            }
+            CanvasAction::DeleteForward => {
+                if self.mode() == AppMode::Ins {
+                    self.delete_forward_or_join();
+                }
+                HostActionOutcome::Applied(ActionResult::Success)
+            }
+            other => HostActionOutcome::Applied(self.core_mut().execute(other)),
+        }
     }
 }
 

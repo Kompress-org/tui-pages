@@ -16,12 +16,23 @@ impl KeyChord {
     pub fn from_event(event: &KeyEvent) -> Self {
         let mut modifiers = event.modifiers;
         let mut code = event.code;
-        if let KeyCode::Char(ch) = code
-            && modifiers == KeyModifiers::SHIFT && ch.is_ascii_alphabetic() {
+        if let KeyCode::Char(ch) = code {
+            if ch.is_ascii_uppercase()
+                && (modifiers.is_empty()
+                    || modifiers == KeyModifiers::SHIFT
+                    || (modifiers.contains(KeyModifiers::SHIFT)
+                        && modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)))
+            {
                 code = KeyCode::Char(ch.to_ascii_lowercase());
+                modifiers.insert(KeyModifiers::SHIFT);
+            } else if modifiers == KeyModifiers::SHIFT
+                && !ch.is_whitespace()
+                && !ch.is_ascii_alphanumeric()
+            {
+                modifiers.remove(KeyModifiers::SHIFT);
             }
-        if event.code == KeyCode::BackTab {
-            modifiers -= KeyModifiers::SHIFT;
+        } else if code == KeyCode::BackTab {
+            modifiers.remove(KeyModifiers::SHIFT);
         }
         Self { code, modifiers }
     }

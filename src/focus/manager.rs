@@ -285,19 +285,21 @@ impl<O, M> FocusManager<O, M> {
 
     /// Act on the currently focused target without the application inspecting
     /// focus: if it is a [`Section`](FocusTarget::Section) registered with an
-    /// item count (see
+    /// positive item count (see
     /// [`section_with_items`](crate::PageFocusBuilder::section_with_items)),
-    /// enter it. Anything else — a button, an already-entered section, an open
-    /// overlay — is left untouched, so the application's own activation logic
-    /// (navigation, selection) stays its own concern.
-    pub fn activate(&mut self) {
+    /// enter it and return `true`. Return `false` when focus stays where it is.
+    pub fn activate(&mut self) -> bool {
         if self.overlay.is_some() || self.entered_section.is_some() {
-            return;
+            return false;
         }
         if let Some(FocusTarget::Section(section_id)) = self.targets.get(self.index)
-            && let Some(item_count) = self.section_item_count(*section_id) {
-                self.enter_section(item_count);
-            }
+            && let Some(item_count) = self.section_item_count(*section_id)
+            && item_count > 0
+        {
+            self.enter_section(item_count);
+            return true;
+        }
+        false
     }
 
     pub fn enter_section_at(
@@ -529,7 +531,9 @@ impl<O: Clone + PartialEq, M> FocusController<O, M> for FocusManager<O, M> {
             FocusIntent::ExitCanvasBackward => self.exit_canvas_backward(),
             FocusIntent::EnterSection { item_count } => self.enter_section(item_count),
             FocusIntent::LeaveSection => self.leave_section(),
-            FocusIntent::Activate => self.activate(),
+            FocusIntent::Activate => {
+                self.activate();
+            }
         }
     }
 }

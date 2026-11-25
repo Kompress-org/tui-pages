@@ -18,13 +18,32 @@ where
     C::Action: From<CanvasAction>,
 {
     pub fn canvas_defaults(self) -> Self {
-        self.canvas_keybindings().canvas_text_actions()
+        self.canvas_defaults_with_preset(BuiltinCanvasKeybindingPreset::Vim)
     }
 
-    pub fn canvas_keybindings(mut self) -> Self {
-        bind_normal_defaults(self.input_registry.map_mut(modes::NORMAL.as_str()));
-        bind_insert_defaults(self.input_registry.map_mut(modes::INSERT.as_str()));
-        bind_select_defaults(self.input_registry.map_mut(modes::SELECT.as_str()));
+    pub fn canvas_defaults_with_preset(self, preset: BuiltinCanvasKeybindingPreset) -> Self {
+        self.canvas_keybindings_with_preset(preset)
+            .canvas_text_actions()
+    }
+
+    /// Install the Vim canvas bindings in the application keymap.
+    /// Widget hooks (`canvas_form_editor`, `canvas_textarea_widget`, and
+    /// `canvas_textinput_widget`) own their modal keys and can be used on their own.
+    pub fn canvas_keybindings(self) -> Self {
+        self.canvas_keybindings_with_preset(BuiltinCanvasKeybindingPreset::Vim)
+    }
+
+    pub fn canvas_keybindings_with_preset(mut self, preset: BuiltinCanvasKeybindingPreset) -> Self {
+        let mut normal = KeyMap::new(modes::NORMAL.as_str());
+        let mut insert = KeyMap::new(modes::INSERT.as_str());
+        let mut select = KeyMap::new(modes::SELECT.as_str());
+        bind_builtin_keymaps(preset, &mut normal, &mut insert, &mut select);
+        for map in [normal, insert, select] {
+            self.input_registry
+                .map_mut(map.id)
+                .bindings
+                .extend(map.bindings);
+        }
         self
     }
 
