@@ -94,11 +94,10 @@ impl ThemeLoader {
             };
             for entry in entries.flatten() {
                 let fpath = entry.path();
-                if fpath.extension().map_or(false, |e| e == "toml") {
-                    if let Some(stem) = fpath.file_stem().and_then(|s| s.to_str()) {
+                if fpath.extension().is_some_and(|e| e == "toml")
+                    && let Some(stem) = fpath.file_stem().and_then(|s| s.to_str()) {
                         names.insert(stem.to_string());
                     }
-                }
             }
         }
         let mut sorted: Vec<String> = names.into_iter().collect();

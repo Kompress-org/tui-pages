@@ -80,7 +80,7 @@ pub fn bottom_right_key_menu_area(area: Rect, data: &KeyMenuData) -> Rect {
         return area;
     }
 
-    let max_rows = available_rows.min(MAX_VISIBLE_ROWS).max(1);
+    let max_rows = available_rows.clamp(1, MAX_VISIBLE_ROWS);
     let initial_columns = data.len().div_ceil(max_rows).max(1);
     let (_, rows, content_width) = (1..=initial_columns)
         .rev()
@@ -134,7 +134,7 @@ pub fn render_key_menu(frame: &mut Frame, area: Rect, data: &KeyMenuData, theme:
     let lines = (0..rows.min(inner.height as usize))
         .map(|row| {
             let mut spans = Vec::new();
-            for column in 0..columns {
+            for (column, &col_width) in widths.iter().enumerate().take(columns) {
                 if column > 0 {
                     spans.push(Span::raw(" ".repeat(COLUMN_GAP)));
                 }
@@ -154,7 +154,7 @@ pub fn render_key_menu(frame: &mut Frame, area: Rect, data: &KeyMenuData, theme:
                 ));
                 let used =
                     label_width + LABEL_VALUE_GAP + UnicodeWidthStr::width(entry.value.as_str());
-                spans.push(Span::raw(" ".repeat(widths[column].saturating_sub(used))));
+                spans.push(Span::raw(" ".repeat(col_width.saturating_sub(used))));
             }
             Line::from(spans)
         })

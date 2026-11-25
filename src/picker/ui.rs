@@ -424,9 +424,7 @@ fn resolve_head_widths(head: &PickerHead, row_width: usize) -> Vec<usize> {
     let mut extra = remaining % flex_indices.len();
     for index in flex_indices {
         let add = usize::from(extra > 0);
-        if extra > 0 {
-            extra -= 1;
-        }
+        extra = extra.saturating_sub(1);
         widths[index] = base + add;
     }
 

@@ -1726,6 +1726,7 @@ fn theme_styles_render_current_form_label_with_selected_linenr_color() {
     fs::write(
         dir.path().join("test.toml"),
         r##"
+"ui.text" = { fg = "line" }
 "ui.linenr" = { fg = "line" }
 "ui.linenr.selected" = { fg = "line_selected" }
 "ui.cursorline.primary" = { bg = "cursorline" }

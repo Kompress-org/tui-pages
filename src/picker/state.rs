@@ -778,12 +778,11 @@ impl<M> PickerData<M> {
     }
 
     pub fn autocomplete_selected(&mut self) -> TextInputEventOutcome {
-        if self.input.is_suggestions_open() {
-            if self.input.apply_suggestion().is_some() {
+        if self.input.is_suggestions_open()
+            && self.input.apply_suggestion().is_some() {
                 self.refresh_filter();
                 return TextInputEventOutcome::Handled;
             }
-        }
 
         if let Some((text, cursor)) = self.scoped_value_completion_replacement() {
             self.input.set_text(text);

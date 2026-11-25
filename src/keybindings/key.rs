@@ -108,11 +108,7 @@ pub fn parse_key_stroke(token: &str) -> Result<KeyStroke, ParseKeyError> {
         return Err(ParseKeyError::Empty);
     }
 
-    loop {
-        let Some((prefix, rest)) = key.split_once('+') else {
-            break;
-        };
-
+    while let Some((prefix, rest)) = key.split_once('+') {
         match prefix.to_ascii_lowercase().as_str() {
             "ctrl" | "control" => ctrl = true,
             "alt" | "meta" => alt = true,

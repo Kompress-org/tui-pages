@@ -190,11 +190,10 @@ impl NavigationPreset {
                     }
 
                     let existing_action = navigation_action_for(existing);
-                    if let Some(existing_action) = existing_action {
-                        if replaced.contains(&(section.mode.clone(), existing_action)) {
+                    if let Some(existing_action) = existing_action
+                        && replaced.contains(&(section.mode.clone(), existing_action)) {
                             continue;
                         }
-                    }
 
                     issues.push(NavigationPresetIssue::ExistingBindingConflict {
                         section: section.name.clone(),
@@ -335,12 +334,7 @@ fn navigation_action_for<A>(action: &A) -> Option<NavigationAction>
 where
     A: From<NavigationAction> + PartialEq,
 {
-    for nav in NavigationAction::all() {
-        if *action == A::from(nav) {
-            return Some(nav);
-        }
-    }
-    None
+    NavigationAction::all().find(|&nav| *action == A::from(nav))
 }
 
 pub fn try_standard_vim_action<C: crate::TuiApplication>(

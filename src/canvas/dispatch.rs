@@ -315,11 +315,10 @@ fn validation_aware_action_result<D>(
 where
     D: DataProvider,
 {
-    if editor.current_field() == before_field && !at_boundary {
-        if let Some(reason) = editor.last_switch_block() {
+    if editor.current_field() == before_field && !at_boundary
+        && let Some(reason) = editor.last_switch_block() {
             return ActionResult::Error(reason.to_string());
         }
-    }
     result
 }
 
@@ -335,11 +334,9 @@ where
     if matches!(outcome, HostKeyEventOutcome::ExitCanvas(_))
         && editor.current_field() == before_field
         && before_boundary.is_none()
-    {
-        if let Some(reason) = editor.last_switch_block() {
+        && let Some(reason) = editor.last_switch_block() {
             return HostKeyEventOutcome::Consumed(Some(reason.to_string()));
         }
-    }
     outcome
 }
 
@@ -351,14 +348,14 @@ where
         CanvasAction::MoveUp | CanvasAction::PrevField
             if editor
                 .first_navigable_field()
-                .map_or(true, |first| editor.current_field() <= first) =>
+                .is_none_or(|first| editor.current_field() <= first) =>
         {
             Some(BoundaryExit::Top)
         }
         CanvasAction::MoveDown | CanvasAction::NextField
             if editor
                 .last_navigable_field()
-                .map_or(true, |last| editor.current_field() >= last) =>
+                .is_none_or(|last| editor.current_field() >= last) =>
         {
             Some(BoundaryExit::Bottom)
         }
@@ -374,14 +371,14 @@ where
         KeyCode::Up | KeyCode::BackTab
             if editor
                 .first_navigable_field()
-                .map_or(true, |first| editor.current_field() <= first) =>
+                .is_none_or(|first| editor.current_field() <= first) =>
         {
             Some(BoundaryExit::Top)
         }
         KeyCode::Down | KeyCode::Tab
             if editor
                 .last_navigable_field()
-                .map_or(true, |last| editor.current_field() >= last) =>
+                .is_none_or(|last| editor.current_field() >= last) =>
         {
             Some(BoundaryExit::Bottom)
         }

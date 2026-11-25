@@ -1,3 +1,10 @@
+type TextInputMapper<C> = fn(KeyChord) -> Option<<C as TuiApplication>::Action>;
+type RunLayerResult<C, S> = TuiPagesResult<
+    C,
+    S,
+    LayerResult<<C as TuiApplication>::Action, TuiPagesOutput<<C as TuiApplication>::Action>>,
+>;
+
 /// The coordination runtime for the types declared by [`TuiApplication`].
 pub struct TuiPages<C: TuiApplication> {
     pub(crate) input: InputPipeline<BindingTarget<C::Action>>,
@@ -9,7 +16,7 @@ pub struct TuiPages<C: TuiApplication> {
     handler: C::Handler,
     fallback_view: C::View,
     reserve_command_line: bool,
-    pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<C::Action>>,
+    pub(crate) text_input_mapper: Option<TextInputMapper<C>>,
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) input_router: InputRouter,
     keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
@@ -653,7 +660,7 @@ impl<C: TuiApplication> TuiPages<C> {
         accepts_text_input: bool,
         focus_accepts_mapped_text: bool,
         state: &mut S,
-    ) -> TuiPagesResult<C, S, LayerResult<C::Action, TuiPagesOutput<C::Action>>>
+    ) -> RunLayerResult<C, S>
     where
         C::Pages: PageProvider<C, S>,
         C::Handler: TuiActionHandler<C, S>,
@@ -965,15 +972,14 @@ impl<C: TuiApplication> TuiPages<C> {
             }
         }
 
-        if navigation == NavigationAction::Activate {
-            if let Some(action) = self.focused_button_action(state) {
+        if navigation == NavigationAction::Activate
+            && let Some(action) = self.focused_button_action(state) {
                 let (routing, quit, _) = self.dispatch_action(action, state)?;
                 quit_requested |= quit;
                 if routing == ActionRouting::Handled {
                     return Ok(quit_requested);
                 }
             }
-        }
 
         quit_requested |= self.apply_effect(navigation.to_effect(), state);
         Ok(quit_requested)

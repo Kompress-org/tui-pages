@@ -286,7 +286,7 @@ where
         if info.layer != BindingLayer::Keymap || !active.contains(&info.mode.as_str()) {
             continue;
         }
-        if handled.iter().any(|seq| *seq == info.sequence.as_slice()) {
+        if handled.contains(&info.sequence.as_slice()) {
             continue;
         }
         handled.push(info.sequence.as_slice());

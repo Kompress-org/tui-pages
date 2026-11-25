@@ -506,9 +506,20 @@ mod tests {
 
     #[test]
     fn export_keybindings_toml_round_trips_and_is_idempotent() {
+        let actions = || {
+            crate::keybindings::ActionRegistry::from_entries(vec![
+                crate::input::BindableActionInfo {
+                    action: Action::Nav(NavigationAction::Quit),
+                    name: "quit",
+                    description: "Quit",
+                    modes: &["global"],
+                },
+            ])
+        };
         // Config override (`focus_next = j` in general) + a runtime rebind
         // (`quit = ctrl+q` in global), exported and reloaded into a fresh app.
         let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
+            .action_registry(actions())
             .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
             .keybindings_toml("[keymap.general]\nfocus_next = [\"j\"]\n")
             .unwrap()
@@ -519,6 +530,7 @@ mod tests {
         let exported = app.export_keybindings_toml().unwrap();
 
         let reloaded = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
+            .action_registry(actions())
             .bind(modes::GLOBAL, "ctrl+c", Action::Nav(NavigationAction::Quit))
             .keybindings_toml(&exported)
             .unwrap()

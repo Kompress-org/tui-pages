@@ -233,7 +233,7 @@ fn continued_sequence_action_is_not_reprocessed_by_its_keymap() {
 fn text_mapper_does_not_hijack_non_canvas_text_targets() {
     let pages = |_view: &View, _state: &State, _focus: Option<&FocusTarget<usize>>| {
         PageSpec::new()
-            .focus_targets(vec![FocusTarget::Overlay(())])
+            .focus_targets(vec![FocusTarget::Overlay(0)])
             .modes(vec![modes::INSERT, modes::GLOBAL])
             .accepts_text_input(true)
     };
@@ -1431,7 +1431,7 @@ mod application_types {
         _state: &StateWithoutTraits,
         _focus: Option<&FocusTarget<String>>,
     ) -> PageSpec<TraitApp> {
-        PageSpec::new().focus(PageFocusBuilder::new().custom("entry".to_owned()))
+        PageSpec::new().focus(PageFocusBuilder::new().target(FocusTarget::Custom("entry".to_owned())))
     }
 
     #[test]

@@ -154,10 +154,10 @@ impl KeybindingConfig {
             // Canvas overrides come from two places, merged into one table:
             //   * the explicit `[canvas.bindings.<mode>]` sections, and
             //   * canvas-action bindings written in modal keymap sections
-            //     (`[nor]`, `[keymap.nor]`, etc.). The latter let a consumer remap a
-            //     canvas key in the same place it binds everything else; we move
-            //     them out of the keymap here so they drive the canvas profile
-            //     rather than the navigation keymap.
+            //     (`[keymap.nor]`, `[keymap.ins]`, `[keymap.sel]`). The latter
+            //     let a consumer remap a canvas key in the same place it binds
+            //     everything else; we move them out of the keymap here so they
+            //     drive the canvas profile rather than the navigation keymap.
             let canvas_overrides: Map<String, Value> = canvas
                 .and_then(|table| table.get("bindings"))
                 .and_then(Value::as_table)
@@ -471,20 +471,26 @@ where
         actions: &ActionRegistry<A>,
         keymap_inheritances: impl IntoIterator<Item = KeybindingInheritance<A>>,
     ) -> Result<(Self, InputRegistry<A>, KeybindingReport<A>), KeybindingConfigError> {
-        let mut store = Self::default();
-        store.builtin_keymap =
-            BindingCatalog::from_registry(builtin_keymap, BindingSource::Builtin);
-        store.keymap_inheritances = keymap_inheritances.into_iter().collect();
         let (user_keymap, unknown_issues) =
             resolve_raw_keymap(&config.keymap, actions, BindingSource::Config);
-        store.user_keymap = user_keymap;
-
         #[cfg(feature = "canvas")]
-        {
-            store.builtin_canvas = canvas_default_binding_catalog(config.canvas_preset);
+        let (builtin_canvas, user_canvas) = {
             let profile = config.canvas_profile()?;
-            store.user_canvas = canvas_profile_overrides_catalog(&profile);
-        }
+            (
+                canvas_default_binding_catalog(config.canvas_preset),
+                canvas_profile_overrides_catalog(&profile),
+            )
+        };
+        let store = Self {
+            builtin_keymap: BindingCatalog::from_registry(builtin_keymap, BindingSource::Builtin),
+            keymap_inheritances: keymap_inheritances.into_iter().collect(),
+            user_keymap,
+            #[cfg(feature = "canvas")]
+            builtin_canvas,
+            #[cfg(feature = "canvas")]
+            user_canvas,
+            ..Self::default()
+        };
 
         let mut report = store.report(&["global", "general", "nor", "ins", "sel"]);
         report.notices.extend(
@@ -796,25 +802,27 @@ where
         record(binding);
     }
     for binding in &store.user_keymap.bindings {
-        if let Some(name) = actions.name_of(&binding.action) {
-            if runtime_owned.contains(&(binding.mode.clone(), name.to_string())) {
+        if let Some(name) = actions.name_of(&binding.action)
+            && runtime_owned.contains(&(binding.mode.clone(), name.to_string())) {
                 continue;
             }
-        }
         record(binding);
     }
 
     let mut root = Map::new();
+    let mut keymap_table = Map::new();
     for (mode, actions_map) in keymap {
-        let section = root.entry(mode).or_insert_with(|| Value::Table(Map::new()));
-        if let Value::Table(section) = section {
-            for (name, keys) in actions_map {
-                section.insert(
-                    name.to_string(),
-                    Value::Array(keys.into_iter().map(Value::String).collect()),
-                );
-            }
+        let mut section = Map::new();
+        for (name, keys) in actions_map {
+            section.insert(
+                name,
+                Value::Array(keys.into_iter().map(Value::String).collect()),
+            );
         }
+        keymap_table.insert(mode, Value::Table(section));
+    }
+    if !keymap_table.is_empty() {
+        root.insert("keymap".to_string(), Value::Table(keymap_table));
     }
 
     #[cfg(feature = "canvas")]
@@ -830,17 +838,10 @@ where
         if !overrides.trim().is_empty() {
             let parsed =
                 toml::from_str::<Value>(&overrides).map_err(KeybindingConfigError::Toml)?;
-            if let Some(table) = parsed.as_table() {
-                for (mode, actions) in table {
-                    let section = root
-                        .entry(mode.clone())
-                        .or_insert_with(|| Value::Table(Map::new()));
-                    if let (Value::Table(section), Value::Table(actions)) = (section, actions) {
-                        for (name, keys) in actions {
-                            section.insert(name.clone(), keys.clone());
-                        }
-                    }
-                }
+            if let Some(table) = parsed.as_table()
+                && !table.is_empty()
+            {
+                canvas_table.insert("bindings".to_string(), Value::Table(table.clone()));
             }
         }
         if !canvas_table.is_empty() {

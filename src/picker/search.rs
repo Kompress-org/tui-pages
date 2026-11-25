@@ -161,8 +161,8 @@ impl<'a> ParsedQuery<'a> {
         // A scope can opt out of inline value completion (e.g. a free-form row
         // search). Suppress the suffix while the cursor is editing such a
         // scope's non-empty value.
-        if cursor_chars == self.query_char_len {
-            if let Some(QuerySegment {
+        if cursor_chars == self.query_char_len
+            && let Some(QuerySegment {
                 kind: QuerySegmentKind::Scoped { scope, .. },
                 ..
             }) = self.segments.last()
@@ -174,7 +174,6 @@ impl<'a> ParsedQuery<'a> {
                     return None;
                 }
             }
-        }
 
         let Some(segment) = self.trailing_active_segment(cursor_chars) else {
             if cursor_chars == self.query_char_len
@@ -216,9 +215,7 @@ impl<'a> ParsedQuery<'a> {
             };
         }
 
-        let Some(suffix_start) = case_insensitive_prefix_boundary(candidate, typed) else {
-            return None;
-        };
+        let suffix_start = case_insensitive_prefix_boundary(candidate, typed)?;
         let suffix = candidate[suffix_start..].to_string();
         if suffix.is_empty() {
             return None;
@@ -478,7 +475,7 @@ impl QuerySegment<'_> {
                             weights,
                         )
                     } else {
-                        term.best_score(scoped_fields.into_iter(), matcher, weights)
+                        term.best_score(scoped_fields, matcher, weights)
                     }
                 }
             }?;

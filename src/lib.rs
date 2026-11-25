@@ -157,7 +157,7 @@ pub use pane::{
 };
 #[cfg(feature = "tui")]
 pub use picker::PickerEffect;
-#[cfg(feature = "canvas")]
+#[cfg(feature = "tui")]
 pub use prompt::PromptEffect;
 #[cfg(feature = "canvas")]
 pub use runtime::CanvasHooks;

@@ -331,6 +331,7 @@ impl<C: TuiApplication> PageSpec<C> {
 /// State borrows are independent of the application's lifetime.
 ///
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use tui_pages::prelude::*;
 /// use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 ///
@@ -380,6 +381,8 @@ impl<C: TuiApplication> PageSpec<C> {
 /// app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &mut saves).unwrap();
 /// assert_eq!(saves, 1);
 /// assert!(app.is_focused(Control::Save));
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// A page cannot dispatch an action outside its application's action type:

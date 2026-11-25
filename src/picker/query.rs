@@ -177,7 +177,7 @@ impl PickerCommandClause {
     pub fn is_command(&self, names: &[&str]) -> bool {
         self.command
             .as_deref()
-            .is_some_and(|command| names.iter().any(|name| command == *name))
+            .is_some_and(|command| names.contains(&command))
     }
 }
 

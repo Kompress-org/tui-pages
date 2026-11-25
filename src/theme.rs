@@ -152,9 +152,7 @@ impl Theme {
             if let Some(style) = self.try_get_exact(current) {
                 return Some(style);
             }
-            let Some((parent, _)) = current.rsplit_once('.') else {
-                return None;
-            };
+            let (parent, _) = current.rsplit_once('.')?;
             current = parent;
         }
     }

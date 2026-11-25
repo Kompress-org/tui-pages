@@ -319,8 +319,8 @@ impl NavigationPreset {
                         (section.mode.clone(), sequence.clone()),
                         (section.name.clone(), binding.action),
                     );
-                    if let Some((first_section, first_action)) = previous {
-                        if first_action != binding.action {
+                    if let Some((first_section, first_action)) = previous
+                        && first_action != binding.action {
                             issues.push(NavigationPresetIssue::DuplicateBinding {
                                 section: section.name.clone(),
                                 mode: section.mode.clone(),
@@ -336,7 +336,6 @@ impl NavigationPreset {
                                 (first_section, first_action),
                             );
                         }
-                    }
                 }
             }
         }

@@ -87,11 +87,10 @@ impl<A> InputRegistry<A> {
 impl<A: Clone> InputRegistry<A> {
     pub fn match_action(&self, sequence: &[KeyChord], modes: &[&str]) -> Option<A> {
         for mode in modes {
-            if let Some(map) = self.maps.get(*mode) {
-                if let Some(action) = map.bindings.get(sequence) {
+            if let Some(map) = self.maps.get(*mode)
+                && let Some(action) = map.bindings.get(sequence) {
                     return Some(action.clone());
                 }
-            }
         }
         None
     }

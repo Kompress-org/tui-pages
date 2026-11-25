@@ -360,7 +360,7 @@ redo = ["ctrl+y"]
         }]);
         let config = KeybindingConfig::from_toml(
             r#"
-[nor]
+[keymap.nor]
 undo = ["ctrl+z"]
 my_app_action = ["x"]
 "#,

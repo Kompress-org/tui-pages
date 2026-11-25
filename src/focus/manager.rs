@@ -135,11 +135,10 @@ impl<O, M> FocusManager<O, M> {
         }
 
         if let Some(section) = &self.entered_section {
-            if section.item_index + 1 < section.item_count {
-                if let Some(section) = &mut self.entered_section {
+            if section.item_index + 1 < section.item_count
+                && let Some(section) = &mut self.entered_section {
                     section.item_index += 1;
                 }
-            }
             return;
         }
 
@@ -185,11 +184,10 @@ impl<O, M> FocusManager<O, M> {
         }
 
         if let Some(section) = &self.entered_section {
-            if section.item_index > 0 {
-                if let Some(section) = &mut self.entered_section {
+            if section.item_index > 0
+                && let Some(section) = &mut self.entered_section {
                     section.item_index -= 1;
                 }
-            }
             return;
         }
 
@@ -296,11 +294,10 @@ impl<O, M> FocusManager<O, M> {
         if self.overlay.is_some() || self.entered_section.is_some() {
             return;
         }
-        if let Some(FocusTarget::Section(section_id)) = self.targets.get(self.index) {
-            if let Some(item_count) = self.section_item_count(*section_id) {
+        if let Some(FocusTarget::Section(section_id)) = self.targets.get(self.index)
+            && let Some(item_count) = self.section_item_count(*section_id) {
                 self.enter_section(item_count);
             }
-        }
     }
 
     pub fn enter_section_at(
@@ -416,11 +413,10 @@ impl<O: Clone + PartialEq, M> FocusManager<O, M> {
         }
 
         if let FocusTarget::ModalItem(next_index) = target {
-            if let Some(OverlayFocus::Modal { index, count, .. }) = &mut self.overlay {
-                if next_index < *count {
+            if let Some(OverlayFocus::Modal { index, count, .. }) = &mut self.overlay
+                && next_index < *count {
                     *index = next_index;
                 }
-            }
             return;
         }
 

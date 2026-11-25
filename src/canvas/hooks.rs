@@ -96,7 +96,7 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
 ) -> Option<InputLayerContext> {
     match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
-            if !focused_component(&ctx, *id) {
+            if !focused_component(ctx, *id) {
                 return None;
             }
             state
@@ -142,7 +142,7 @@ pub(crate) fn canvas_hook_cursor_behavior<C: TuiApplication, S: CanvasWidgetStat
     match kind {
         KeyHookKind::CanvasFormEditor { id, .. } => {
             let editor = state.canvas_form_editor_ref(*id)?;
-            if focused_component(&ctx, *id) {
+            if focused_component(ctx, *id) {
                 Some(DefaultCursorBehavior::Active {
                     mode: editor.mode(),
                 })

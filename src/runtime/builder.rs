@@ -9,7 +9,7 @@ pub struct TuiPagesBuilder<C: TuiApplication> {
     pub(crate) command_timeout_ms: u64,
     pub(crate) focus_wrap: FocusWrap,
     pub(crate) reserve_command_line: bool,
-    pub(crate) text_input_mapper: Option<fn(KeyChord) -> Option<C::Action>>,
+    pub(crate) text_input_mapper: Option<TextInputMapper<C>>,
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
     pub(crate) keybinding_report: Option<KeybindingReport<BindingTarget<C::Action>>>,

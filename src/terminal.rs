@@ -39,9 +39,13 @@ use crossterm::{
 /// routing.
 pub fn enter() -> io::Result<TerminalGuard> {
     enable_raw_mode()?;
-    execute!(io::stderr(), EnterAlternateScreen, EnableBracketedPaste)?;
+    if let Err(err) = execute!(io::stderr(), EnterAlternateScreen, EnableBracketedPaste) {
+        let _ = disable_raw_mode();
+        return Err(err);
+    }
     Ok(TerminalGuard {
         mouse_capture: false,
+        restored: false,
     })
 }
 
@@ -53,14 +57,18 @@ pub fn enter() -> io::Result<TerminalGuard> {
 /// capture along with the other terminal modes when it is dropped.
 pub fn enter_with_mouse_capture() -> io::Result<TerminalGuard> {
     enable_raw_mode()?;
-    execute!(
+    if let Err(err) = execute!(
         io::stderr(),
         EnterAlternateScreen,
         EnableBracketedPaste,
         EnableMouseCapture
-    )?;
+    ) {
+        let _ = disable_raw_mode();
+        return Err(err);
+    }
     Ok(TerminalGuard {
         mouse_capture: true,
+        restored: false,
     })
 }
 
@@ -69,20 +77,23 @@ pub fn enter_with_mouse_capture() -> io::Result<TerminalGuard> {
 #[must_use = "dropping the guard immediately restores the terminal; bind it for the UI's lifetime"]
 pub struct TerminalGuard {
     mouse_capture: bool,
+    restored: bool,
 }
 
 impl TerminalGuard {
     /// Restore the terminal now, surfacing any error instead of swallowing it
     /// as the `Drop` path does. After this the guard is inert.
-    pub fn restore(self) -> io::Result<()> {
-        // `restore_terminal` is idempotent, and `Drop` will call it again
-        // harmlessly after this returns.
+    pub fn restore(mut self) -> io::Result<()> {
+        self.restored = true;
         restore_terminal(self.mouse_capture)
     }
 }
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
+        if self.restored {
+            return;
+        }
         // Best effort on the teardown path: a terminal we cannot restore is
         // nothing we can report from `drop`.
         let _ = restore_terminal(self.mouse_capture);
@@ -90,9 +101,20 @@ impl Drop for TerminalGuard {
 }
 
 fn restore_terminal(mouse_capture: bool) -> io::Result<()> {
-    if mouse_capture {
-        execute!(io::stderr(), DisableMouseCapture)?;
+    let mut first_err = None;
+    if mouse_capture
+        && let Err(err) = execute!(io::stderr(), DisableMouseCapture)
+    {
+        first_err = Some(err);
     }
-    execute!(io::stderr(), DisableBracketedPaste, LeaveAlternateScreen)?;
-    disable_raw_mode()
+    if let Err(err) = execute!(io::stderr(), DisableBracketedPaste, LeaveAlternateScreen) {
+        first_err.get_or_insert(err);
+    }
+    if let Err(err) = disable_raw_mode() {
+        first_err.get_or_insert(err);
+    }
+    match first_err {
+        Some(err) => Err(err),
+        None => Ok(()),
+    }
 }

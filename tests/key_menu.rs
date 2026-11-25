@@ -10,7 +10,7 @@ use tui_pages::{FocusController, FocusManager, FocusTarget};
 #[test]
 fn key_menu_opens_as_a_non_selectable_modal() {
     let mut focus: FocusManager<(), KeyMenuData> = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Button(0)]);
+    focus.register_page(vec![FocusTarget::Button(())]);
     focus.apply_focus_intent(
         KeyMenuData::new("goto", [("g", "top"), ("e", "last line")]).show_intent(),
     );

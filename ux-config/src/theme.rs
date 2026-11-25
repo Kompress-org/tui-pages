@@ -73,9 +73,7 @@ impl Theme {
             if let Some(style) = self.styles.get(current) {
                 return Some(style.clone());
             }
-            let Some((parent, _)) = current.rsplit_once('.') else {
-                return None;
-            };
+            let (parent, _) = current.rsplit_once('.')?;
             current = parent;
         }
     }

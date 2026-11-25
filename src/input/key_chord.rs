@@ -16,11 +16,10 @@ impl KeyChord {
     pub fn from_event(event: &KeyEvent) -> Self {
         let mut modifiers = event.modifiers;
         let mut code = event.code;
-        if let KeyCode::Char(ch) = code {
-            if modifiers == KeyModifiers::SHIFT && ch.is_ascii_alphabetic() {
+        if let KeyCode::Char(ch) = code
+            && modifiers == KeyModifiers::SHIFT && ch.is_ascii_alphabetic() {
                 code = KeyCode::Char(ch.to_ascii_lowercase());
             }
-        }
         if event.code == KeyCode::BackTab {
             modifiers -= KeyModifiers::SHIFT;
         }
