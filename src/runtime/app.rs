@@ -20,7 +20,7 @@ pub struct TuiPages<C: TuiApplication> {
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) input_router: InputRouter,
     keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
-    keybinding_report: Option<KeybindingReport<BindingTarget<C::Action>>>,
+    keybinding_report: Option<RuntimeKeybindingReport<C::Action>>,
     keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<C::Action>>>,
     action_registry: Option<crate::keybindings::ActionRegistry<BindingTarget<C::Action>>>,
     pending_action_macros: HashMap<ActionTicket, VecDeque<C::Action>>,
@@ -189,9 +189,125 @@ impl<C: TuiApplication> TuiPages<C> {
     /// Take the diagnostics from the most recent keymap load or rebind, if any
     /// are still unread. See [`RuntimeKeybindingReport`].
     pub fn take_keybinding_report(&mut self) -> Option<RuntimeKeybindingReport<C::Action>> {
-        self.keybinding_report
-            .take()
-            .map(RuntimeKeybindingReport::new)
+        self.keybinding_report.take()
+    }
+
+    /// The diagnostics from the most recent keymap load or rebind, without
+    /// consuming them. Returns `None` once
+    /// [`take_keybinding_report`](Self::take_keybinding_report) has taken
+    /// them, or when no keymap was loaded or rebound yet.
+    pub fn keybinding_report(&self) -> Option<&RuntimeKeybindingReport<C::Action>> {
+        self.keybinding_report.as_ref()
+    }
+
+    /// Every binding in the live keymap, across all modes, sorted by mode and
+    /// then by displayed sequence for stable output.
+    ///
+    /// This is the effective keymap the runtime routes keys through: built-in
+    /// defaults, user configuration, and runtime rebinds already merged, so it
+    /// reflects [`apply_keybindings_toml`](Self::apply_keybindings_toml),
+    /// [`rebind_keymap`](Self::rebind_keymap), and
+    /// [`reset_keybindings_to_defaults`](Self::reset_keybindings_to_defaults).
+    /// Each binding carries its [`BindingSource`](crate::BindingSource). When
+    /// no layered keymap was ever loaded, the bindings installed through the
+    /// builder report [`BindingSource::Builtin`](crate::BindingSource::Builtin).
+    ///
+    /// Canvas editing keys live in a separate layer; see
+    /// `canvas_keybinding_profile` (with the `canvas` feature).
+    pub fn live_bindings(&self) -> Vec<LiveBinding<'_, C::Action>>
+    where
+        C::Action: PartialEq,
+    {
+        self.collect_live_bindings(None)
+    }
+
+    /// The live bindings owned by `mode` alone, sorted by displayed sequence.
+    /// Bindings of other modes that are active at the same time (for example
+    /// `global`) are not included; query each mode separately.
+    pub fn live_bindings_in_mode(&self, mode: impl AsRef<str>) -> Vec<LiveBinding<'_, C::Action>>
+    where
+        C::Action: PartialEq,
+    {
+        self.collect_live_bindings(Some(mode.as_ref()))
+    }
+
+    fn collect_live_bindings(&self, mode: Option<&str>) -> Vec<LiveBinding<'_, C::Action>>
+    where
+        C::Action: PartialEq,
+    {
+        let mut bindings: Vec<_> = self
+            .input
+            .registry
+            .maps
+            .values()
+            .filter(|map| mode.is_none_or(|mode| map.id == mode))
+            .flat_map(|map| {
+                map.bindings.iter().map(|(sequence, target)| LiveBinding {
+                    mode: map.id.as_str(),
+                    sequence: sequence.as_slice(),
+                    target: LiveBindingTarget::from_target(target),
+                    source: self.live_binding_source(&map.id, sequence, target),
+                })
+            })
+            .collect();
+        bindings.sort_by_cached_key(|binding| (binding.mode, binding.display_sequence()));
+        bindings
+    }
+
+    /// Which layer supplied a live `(mode, sequence, target)` binding. Later
+    /// layers win, mirroring how the effective registry is merged. A binding
+    /// copied by a keymap inheritance reports the source of the binding it
+    /// was copied from.
+    fn live_binding_source(
+        &self,
+        mode: &str,
+        sequence: &[KeyChord],
+        target: &BindingTarget<C::Action>,
+    ) -> crate::input::BindingSource
+    where
+        C::Action: PartialEq,
+    {
+        use crate::input::BindingSource;
+
+        let Some(store) = self.keybinding_store.as_ref() else {
+            return BindingSource::Builtin;
+        };
+        let mut mode = mode;
+        let mut target = target;
+        // Each inheritance hop moves to its source binding; bounding the walk by
+        // the number of inheritances keeps a cyclic declaration from looping.
+        for _ in 0..=self.keybinding_inheritances.len() {
+            let contains = |catalog: &crate::input::BindingCatalog<BindingTarget<C::Action>>| {
+                catalog.bindings.iter().any(|binding| {
+                    binding.mode == mode && binding.sequence == sequence && &binding.action == target
+                })
+            };
+            if contains(&store.runtime_keymap) {
+                return BindingSource::Runtime;
+            }
+            if contains(&store.user_keymap) {
+                return BindingSource::Config;
+            }
+            if contains(&store.builtin_keymap) {
+                return BindingSource::Builtin;
+            }
+            let Some(inheritance) = self.keybinding_inheritances.iter().find(|inheritance| {
+                inheritance.target_mode.as_str() == mode && &inheritance.target_action == target
+            }) else {
+                break;
+            };
+            mode = inheritance.source_mode.as_str();
+            target = &inheritance.source_action;
+        }
+        BindingSource::Unknown
+    }
+
+    /// The action the runtime dispatches first for a built-in navigation
+    /// action, when the application installed an override for it. Use it to
+    /// describe a [`LiveBindingTarget::Navigation`] the way the runtime will
+    /// actually run it.
+    pub fn navigation_override(&self, action: NavigationAction) -> Option<&C::Action> {
+        self.navigation_overrides.get(&action)
     }
 
     /// The key currently bound to `action`, formatted for display (e.g.
@@ -223,15 +339,44 @@ impl<C: TuiApplication> TuiPages<C> {
     where
         C::Action: PartialEq,
     {
-        self.keys_matching(
-            |target| match target {
-                BindingTarget::Action(bound) => bound == action,
-                BindingTarget::Navigation(navigation) => {
-                    self.navigation_overrides.get(navigation) == Some(action)
-                }
-                BindingTarget::Macro(_) => false,
-            },
-        )
+        self.keys_matching(None, |target| self.target_fires_action(target, action))
+    }
+
+    /// The first key bound to `action` in `mode` alone, formatted for display.
+    /// The per-mode counterpart of [`key_for`](Self::key_for), for hints that
+    /// should only mention keys that work in a specific mode.
+    pub fn key_for_in_mode(&self, mode: impl AsRef<str>, action: &C::Action) -> Option<String>
+    where
+        C::Action: PartialEq,
+    {
+        self.keys_for_in_mode(mode, action).into_iter().next()
+    }
+
+    /// Every key sequence bound to `action` in `mode` alone, formatted for
+    /// display and sorted. Bindings in other simultaneously active modes (such
+    /// as `global`) are not included.
+    pub fn keys_for_in_mode(&self, mode: impl AsRef<str>, action: &C::Action) -> Vec<String>
+    where
+        C::Action: PartialEq,
+    {
+        self.keys_matching(Some(mode.as_ref()), |target| {
+            self.target_fires_action(target, action)
+        })
+    }
+
+    /// Whether a key bound to `target` directly fires `action`: either bound
+    /// to it, or bound to a navigation action the application overrides with it.
+    fn target_fires_action(&self, target: &BindingTarget<C::Action>, action: &C::Action) -> bool
+    where
+        C::Action: PartialEq,
+    {
+        match target {
+            BindingTarget::Action(bound) => bound == action,
+            BindingTarget::Navigation(navigation) => {
+                self.navigation_overrides.get(navigation) == Some(action)
+            }
+            BindingTarget::Macro(_) => false,
+        }
     }
 
     /// The key currently bound to the action macro `name`, formatted for
@@ -249,9 +394,17 @@ impl<C: TuiApplication> TuiPages<C> {
     /// folding these into the per-action lookup would report a key that does
     /// considerably more than the action asked about.
     pub fn keys_for_macro(&self, name: &str) -> Vec<String> {
-        self.keys_matching(
-            |target| matches!(target, BindingTarget::Macro(bound) if bound.name() == name),
-        )
+        self.keys_matching(None, |target| {
+            matches!(target, BindingTarget::Macro(bound) if bound.name() == name)
+        })
+    }
+
+    /// Every key sequence bound to the action macro `name` in `mode` alone,
+    /// formatted for display and sorted.
+    pub fn keys_for_macro_in_mode(&self, mode: impl AsRef<str>, name: &str) -> Vec<String> {
+        self.keys_matching(Some(mode.as_ref()), |target| {
+            matches!(target, BindingTarget::Macro(bound) if bound.name() == name)
+        })
     }
 
     /// The first live keybinding for a built-in navigation action.
@@ -261,29 +414,42 @@ impl<C: TuiApplication> TuiPages<C> {
 
     /// All live keybindings for a built-in navigation action, including remaps.
     pub fn keys_for_navigation(&self, action: NavigationAction) -> Vec<String> {
-        self.keys_matching(|target| {
+        self.keys_matching(None, |target| {
             matches!(target, BindingTarget::Navigation(bound) if *bound == action)
         })
     }
 
-    fn keys_matching(&self, matches_target: impl Fn(&BindingTarget<C::Action>) -> bool) -> Vec<String> {
+    /// All live keybindings for a built-in navigation action in `mode` alone,
+    /// formatted for display and sorted.
+    pub fn keys_for_navigation_in_mode(
+        &self,
+        mode: impl AsRef<str>,
+        action: NavigationAction,
+    ) -> Vec<String> {
+        self.keys_matching(Some(mode.as_ref()), |target| {
+            matches!(target, BindingTarget::Navigation(bound) if *bound == action)
+        })
+    }
+
+    /// Displayed sequences of every live binding whose target matches, limited
+    /// to `mode` when one is given.
+    fn keys_matching(
+        &self,
+        mode: Option<&str>,
+        matches_target: impl Fn(&BindingTarget<C::Action>) -> bool,
+    ) -> Vec<String> {
         let mut keys: Vec<String> = self
             .input
             .registry
             .maps
             .values()
+            .filter(|map| mode.is_none_or(|mode| map.id == mode))
             .flat_map(|map| {
                 map.bindings.iter().filter_map(|(sequence, target)| {
                     matches_target(target).then_some(sequence.as_slice())
                 })
             })
-            .map(|sequence| {
-                sequence
-                    .iter()
-                    .map(|chord| chord.display_string())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
+            .map(keymap_view::display_sequence)
             .collect();
         keys.sort();
         keys.dedup();
@@ -309,7 +475,7 @@ impl<C: TuiApplication> TuiPages<C> {
     {
         self.input.registry = store.effective_registry();
         self.keybinding_store = Some(store);
-        self.keybinding_report = Some(report);
+        self.keybinding_report = Some(RuntimeKeybindingReport::new(report));
         self.reset_input_routing();
     }
 
@@ -372,6 +538,20 @@ impl<C: TuiApplication> TuiPages<C> {
         {
             crate::keybindings::export_to_toml(&store, &actions)
         }
+    }
+
+    /// A snapshot of the live canvas editing keybindings: the configured
+    /// preset and overrides plus any [`rebind_canvas`](Self::rebind_canvas)
+    /// remaps, or the defaults again after
+    /// [`reset_keybindings_to_defaults`](Self::reset_keybindings_to_defaults).
+    /// Use [`CanvasKeybindingProfile::entries`](crate::canvas::CanvasKeybindingProfile::entries)
+    /// to list them for a help screen.
+    ///
+    /// The snapshot is owned and does not follow later remaps; read it again
+    /// after changing bindings.
+    #[cfg(feature = "canvas")]
+    pub fn canvas_keybinding_profile(&self) -> crate::canvas::CanvasKeybindingProfile {
+        self.canvas_keybinding_profile.borrow().profile.clone()
     }
 
     pub fn rebind_keymap(
@@ -500,10 +680,11 @@ impl<C: TuiApplication> TuiPages<C> {
             }
         }
         let report = store.report(&["global", "general", "nor", "ins", "sel"]);
+        let report = RuntimeKeybindingReport::new(report);
         self.keybinding_store = Some(store);
         self.keybinding_report = Some(report.clone());
         self.reset_input_routing();
-        Ok(RuntimeKeybindingReport::new(report))
+        Ok(report)
     }
 
     /// Refresh a page's targets and counts while preserving focus by identity.

@@ -166,10 +166,10 @@ pub use runtime::CanvasHooks;
 pub use runtime::CommandLineAreas;
 #[cfg(feature = "default")]
 pub use runtime::{
-    ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
-    PageSpec, RuntimeBindingNotice, RuntimeContext, RuntimeKeybindingReport, TuiActionHandler,
-    TuiApplication, TuiEffect, TuiHooks, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput,
-    TuiPagesResult, TuiPagesStatus, modes,
+    ActionContext, ActionOutcome, InputLayerContext, LiveActionMacro, LiveBinding, LiveBindingTarget,
+    ModeId, NoCanvasHooks, PageFn, PageProvider, PageSpec, RuntimeBindingNotice, RuntimeContext,
+    RuntimeKeybindingReport, TuiActionHandler, TuiApplication, TuiEffect, TuiHooks, TuiPages,
+    TuiPagesBuilder, TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, modes,
 };
 #[cfg(feature = "default")]
 pub use terminal::{TerminalGuard, enter as enter_terminal};

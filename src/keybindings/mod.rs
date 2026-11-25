@@ -45,7 +45,7 @@ pub use action_registry::ActionRegistry;
 // are implementation details of how the runtime dispatches a binding.
 // Applications only ever name their own action type.
 #[cfg(feature = "default")]
-pub(crate) use action_macro::BindingTarget;
+pub(crate) use action_macro::{ActionMacro, BindingTarget};
 #[cfg(feature = "default")]
 pub(crate) use config::export_to_toml;
 

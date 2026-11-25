@@ -1,6 +1,8 @@
 // src/runtime/mod.rs
+mod keymap_view;
 mod report;
 
+pub use keymap_view::{LiveActionMacro, LiveBinding, LiveBindingTarget};
 pub use report::{RuntimeBindingNotice, RuntimeKeybindingReport};
 
 #[cfg(feature = "canvas")]

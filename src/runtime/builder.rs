@@ -276,7 +276,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             key_hooks: self.key_hooks,
             input_router: InputRouter::default(),
             keybinding_store: self.keybinding_store,
-            keybinding_report: self.keybinding_report,
+            keybinding_report: self.keybinding_report.map(RuntimeKeybindingReport::new),
             keybinding_inheritances: self.keybinding_inheritances,
             action_registry: Some({
                 let mut registry = runtime_action_registry(self.action_registry);
