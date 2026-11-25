@@ -553,6 +553,109 @@ mod tests {
         assert_eq!(reloaded.export_keybindings_toml().unwrap(), exported);
     }
 
+    #[test]
+    fn export_keybindings_toml_drops_displaced_shortcut_on_reload() {
+        let actions = || {
+            crate::keybindings::ActionRegistry::from_entries(vec![
+                crate::input::BindableActionInfo {
+                    action: Action::Nav(NavigationAction::FocusNext),
+                    name: "focus_next",
+                    description: "Focus next",
+                    modes: &["general"],
+                },
+                crate::input::BindableActionInfo {
+                    action: Action::Nav(NavigationAction::FocusPrev),
+                    name: "focus_prev",
+                    description: "Focus prev",
+                    modes: &["general"],
+                },
+            ])
+        };
+        // `focus_prev` sorts after `focus_next` alphabetically. Taking `k` for
+        // `focus_next` at runtime must not leave `k` on `focus_prev` in the
+        // exported TOML, or reloading would flip `k` back to `focus_prev`.
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
+            .action_registry(actions())
+            .keybindings_toml("[keymap.general]\nfocus_prev = [\"k\", \"p\"]\n")
+            .unwrap()
+            .build();
+        app.rebind_keymap("general", "k", Action::Nav(NavigationAction::FocusNext))
+            .unwrap();
+
+        let exported = app.export_keybindings_toml().unwrap();
+
+        let reloaded = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
+            .action_registry(actions())
+            .keybindings_toml(&exported)
+            .unwrap()
+            .build();
+
+        let general = reloaded.input.registry.maps.get("general").unwrap();
+        assert_eq!(
+            general
+                .bindings
+                .get(&crate::input::try_parse_binding("k").unwrap()),
+            Some(&crate::runtime::BindingTarget::Action(Action::Nav(
+                NavigationAction::FocusNext
+            )))
+        );
+        assert_eq!(
+            general
+                .bindings
+                .get(&crate::input::try_parse_binding("p").unwrap()),
+            Some(&crate::runtime::BindingTarget::Action(Action::Nav(
+                NavigationAction::FocusPrev
+            )))
+        );
+        assert_eq!(reloaded.export_keybindings_toml().unwrap(), exported);
+    }
+
+    #[test]
+    fn export_keybindings_toml_prefers_latest_runtime_rebind_on_same_shortcut() {
+        let actions = || {
+            crate::keybindings::ActionRegistry::from_entries(vec![
+                crate::input::BindableActionInfo {
+                    action: Action::Nav(NavigationAction::FocusNext),
+                    name: "focus_next",
+                    description: "Focus next",
+                    modes: &["general"],
+                },
+                crate::input::BindableActionInfo {
+                    action: Action::Nav(NavigationAction::FocusPrev),
+                    name: "focus_prev",
+                    description: "Focus prev",
+                    modes: &["general"],
+                },
+            ])
+        };
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
+            .action_registry(actions())
+            .build();
+        app.rebind_keymap("general", "k", Action::Nav(NavigationAction::FocusPrev))
+            .unwrap();
+        app.rebind_keymap("general", "k", Action::Nav(NavigationAction::FocusNext))
+            .unwrap();
+
+        let exported = app.export_keybindings_toml().unwrap();
+
+        let reloaded = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler)
+            .action_registry(actions())
+            .keybindings_toml(&exported)
+            .unwrap()
+            .build();
+
+        let general = reloaded.input.registry.maps.get("general").unwrap();
+        assert_eq!(
+            general
+                .bindings
+                .get(&crate::input::try_parse_binding("k").unwrap()),
+            Some(&crate::runtime::BindingTarget::Action(Action::Nav(
+                NavigationAction::FocusNext
+            )))
+        );
+        assert_eq!(reloaded.export_keybindings_toml().unwrap(), exported);
+    }
+
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum MacroAction {
         Nav(NavigationAction),

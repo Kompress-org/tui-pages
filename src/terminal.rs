@@ -40,7 +40,7 @@ use crossterm::{
 pub fn enter() -> io::Result<TerminalGuard> {
     enable_raw_mode()?;
     if let Err(err) = execute!(io::stderr(), EnterAlternateScreen, EnableBracketedPaste) {
-        let _ = disable_raw_mode();
+        let _ = restore_terminal(false);
         return Err(err);
     }
     Ok(TerminalGuard {
@@ -63,7 +63,7 @@ pub fn enter_with_mouse_capture() -> io::Result<TerminalGuard> {
         EnableBracketedPaste,
         EnableMouseCapture
     ) {
-        let _ = disable_raw_mode();
+        let _ = restore_terminal(true);
         return Err(err);
     }
     Ok(TerminalGuard {
@@ -107,7 +107,10 @@ fn restore_terminal(mouse_capture: bool) -> io::Result<()> {
     {
         first_err = Some(err);
     }
-    if let Err(err) = execute!(io::stderr(), DisableBracketedPaste, LeaveAlternateScreen) {
+    if let Err(err) = execute!(io::stderr(), DisableBracketedPaste) {
+        first_err.get_or_insert(err);
+    }
+    if let Err(err) = execute!(io::stderr(), LeaveAlternateScreen) {
         first_err.get_or_insert(err);
     }
     if let Err(err) = disable_raw_mode() {

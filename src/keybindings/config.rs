@@ -766,13 +766,17 @@ pub fn export_to_toml<A>(
 where
     A: Clone + PartialEq,
 {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::{BTreeMap, BTreeSet, HashSet};
 
     // mode -> action_name -> key strings.
     let mut keymap: BTreeMap<String, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     // (mode, name) pairs a runtime rebind owns, so the stale user binding for the
     // same action is dropped rather than emitted alongside the new one.
     let mut runtime_owned: BTreeSet<(String, String)> = BTreeSet::new();
+    // (mode, sequence) pairs already claimed by a higher-precedence binding, so
+    // a displaced action does not also emit the stolen shortcut and reclaim it
+    // on reload when TOML keys are serialized in alphabetical order.
+    let mut claimed_sequences: HashSet<(String, Vec<KeyChord>)> = HashSet::new();
 
     let mut record = |binding: &BindingInfo<A>| {
         let Some(name) = actions.name_of(&binding.action) else {
@@ -792,21 +796,30 @@ where
             .push(sequence);
     };
 
-    for binding in &store.runtime_keymap.bindings {
+    for binding in store.runtime_keymap.bindings.iter().rev() {
         if let Some(name) = actions.name_of(&binding.action) {
-            runtime_owned.insert((
-                binding.mode.clone(),
-                name.to_string(),
-            ));
+            runtime_owned.insert((binding.mode.clone(), name.to_string()));
+        }
+        if !claimed_sequences.insert((binding.mode.clone(), binding.sequence.clone())) {
+            continue;
         }
         record(binding);
     }
-    for binding in &store.user_keymap.bindings {
+    for binding in store.user_keymap.bindings.iter().rev() {
         if let Some(name) = actions.name_of(&binding.action)
-            && runtime_owned.contains(&(binding.mode.clone(), name.to_string())) {
-                continue;
-            }
+            && runtime_owned.contains(&(binding.mode.clone(), name.to_string()))
+        {
+            continue;
+        }
+        if !claimed_sequences.insert((binding.mode.clone(), binding.sequence.clone())) {
+            continue;
+        }
         record(binding);
+    }
+    for actions_map in keymap.values_mut() {
+        for keys in actions_map.values_mut() {
+            keys.reverse();
+        }
     }
 
     let mut root = Map::new();
