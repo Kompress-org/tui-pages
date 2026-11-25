@@ -2,6 +2,26 @@
 use crate::FocusWrap;
 use crate::navigation::{PaneId, PaneSession, PaneSplit, WorkspaceState};
 
+/// The buffer list (`history`), the active buffer, and the pane workspace.
+///
+/// Buffers and panes are related but separate:
+///
+/// - Buffer operations ([`update_history`](Self::update_history),
+///   [`switch_buffer`](Self::switch_buffer),
+///   [`close_active_buffer`](Self::close_active_buffer)) change the active
+///   buffer and show it in the active pane.
+/// - Pane operations ([`split_active_pane`](Self::split_active_pane),
+///   [`close_active_pane`](Self::close_active_pane),
+///   [`focus_next_pane`](Self::focus_next_pane), …) change the panes and then
+///   select the active pane's view as the active buffer *if it is in the buffer
+///   list*. They never add to the buffer list, so a pane can show a view that
+///   is not a buffer (a preview or inspector). While such a pane is active,
+///   [`get_active_view`](Self::get_active_view) keeps reporting the last active
+///   buffer and [`active_pane_view`](Self::active_pane_view) reports the pane's
+///   view.
+///
+/// For pane changes that should not touch the buffer selection at all, use the
+/// methods on [`workspace`](Self::workspace) directly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BufferState<V, S = ()> {
     pub history: Vec<V>,
@@ -24,6 +44,8 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
         }
     }
 
+    /// Make `view` the active buffer, adding it to the buffer list when it is
+    /// not there yet, and show it in the active pane.
     pub fn update_history(&mut self, view: V) {
         match self.history.iter().position(|candidate| candidate == &view) {
             Some(position) => self.active_index = position,
@@ -35,12 +57,22 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
         self.sync_active_pane_to_active_buffer();
     }
 
+    /// The active buffer: `history[active_index]`.
+    ///
+    /// This is the same view as [`active_pane_view`](Self::active_pane_view)
+    /// unless the active pane shows a view that is not in the buffer list.
     pub fn get_active_view(&self) -> Option<&V> {
         self.history.get(self.active_index)
     }
 
+    /// The view shown in the active pane. This is the view the runtime builds
+    /// the current page from.
+    pub fn active_pane_view(&self) -> Option<&V> {
+        self.workspace.active_view()
+    }
+
     pub fn is_split(&self) -> bool {
-        self.workspace.panes.len() > 1
+        self.workspace.is_split()
     }
 
     pub fn split_direction(&self) -> Option<PaneSplit> {
@@ -54,81 +86,97 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
     pub fn panes(&self) -> &[PaneSession<V, S>] {
         &self.workspace.panes
     }
-}
 
-impl<V: Clone + PartialEq, S: Default> BufferState<V, S> {
-    pub fn split_active_pane(&mut self, split: PaneSplit) -> bool {
-        let Some(active_pane) = self.workspace.panes.get(self.workspace.active_pane) else {
-            return false;
-        };
-        let view = active_pane.view.clone();
-        let pane_id = PaneId(self.workspace.next_pane_id);
-        self.workspace.next_pane_id += 1;
-        let insert_at = self.workspace.active_pane + 1;
-        self.workspace.panes.insert(
-            insert_at,
-            PaneSession {
-                pane_id,
-                view: view.clone(),
-                state: S::default(),
-            },
-        );
-        self.workspace.active_pane = insert_at;
-        self.workspace.split = Some(split);
-        self.update_history(view);
-        true
+    /// Split the active pane with a new pane showing `view` with `state`, make
+    /// it active, and select `view` as the active buffer if it is in the buffer
+    /// list. Returns the new pane's id.
+    pub fn split_active_pane_with(&mut self, split: PaneSplit, view: V, state: S) -> Option<PaneId> {
+        let pane_id = self.workspace.split_active_pane_with(split, view, state)?;
+        self.sync_active_history_to_active_pane();
+        Some(pane_id)
     }
-}
 
-impl<V: Clone + PartialEq, S> BufferState<V, S> {
+    /// Close the active pane and select the newly active pane's view as the
+    /// active buffer if it is in the buffer list. Returns `false` when only one
+    /// pane is left.
     pub fn close_active_pane(&mut self) -> bool {
-        if self.workspace.panes.len() <= 1 {
+        if self.workspace.close_active_pane().is_none() {
             return false;
         }
-
-        self.workspace.panes.remove(self.workspace.active_pane);
-        if self.workspace.active_pane >= self.workspace.panes.len() {
-            self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
-        }
-        if self.workspace.panes.len() == 1 {
-            self.workspace.split = None;
-        }
-
-        let Some(view) = self
-            .workspace
-            .panes
-            .get(self.workspace.active_pane)
-            .map(|pane| pane.view.clone())
-        else {
-            return false;
-        };
-        self.update_history(view);
+        self.sync_active_history_to_active_pane();
         true
     }
 
+    /// Close the pane `pane_id` and select the active pane's view as the active
+    /// buffer if it is in the buffer list. Returns `false` when the pane does
+    /// not exist or is the last one.
+    pub fn close_pane(&mut self, pane_id: PaneId) -> bool {
+        if self.workspace.close_pane(pane_id).is_none() {
+            return false;
+        }
+        self.sync_active_history_to_active_pane();
+        true
+    }
+
+    /// Activate the next pane and select its view as the active buffer if it is
+    /// in the buffer list.
     pub fn focus_next_pane(&mut self, wrap: FocusWrap) -> bool {
-        self.focus_pane(true, wrap)
+        if !self.workspace.focus_next_pane(wrap) {
+            return false;
+        }
+        self.sync_active_history_to_active_pane();
+        true
     }
 
+    /// Activate the previous pane and select its view as the active buffer if
+    /// it is in the buffer list.
     pub fn focus_previous_pane(&mut self, wrap: FocusWrap) -> bool {
-        self.focus_pane(false, wrap)
+        if !self.workspace.focus_previous_pane(wrap) {
+            return false;
+        }
+        self.sync_active_history_to_active_pane();
+        true
     }
 
+    /// Activate the pane `pane_id` and select its view as the active buffer if
+    /// it is in the buffer list.
+    pub fn focus_pane(&mut self, pane_id: PaneId) -> bool {
+        if !self.workspace.focus_pane(pane_id) {
+            return false;
+        }
+        self.sync_active_history_to_active_pane();
+        true
+    }
+
+    /// Show the active buffer in the active pane.
     pub fn sync_active_pane_to_active_buffer(&mut self) {
         let Some(view) = self.get_active_view().cloned() else {
             return;
         };
-        if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
+        if let Some(pane) = self.workspace.active_pane_mut() {
             pane.view = view;
         }
     }
 
-    pub fn replace_workspace_view(&mut self, from: &V, to: V) {
-        for pane in &mut self.workspace.panes {
-            if &pane.view == from {
-                pane.view = to.clone();
+    /// Select the active pane's view as the active buffer when it is in the
+    /// buffer list. Never adds to the buffer list. Returns whether the view was
+    /// found.
+    pub fn sync_active_history_to_active_pane(&mut self) -> bool {
+        let Some(view) = self.workspace.active_view() else {
+            return false;
+        };
+        match self.history.iter().position(|candidate| candidate == view) {
+            Some(position) => {
+                self.active_index = position;
+                true
             }
+            None => false,
         }
+    }
+
+    /// Show `to` in every pane currently showing `from`.
+    pub fn replace_workspace_view(&mut self, from: &V, to: V) {
+        self.workspace.replace_view(from, to);
     }
 
     /// Moves to the next or previous buffer, applying `wrap` at the ends.
@@ -161,19 +209,90 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
         self.sync_active_pane_to_active_buffer();
         Some(closed)
     }
+}
 
-    fn focus_pane(&mut self, forward: bool, wrap: FocusWrap) -> bool {
-        let len = self.workspace.panes.len();
-        if len <= 1 {
+impl<V: Clone + PartialEq, S: Default> BufferState<V, S> {
+    /// Split the active pane: the new pane shows the same view with
+    /// `S::default()` state and becomes active. Returns `false` when there is
+    /// no active pane.
+    pub fn split_active_pane(&mut self, split: PaneSplit) -> bool {
+        let Some(view) = self.workspace.active_view().cloned() else {
             return false;
+        };
+        self.split_active_pane_with(split, view, S::default()).is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum View {
+        Home,
+        Document,
+        Inspector,
+    }
+
+    #[test]
+    fn inspector_panes_leave_buffer_history_intact_when_split_and_focused() {
+        let mut buffer = BufferState::new_with_pane_state(View::Home, 10_u32);
+        buffer.split_active_pane_with(PaneSplit::Vertical, View::Home, 20).unwrap();
+        buffer.update_history(View::Document);
+        let history = buffer.history.clone();
+        let active_index = buffer.active_index;
+        let inspector = buffer
+            .split_active_pane_with(PaneSplit::Vertical, View::Inspector, 30)
+            .unwrap();
+        assert_eq!(buffer.history, history);
+        assert_eq!(buffer.active_index, active_index);
+        assert_eq!(buffer.active_pane_view(), Some(&View::Inspector));
+        assert_eq!(buffer.get_active_view(), Some(&View::Document));
+
+        for (pane, active) in [
+            (View::Home, View::Home),
+            (View::Document, View::Document),
+            (View::Inspector, View::Document),
+        ].into_iter().cycle().take(6) {
+            assert!(buffer.focus_next_pane(FocusWrap::Wrap));
+            assert_eq!(buffer.active_pane_view(), Some(&pane));
+            assert_eq!(buffer.get_active_view(), Some(&active));
+            assert_eq!(buffer.history, history);
         }
+        assert!(buffer.focus_previous_pane(FocusWrap::Wrap));
+        assert!(buffer.focus_pane(inspector));
+        assert_eq!(buffer.active_index, active_index);
+        assert_eq!(buffer.history, history);
+    }
 
-        self.workspace.active_pane = wrap.step(self.workspace.active_pane, len, forward);
+    #[test]
+    fn direct_workspace_operations_preserve_buffer_selection_and_history() {
+        let mut buffer = BufferState::new_with_pane_state(View::Home, 10_u32);
+        buffer.update_history(View::Document);
+        let history = buffer.history.clone();
+        let active_index = buffer.active_index;
+        let workspace = &mut buffer.workspace;
+        let inspector = workspace
+            .split_active_pane_with(PaneSplit::Vertical, View::Inspector, 30)
+            .unwrap();
+        let other = workspace
+            .split_active_pane_with(PaneSplit::Horizontal, View::Home, 20)
+            .unwrap();
 
-        let view = self.workspace.panes[self.workspace.active_pane]
-            .view
-            .clone();
-        self.update_history(view);
-        true
+        assert!(workspace.focus_pane(inspector));
+        assert_eq!(workspace.close_pane(PaneId(0)).unwrap().view, View::Document);
+        assert_eq!(workspace.active_pane().unwrap().pane_id, inspector);
+        assert_eq!(workspace.split, Some(PaneSplit::Horizontal));
+
+        let unknown = PaneId(100);
+        assert!(!workspace.focus_pane(unknown));
+        assert_eq!(workspace.close_pane(unknown), None);
+        assert_eq!(workspace.close_pane(other).unwrap().state, 20);
+        assert_eq!(workspace.split, None);
+        assert_eq!(workspace.close_pane(inspector), None);
+        assert_eq!(workspace.close_active_pane(), None);
+        assert_eq!(workspace.active_pane().unwrap().pane_id, inspector);
+        assert_eq!(buffer.history, history);
+        assert_eq!(buffer.active_index, active_index);
     }
 }

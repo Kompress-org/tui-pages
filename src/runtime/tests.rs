@@ -30,6 +30,7 @@ mod tests {
         type Pages = PageFn<Self, ()>;
         type Handler = Handler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct Handler;
@@ -298,6 +299,7 @@ mod tests {
         type Pages = PageFn<Self, (usize, usize)>;
         type Handler = ContinueHandler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct ContinueHandler;
@@ -354,6 +356,7 @@ mod tests {
         type Pages = PageFn<Self, Vec<&'static str>>;
         type Handler = LayeredHandler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct LayeredHandler;
@@ -708,6 +711,7 @@ mod tests {
         type Pages = PageFn<Self, MacroState>;
         type Handler = MacroHandler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct MacroHandler;
@@ -1040,6 +1044,7 @@ mod runtime_context_tests {
         type Pages = PageFn<Self, State>;
         type Handler = Handler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     fn page(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<App> {

@@ -1,4 +1,13 @@
 type TextInputMapper<C> = fn(KeyChord) -> Option<<C as TuiApplication>::Action>;
+
+/// Gives a pane opened by [`TuiEffect::SplitPane`] its state, from the view
+/// and state of the pane being split. See
+/// [`TuiPagesBuilder::split_pane_state`].
+pub type SplitPaneState<C> = fn(
+    &<C as TuiApplication>::View,
+    &<C as TuiApplication>::PaneState,
+) -> <C as TuiApplication>::PaneState;
+
 type RunLayerResult<C, S> = TuiPagesResult<
     C,
     S,
@@ -11,7 +20,8 @@ pub struct TuiPages<C: TuiApplication> {
     pub commands: CommandResolver<C::Action>,
     navigation_overrides: HashMap<NavigationAction, C::Action>,
     pub focus: FocusManager<C::Control, C::Modal>,
-    pub buffer: BufferState<C::View>,
+    pub buffer: BufferState<C::View, C::PaneState>,
+    split_pane_state: SplitPaneState<C>,
     pages: C::Pages,
     handler: C::Handler,
     fallback_view: C::View,
@@ -35,6 +45,7 @@ where
     C::Pages: Clone,
     C::Handler: Clone,
     C::Modal: Clone,
+    C::PaneState: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -43,6 +54,7 @@ where
             navigation_overrides: self.navigation_overrides.clone(),
             focus: self.focus.clone(),
             buffer: self.buffer.clone(),
+            split_pane_state: self.split_pane_state,
             pages: self.pages.clone(),
             handler: self.handler.clone(),
             fallback_view: self.fallback_view.clone(),
@@ -71,6 +83,7 @@ where
     C::Handler: fmt::Debug,
     C::Control: fmt::Debug,
     C::Modal: fmt::Debug,
+    C::PaneState: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut value = f.debug_struct("TuiPages");
@@ -79,6 +92,7 @@ where
         value.field("navigation_overrides", &self.navigation_overrides);
         value.field("focus", &self.focus);
         value.field("buffer", &self.buffer);
+        value.field("split_pane_state", &self.split_pane_state);
         value.field("pages", &self.pages);
         value.field("handler", &self.handler);
         value.field("fallback_view", &self.fallback_view);
@@ -99,12 +113,41 @@ where
     }
 }
 
-impl<C: TuiApplication> TuiPages<C> {
+impl<C: TuiApplication> TuiPages<C>
+where
+    C::PaneState: Default,
+{
     /// Start with the initial view, page provider, and action handler. When
     /// `C::Pages` is [`PageFn<C, S>`](PageFn), free functions and noncapturing
     /// closures coerce directly to the required function pointer.
+    ///
+    /// Panes start with `C::PaneState::default()`; use
+    /// [`builder_with_pane_state`](Self::builder_with_pane_state) for other
+    /// pane state.
     pub fn builder(initial_view: C::View, pages: C::Pages, handler: C::Handler) -> TuiPagesBuilder<C> {
         TuiPagesBuilder::new(initial_view, pages, handler)
+    }
+}
+
+impl<C: TuiApplication> TuiPages<C> {
+    /// Like [`builder`](Self::builder), with the first pane's state and the
+    /// function that gives a pane opened by [`TuiEffect::SplitPane`] its state
+    /// (from the view and state of the pane being split). `C::PaneState` needs
+    /// no `Default`.
+    pub fn builder_with_pane_state(
+        initial_view: C::View,
+        initial_pane_state: C::PaneState,
+        split_pane_state: SplitPaneState<C>,
+        pages: C::Pages,
+        handler: C::Handler,
+    ) -> TuiPagesBuilder<C> {
+        TuiPagesBuilder::new_with_pane_state(
+            initial_view,
+            initial_pane_state,
+            split_pane_state,
+            pages,
+            handler,
+        )
     }
 
     /// Clear partially matched input without borrowing application state.
@@ -117,9 +160,14 @@ impl<C: TuiApplication> TuiPages<C> {
         self.pending_action_macros.clear();
     }
 
+    /// The view in the active pane, which the current page is built from.
+    ///
+    /// This is the active buffer unless the active pane shows a view outside
+    /// the buffer list (see [`BufferState`]).
     pub fn current_view(&self) -> &C::View {
         self.buffer
-            .get_active_view()
+            .active_pane_view()
+            .or_else(|| self.buffer.get_active_view())
             .expect("TuiPages buffer always contains at least one view")
     }
 
@@ -1102,12 +1150,22 @@ impl<C: TuiApplication> TuiPages<C> {
             }
             TuiEffect::CloseBuffer => {
                 self.reset_input_routing();
-                self.buffer.close_active_buffer(self.fallback_view.clone());
+                if let Some(closed) = self.buffer.close_active_buffer(self.fallback_view.clone())
+                    && let Some(replacement) = self.buffer.get_active_view().cloned()
+                {
+                    // Other panes must not keep showing the closed buffer.
+                    self.buffer.replace_workspace_view(&closed, replacement);
+                }
                 self.refresh_page(state);
                 false
             }
             TuiEffect::SplitPane(split) => {
-                self.buffer.split_active_pane(split);
+                if let Some(source) = self.buffer.workspace.active_pane() {
+                    let pane_state = (self.split_pane_state)(&source.view, &source.state);
+                    let view = source.view.clone();
+                    self.buffer.split_active_pane_with(split, view, pane_state);
+                    self.refresh_page(state);
+                }
                 false
             }
             TuiEffect::ClosePane => {
@@ -1127,6 +1185,10 @@ impl<C: TuiApplication> TuiPages<C> {
             }
             TuiEffect::RefreshPage => {
                 self.refresh_page(state);
+                false
+            }
+            TuiEffect::ResetInputRouting => {
+                self.reset_input_routing();
                 false
             }
             TuiEffect::Quit => true,
@@ -1360,17 +1422,9 @@ impl<C: TuiApplication> TuiPages<C> {
     where
         C::Pages: PageProvider<C, S>,
     {
-        if self.buffer.history.len() <= 1 {
-            return;
+        if self.buffer.switch_buffer(forward, self.focus.focus_wrap()) {
+            self.refresh_page(state);
         }
-
-        let len = self.buffer.history.len();
-        self.buffer.active_index =
-            self.focus
-                .focus_wrap()
-                .step(self.buffer.active_index, len, forward);
-        self.buffer.sync_active_pane_to_active_buffer();
-        self.refresh_page(state);
     }
 
     /// The cursor the current page and focus call for, ready to hand to

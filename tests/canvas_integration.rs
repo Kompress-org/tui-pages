@@ -49,6 +49,7 @@ struct State {
 struct AppTypes;
 
 impl TuiApplication for AppTypes {
+    type PaneState = ();
     type View = View;
     type Action = Action;
     type Control = usize;
@@ -1013,6 +1014,7 @@ impl canvas::CanvasWidgetState for WidgetState {
 struct WidgetAppTypes;
 
 impl TuiApplication for WidgetAppTypes {
+    type PaneState = ();
     type View = View;
     type Action = WidgetAction;
     type Control = usize;
@@ -1081,6 +1083,7 @@ mod borrowed_runtime_state {
     }
 
     impl TuiApplication for App {
+        type PaneState = ();
         type View = ();
         type Action = Action;
         type Control = Control;
@@ -2381,6 +2384,7 @@ mod component_identity {
     }
 
     impl TuiApplication for App {
+        type PaneState = ();
         type View = ();
         type Action = ();
         type Control = ();
@@ -2453,4 +2457,67 @@ mod component_identity {
             DefaultCursorBehavior::InactiveUnderscore
         );
     }
+}
+
+#[test]
+fn text_input_page_cursor_respects_focused_canvas_widgets() {
+    let pages = |view: &View, state: &WidgetState, focus: Option<&FocusTarget<usize>>| {
+        widget_page(view, state, focus).accepts_text_input(true)
+    };
+    let state = WidgetState::default();
+    let mut input = TuiPages::<WidgetAppTypes>::builder(View::Form, pages, WidgetHandler)
+        .canvas_textinput_widget(tui_pages::ComponentId(0))
+        .build();
+    assert_eq!(
+        input.default_cursor_behavior(&state),
+        canvas::DefaultCursorBehavior::InactiveUnderscore
+    );
+    assert_eq!(input.focus.current(), Some(FocusTarget::Component(tui_pages::ComponentId(0))));
+    assert!(!state.textinput_entered);
+
+    let mut editor = TuiPages::<WidgetAppTypes>::builder(View::Form, pages, WidgetHandler)
+        .canvas_form_editor(tui_pages::ComponentId(0))
+        .build();
+    assert_eq!(
+        editor.default_cursor_behavior(&state),
+        canvas::DefaultCursorBehavior::Active { mode: AppMode::Nor }
+    );
+}
+
+#[test]
+fn text_input_overlay_gets_insert_cursor_over_an_unfocused_canvas_widget() {
+    let pages = |view: &View, state: &WidgetState, focus: Option<&FocusTarget<usize>>| {
+        widget_page(view, state, focus)
+            .accepts_text_input(matches!(focus, Some(FocusTarget::Overlay(1))))
+    };
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, pages, WidgetHandler)
+        .canvas_form_editor(tui_pages::ComponentId(0))
+        .build();
+    let state = WidgetState::default();
+    app.refresh_page(&state);
+    app.focus.set_focus(FocusTarget::Button(0));
+
+    assert_eq!(
+        app.default_cursor_behavior(&state),
+        canvas::DefaultCursorBehavior::InactiveUnderscore
+    );
+    app.apply_effect(TuiEffect::Focus(FocusIntent::Open(FocusTarget::Overlay(1))), &state);
+    assert_eq!(
+        app.default_cursor_behavior(&state),
+        canvas::DefaultCursorBehavior::Active { mode: AppMode::Ins }
+    );
+}
+
+#[test]
+fn empty_text_input_page_gets_insert_cursor_without_canvas_focus() {
+    let pages = |_: &View, _: &WidgetState, _: Option<&FocusTarget<usize>>| {
+        PageSpec::new().accepts_text_input(true)
+    };
+    let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, pages, WidgetHandler).build();
+
+    assert_eq!(
+        app.default_cursor_behavior(&WidgetState::default()),
+        canvas::DefaultCursorBehavior::Active { mode: AppMode::Ins }
+    );
+    assert_eq!(app.focus.current(), None);
 }

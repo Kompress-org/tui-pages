@@ -2,6 +2,8 @@
 /// The page provider and handler are supplied when the builder is created.
 pub struct TuiPagesBuilder<C: TuiApplication> {
     pub(crate) initial_view: C::View,
+    pub(crate) initial_pane_state: C::PaneState,
+    pub(crate) split_pane_state: SplitPaneState<C>,
     pub(crate) fallback_view: Option<C::View>,
     pub(crate) input_registry: InputRegistry<BindingTarget<C::Action>>,
     pub(crate) command_registry: CommandRegistry<C::Action>,
@@ -29,10 +31,13 @@ impl<C: TuiApplication> Clone for TuiPagesBuilder<C>
 where
     C::Pages: Clone,
     C::Handler: Clone,
+    C::PaneState: Clone,
 {
     fn clone(&self) -> Self {
         Self {
             initial_view: self.initial_view.clone(),
+            initial_pane_state: self.initial_pane_state.clone(),
+            split_pane_state: self.split_pane_state,
             fallback_view: self.fallback_view.clone(),
             input_registry: self.input_registry.clone(),
             command_registry: self.command_registry.clone(),
@@ -64,10 +69,13 @@ where
     C::Action: fmt::Debug,
     C::Pages: fmt::Debug,
     C::Handler: fmt::Debug,
+    C::PaneState: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut value = f.debug_struct("TuiPagesBuilder");
         value.field("initial_view", &self.initial_view);
+        value.field("initial_pane_state", &self.initial_pane_state);
+        value.field("split_pane_state", &self.split_pane_state);
         value.field("fallback_view", &self.fallback_view);
         value.field("input_registry", &self.input_registry);
         value.field("command_registry", &self.command_registry);
@@ -93,10 +101,39 @@ where
     }
 }
 
-impl<C: TuiApplication> TuiPagesBuilder<C> {
+impl<C: TuiApplication> TuiPagesBuilder<C>
+where
+    C::PaneState: Default,
+{
+    /// Start a builder whose first pane, and every pane opened by
+    /// [`TuiEffect::SplitPane`], starts with `C::PaneState::default()`.
     pub fn new(initial_view: C::View, pages: C::Pages, handler: C::Handler) -> Self {
+        Self::new_with_pane_state(
+            initial_view,
+            C::PaneState::default(),
+            |_, _| C::PaneState::default(),
+            pages,
+            handler,
+        )
+    }
+}
+
+impl<C: TuiApplication> TuiPagesBuilder<C> {
+    /// Start a builder with the first pane's state and the function that gives
+    /// a pane opened by [`TuiEffect::SplitPane`] its state. The function gets
+    /// the view and state of the pane being split, so it can start fresh or
+    /// copy what it needs. `C::PaneState` needs no `Default`.
+    pub fn new_with_pane_state(
+        initial_view: C::View,
+        initial_pane_state: C::PaneState,
+        split_pane_state: SplitPaneState<C>,
+        pages: C::Pages,
+        handler: C::Handler,
+    ) -> Self {
         Self {
             initial_view,
+            initial_pane_state,
+            split_pane_state,
             fallback_view: None,
             input_registry: InputRegistry::empty(),
             command_registry: CommandRegistry::new(),
@@ -121,6 +158,15 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             _modal: PhantomData,
             _hooks: PhantomData,
         }
+    }
+
+    /// Replace the function that gives a pane opened by
+    /// [`TuiEffect::SplitPane`] its state. It gets the view and state of the
+    /// pane being split; for example `|_, source| source.clone()` copies the
+    /// source pane's scroll position into the new pane.
+    pub fn split_pane_state(mut self, split_pane_state: SplitPaneState<C>) -> Self {
+        self.split_pane_state = split_pane_state;
+        self
     }
 
     /// Supply the table that maps `[keymap.*]` action *names* to the app's
@@ -267,7 +313,8 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             commands: CommandResolver::new(self.command_registry, self.command_timeout_ms),
             navigation_overrides: self.navigation_overrides,
             focus,
-            buffer: BufferState::new(self.initial_view),
+            buffer: BufferState::new_with_pane_state(self.initial_view, self.initial_pane_state),
+            split_pane_state: self.split_pane_state,
             pages: self.pages,
             handler: self.handler,
             fallback_view,
