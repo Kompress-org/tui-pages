@@ -124,9 +124,13 @@ impl<D> DialogData<D> {
 /// The open modal's dialog and focused button, if the open modal is a dialog.
 fn open_dialog<O, M: ModalDialog>(
     focus: &FocusManager<O, M>,
-) -> Option<(&DialogData<M::Purpose>, usize)> {
+) -> Option<(&DialogData<M::Purpose>, Option<usize>)> {
     match focus.overlay() {
-        Some(OverlayFocus::Modal { data, index, .. }) => Some((data.as_dialog()?, *index)),
+        Some(OverlayFocus::Modal { data, index, count }) => {
+            let dialog = data.as_dialog()?;
+            let button = (*index < *count && *index < dialog.buttons.len()).then_some(*index);
+            Some((dialog, button))
+        }
         _ => None,
     }
 }
@@ -140,15 +144,17 @@ pub fn current_dialog<O, D>(
 
 /// The active (highlighted) button index of the shown dialog, if any.
 pub fn active_button<O, D>(focus: &FocusManager<O, impl ModalDialog<Purpose = D>>) -> Option<usize> {
-    open_dialog(focus).map(|(_, index)| index)
+    open_dialog(focus).and_then(|(_, index)| index)
 }
 
 /// Resolve the current dialog into a [`DialogResult`] describing the selected
-/// button and the dialog's purpose. Returns `None` when no dialog is open.
+/// button and the dialog's purpose. Returns `None` when there is no active button.
 pub fn selection<O, D: Clone>(
     focus: &FocusManager<O, impl ModalDialog<Purpose = D>>,
 ) -> Option<DialogResult<D>> {
-    open_dialog(focus).map(|(data, index)| DialogResult::Selected {
+    let (data, index) = open_dialog(focus)?;
+    let index = index?;
+    Some(DialogResult::Selected {
         purpose: data.purpose.clone(),
         index,
     })
@@ -160,8 +166,7 @@ pub enum DialogKey<D> {
     /// No dialog was open, so the key was left untouched. Forward it to the
     /// rest of your input handling (e.g. `tui.handle_key(key, state)`).
     Ignored,
-    /// The key moved the active button. The dialog stays open; redraw and wait
-    /// for the next key.
+    /// The dialog consumed the key and stays open.
     Consumed,
     /// The dialog was answered and has been closed for you. Act on the result.
     Resolved(DialogResult<D>),
@@ -207,7 +212,8 @@ impl DialogKeyBindings {
 ///   `focus_prev`, `focus_up` and `focus_left` to the previous one (clamped,
 ///   no wrap — matching the focus manager).
 /// - `activate` selects the active button and closes the dialog, returning
-///   [`DialogKey::Resolved`] with [`DialogResult::Selected`].
+///   [`DialogKey::Resolved`] with [`DialogResult::Selected`]. Without an active
+///   button, it returns [`DialogKey::Consumed`] and leaves the dialog open.
 /// - `leave_section` dismisses the dialog and returns [`DialogResult::Dismissed`].
 ///
 /// When no dialog is open — no modal, or a modal whose [`ModalDialog::as_dialog`]
@@ -246,7 +252,9 @@ pub fn handle_key<O: Clone + PartialEq, D: Clone>(
             DialogKey::Consumed
         }
         PipelineResponse::Execute(NavigationAction::Activate) => {
-            let result = selection(focus).unwrap_or(DialogResult::Dismissed);
+            let Some(result) = selection(focus) else {
+                return DialogKey::Consumed;
+            };
             focus.apply_focus_intent(FocusIntent::ClearOverlay);
             DialogKey::Resolved(result)
         }

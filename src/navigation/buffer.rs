@@ -191,6 +191,8 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
         true
     }
 
+    /// Close the active buffer and show its replacement in the active pane
+    /// and any other pane that showed the closed buffer.
     pub fn close_active_buffer(&mut self, fallback: V) -> Option<V> {
         if self.history.is_empty() {
             self.history.push(fallback);
@@ -199,14 +201,15 @@ impl<V: Clone + PartialEq, S> BufferState<V, S> {
             return None;
         }
 
+        self.active_index = self.active_index.min(self.history.len() - 1);
         let closed = self.history.remove(self.active_index);
         if self.history.is_empty() {
             self.history.push(fallback);
         }
-        if self.active_index >= self.history.len() {
-            self.active_index = self.history.len().saturating_sub(1);
-        }
+        self.active_index = self.active_index.min(self.history.len() - 1);
         self.sync_active_pane_to_active_buffer();
+        let replacement = self.history[self.active_index].clone();
+        self.replace_workspace_view(&closed, replacement);
         Some(closed)
     }
 }
@@ -232,6 +235,38 @@ mod tests {
         Home,
         Document,
         Inspector,
+    }
+
+    #[test]
+    fn closing_a_buffer_replaces_its_view_in_sibling_panes() {
+        let mut buffer = BufferState::new_with_pane_state(View::Home, 10);
+        buffer.update_history(View::Document);
+        buffer.split_active_pane_with(PaneSplit::Vertical, View::Document, 20);
+        let inspector = buffer
+            .split_active_pane_with(PaneSplit::Horizontal, View::Inspector, 30)
+            .unwrap();
+        assert!(buffer.focus_previous_pane(FocusWrap::Clamp));
+
+        assert_eq!(buffer.close_active_buffer(View::Home), Some(View::Document));
+        assert_eq!(buffer.history, [View::Home]);
+        assert!(buffer.focus_pane(PaneId(0)));
+        assert_eq!(buffer.active_pane_view(), Some(&View::Home));
+        assert_eq!(buffer.get_active_view(), Some(&View::Home));
+        assert_eq!(buffer.workspace.active_pane().unwrap().state, 10);
+        assert_eq!(buffer.workspace.pane(inspector).unwrap().view, View::Inspector);
+        assert_eq!(buffer.history, [View::Home]);
+    }
+
+    #[test]
+    fn closing_a_buffer_clamps_an_invalid_active_index() {
+        let mut buffer = BufferState::new(View::Home);
+        buffer.update_history(View::Document);
+        buffer.active_index = usize::MAX;
+
+        assert_eq!(buffer.close_active_buffer(View::Inspector), Some(View::Document));
+        assert_eq!(buffer.active_index, 0);
+        assert_eq!(buffer.history, [View::Home]);
+        assert_eq!(buffer.active_pane_view(), Some(&View::Home));
     }
 
     #[test]

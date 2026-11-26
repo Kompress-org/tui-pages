@@ -218,6 +218,7 @@ fn dialog_buttons_wrap_when_enabled() {
 #[test]
 fn loading_dialog_has_no_buttons() {
     let mut focus: Focus = FocusManager::new();
+    let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Vim).unwrap();
     let data = DialogData::loading("Please wait", "Saving…");
     focus.apply_focus_intent(data.show_intent());
 
@@ -225,6 +226,40 @@ fn loading_dialog_has_no_buttons() {
         dialog::current_dialog(&focus).map(|d| d.button_count()),
         Some(0)
     );
+    assert_eq!(dialog::active_button(&focus), None);
+    assert_eq!(dialog::selection(&focus), None);
+    assert_eq!(
+        dialog::handle_key(&mut focus, key(KeyCode::Enter), &mut bindings),
+        DialogKey::Consumed
+    );
+    assert!(dialog::current_dialog(&focus).is_some());
+    assert_eq!(
+        dialog::handle_key(&mut focus, key(KeyCode::Esc), &mut bindings),
+        DialogKey::Resolved(DialogResult::Dismissed)
+    );
+    assert!(dialog::current_dialog(&focus).is_none());
+}
+
+#[test]
+fn dialog_activation_requires_an_index_in_both_the_modal_and_the_buttons() {
+    let mut focus: Focus = FocusManager::new();
+    let mut bindings = DialogKeyBindings::builtin(BuiltinNavigationPreset::Vim).unwrap();
+    let data = DialogData::new("Q", "m", ["A", "B"], Purpose::ConfirmDelete);
+    focus.apply_focus_intent(data.clone().show_intent());
+    focus.apply_focus_intent(FocusIntent::Next);
+    assert_eq!(dialog::active_button(&focus), Some(1));
+
+    let one_button = DialogData::new("Q", "m", ["A"], Purpose::ConfirmDelete);
+    for (data, count) in [(one_button, 2), (data, 0)] {
+        focus.apply_focus_intent(FocusIntent::UpdateModal { data, count });
+        assert_eq!(dialog::active_button(&focus), None);
+        assert_eq!(dialog::selection(&focus), None);
+        assert_eq!(
+            dialog::handle_key(&mut focus, key(KeyCode::Enter), &mut bindings),
+            DialogKey::Consumed
+        );
+        assert!(dialog::current_dialog(&focus).is_some());
+    }
 }
 
 #[test]

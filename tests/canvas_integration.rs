@@ -880,6 +880,7 @@ fn textarea_host_canvas_actions_open_real_lines() {
 enum WidgetAction {
     Quit,
     GoToDefinition,
+    ResetRouting { quit: bool },
 }
 
 struct WidgetState {
@@ -1041,6 +1042,14 @@ impl TuiActionHandler<WidgetAppTypes, WidgetState> for WidgetHandler {
         Ok(match action {
             WidgetAction::Quit => ActionOutcome::effect(TuiEffect::Quit),
             WidgetAction::GoToDefinition => ActionOutcome::none(),
+            WidgetAction::ResetRouting { quit } => {
+                let mut outcome = ActionOutcome::continue_routing();
+                outcome.push(TuiEffect::ResetInputRouting);
+                if quit {
+                    outcome.push(TuiEffect::Quit);
+                }
+                outcome
+            }
         })
     }
 }
@@ -2167,6 +2176,45 @@ fn canvas_only_prefix_is_reported_by_the_runtime() {
 }
 
 #[test]
+fn handler_reset_stops_the_current_key_before_a_canvas_hook_can_hold_it() {
+    for quit in [false, true] {
+        let mut app = TuiPages::<WidgetAppTypes>::builder(View::Form, widget_page, WidgetHandler)
+            .canvas_textarea_widget_with_preset(
+                tui_pages::ComponentId(0),
+                canvas::BuiltinCanvasKeybindingPreset::Helix,
+            )
+            .bind(modes::GLOBAL, "f12 g", WidgetAction::ResetRouting { quit })
+            .build();
+        let mut state = WidgetState {
+            textarea: canvas::TextAreaState::from_text("hello world"),
+            ..WidgetState::default()
+        };
+        app.handle_key(key(KeyCode::Enter), &mut state).unwrap();
+        assert!(state.textarea_entered);
+        for _ in 0..4 {
+            app.handle_key(key(KeyCode::Char('l')), &mut state).unwrap();
+        }
+        let cursor = state.textarea.cursor_position();
+        assert!(cursor > 1);
+
+        let output = app.handle_key(key(KeyCode::F(12)), &mut state).unwrap();
+        assert!(matches!(output.status, TuiPagesStatus::Waiting(_)));
+        assert!(app.input_active());
+
+        let output = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+        assert_eq!(output.status, TuiPagesStatus::ActionHandled);
+        assert_eq!(output.quit_requested, quit);
+        assert_eq!(state.actions, [WidgetAction::ResetRouting { quit }]);
+        assert!(!app.input_active());
+
+        app.handle_key(key(KeyCode::Char('h')), &mut state).unwrap();
+        assert_eq!(state.textarea.cursor_position(), cursor - 1);
+        let output = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+        assert!(matches!(output.status, TuiPagesStatus::Waiting(_)));
+    }
+}
+
+#[test]
 fn shared_prefix_dispatches_to_whichever_layer_binds_the_next_key() {
     // The editor's continuation resolves in the editor.
     let (mut app, mut state) = helix_textarea_app_with_host_g_binding("g d");
@@ -2482,6 +2530,29 @@ fn text_input_page_cursor_respects_focused_canvas_widgets() {
         editor.default_cursor_behavior(&state),
         canvas::DefaultCursorBehavior::Active { mode: AppMode::Nor }
     );
+}
+
+#[test]
+fn text_input_page_gets_insert_cursor_when_the_focused_canvas_widget_is_absent() {
+    const MISSING: tui_pages::ComponentId = tui_pages::ComponentId(1);
+    let pages = |_: &View, _: &WidgetState, _: Option<&FocusTarget<usize>>| {
+        PageSpec::new()
+            .target(FocusTarget::Component(MISSING))
+            .accepts_text_input(true)
+    };
+    let state = WidgetState::default();
+    let builder = || TuiPages::<WidgetAppTypes>::builder(View::Form, pages, WidgetHandler);
+
+    for mut app in [
+        builder().canvas_textinput_widget(MISSING).build(),
+        builder().canvas_textarea_widget(MISSING).build(),
+    ] {
+        assert_eq!(
+            app.default_cursor_behavior(&state),
+            canvas::DefaultCursorBehavior::Active { mode: AppMode::Ins }
+        );
+        assert_eq!(app.focus.current(), Some(FocusTarget::Component(MISSING)));
+    }
 }
 
 #[test]

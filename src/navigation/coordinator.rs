@@ -109,7 +109,6 @@ impl NavigationCoordinator {
             .get_active_view()
             .cloned()
             .unwrap_or_else(|| router.current_view());
-        buffer.replace_workspace_view(&closed_view, new_view.clone());
         router.sync_to_view(&new_view);
         (
             NavigationResult::Closed {

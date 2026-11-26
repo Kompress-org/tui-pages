@@ -352,6 +352,8 @@ pub struct BindingStore<A> {
     pub runtime_canvas: BindingCatalog<CanvasAction>,
 }
 
+pub(crate) type KeybindingSources<A> = InputRegistry<(A, BindingSource)>;
+
 impl<A> Default for BindingStore<A> {
     fn default() -> Self {
         Self {
@@ -385,22 +387,40 @@ where
     }
 
     pub fn effective_registry(&self) -> InputRegistry<A> {
-        let mut registry = InputRegistry::empty();
-        apply_catalog_to_registry(&mut registry, &self.builtin_keymap);
-        remap_catalog_to_registry(&mut registry, &self.user_keymap);
-        remap_catalog_to_registry(&mut registry, &self.runtime_keymap);
+        self.effective_registry_with_sources().0
+    }
+
+    pub(crate) fn effective_registry_with_sources(
+        &self,
+    ) -> (InputRegistry<A>, KeybindingSources<A>) {
+        let mut sources = InputRegistry::empty();
+        apply_catalog_to_registry(&mut sources, &self.builtin_keymap, |binding| {
+            (binding.action.clone(), binding.source)
+        });
+        remap_catalog_to_registry(&mut sources, &self.user_keymap);
+        remap_catalog_to_registry(&mut sources, &self.runtime_keymap);
         apply_keymap_inheritances(
-            &mut registry,
+            &mut sources,
             &self.user_keymap,
             &self.runtime_keymap,
             &self.keymap_inheritances,
         );
-        registry
+
+        let mut registry = InputRegistry::empty();
+        for (mode, map) in &sources.maps {
+            let target_map = registry.map_mut(mode.as_str());
+            for (sequence, (action, _)) in &map.bindings {
+                target_map.bind(sequence.clone(), action.clone());
+            }
+        }
+        (registry, sources)
     }
 
     pub fn builtin_registry(&self) -> InputRegistry<A> {
         let mut registry = InputRegistry::empty();
-        apply_catalog_to_registry(&mut registry, &self.builtin_keymap);
+        apply_catalog_to_registry(&mut registry, &self.builtin_keymap, |binding| {
+            binding.action.clone()
+        });
         registry
     }
 
@@ -485,6 +505,18 @@ where
         actions: &ActionRegistry<A>,
         keymap_inheritances: impl IntoIterator<Item = KeybindingInheritance<A>>,
     ) -> Result<(Self, InputRegistry<A>, KeybindingReport<A>), KeybindingConfigError> {
+        let (store, report) =
+            Self::load_user_config(builtin_keymap, config, actions, keymap_inheritances)?;
+        let registry = store.effective_registry();
+        Ok((store, registry, report))
+    }
+
+    pub(crate) fn load_user_config(
+        builtin_keymap: &InputRegistry<A>,
+        config: &KeybindingConfig,
+        actions: &ActionRegistry<A>,
+        keymap_inheritances: impl IntoIterator<Item = KeybindingInheritance<A>>,
+    ) -> Result<(Self, KeybindingReport<A>), KeybindingConfigError> {
         let (user_keymap, unknown_issues) =
             resolve_raw_keymap(&config.keymap, actions, BindingSource::Config);
         #[cfg(feature = "canvas")]
@@ -515,23 +547,23 @@ where
                 .chain(unknown_issues)
                 .map(BindingNotice::InvalidEntry),
         );
-        let registry = store.effective_registry();
-        Ok((store, registry, report))
+        Ok((store, report))
     }
 }
 
-fn apply_catalog_to_registry<A: Clone>(
-    registry: &mut InputRegistry<A>,
+fn apply_catalog_to_registry<A, B>(
+    registry: &mut InputRegistry<B>,
     catalog: &BindingCatalog<A>,
+    target: impl Fn(&BindingInfo<A>) -> B,
 ) {
     for binding in &catalog.bindings {
         registry
             .map_mut(binding.mode.as_str())
-            .bind(binding.sequence.clone(), binding.action.clone());
+            .bind(binding.sequence.clone(), target(binding));
     }
 }
 
-fn remap_catalog_to_registry<A>(registry: &mut InputRegistry<A>, catalog: &BindingCatalog<A>)
+fn remap_catalog_to_registry<A>(registry: &mut KeybindingSources<A>, catalog: &BindingCatalog<A>)
 where
     A: Clone + PartialEq,
 {
@@ -545,10 +577,13 @@ where
         }
         registry
             .map_mut(binding.mode.as_str())
-            .unbind_action(&binding.action);
+            .bindings
+            .retain(|_, (action, _)| action != &binding.action);
         cleared.push((binding.mode.clone(), binding.action.clone()));
     }
-    apply_catalog_to_registry(registry, catalog);
+    apply_catalog_to_registry(registry, catalog, |binding| {
+        (binding.action.clone(), binding.source)
+    });
 }
 
 fn catalog_has_action<A: PartialEq>(
@@ -562,45 +597,13 @@ fn catalog_has_action<A: PartialEq>(
         .any(|binding| binding.mode == mode.as_str() && &binding.action == action)
 }
 
-fn registry_bindings_for_action<A: PartialEq + Clone>(
-    registry: &InputRegistry<A>,
-    mode: &ModeId,
-    action: &A,
-) -> Vec<Vec<KeyChord>> {
-    registry
-        .maps
-        .get(mode.as_str())
-        .map(|map| {
-            map.bindings
-                .iter()
-                .filter_map(|(sequence, bound_action)| {
-                    if bound_action == action {
-                        Some(sequence.clone())
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn apply_keymap_inheritances<A: Clone + PartialEq>(
-    registry: &mut InputRegistry<A>,
+    registry: &mut KeybindingSources<A>,
     user_keymap: &BindingCatalog<A>,
     runtime_keymap: &BindingCatalog<A>,
     inheritances: &[KeybindingInheritance<A>],
 ) {
     for inheritance in inheritances {
-        let source_sequences = registry_bindings_for_action(
-            registry,
-            &inheritance.source_mode,
-            &inheritance.source_action,
-        );
-        if source_sequences.is_empty() {
-            continue;
-        }
-
         if catalog_has_action(
             user_keymap,
             &inheritance.target_mode,
@@ -613,13 +616,25 @@ fn apply_keymap_inheritances<A: Clone + PartialEq>(
             continue;
         }
 
-        registry
-            .map_mut(inheritance.target_mode.as_str())
-            .unbind_action(&inheritance.target_action);
-        for sequence in source_sequences {
-            registry
-                .map_mut(inheritance.target_mode.as_str())
-                .bind(sequence, inheritance.target_action.clone());
+        let Some(source_map) = registry.maps.get(inheritance.source_mode.as_str()) else {
+            continue;
+        };
+        let source_bindings: Vec<_> = source_map
+            .bindings
+            .iter()
+            .filter(|(_, (action, _))| action == &inheritance.source_action)
+            .map(|(sequence, (_, source))| (sequence.clone(), *source))
+            .collect();
+        if source_bindings.is_empty() {
+            continue;
+        }
+
+        let target_map = registry.map_mut(inheritance.target_mode.as_str());
+        target_map
+            .bindings
+            .retain(|_, (action, _)| action != &inheritance.target_action);
+        for (sequence, source) in source_bindings {
+            target_map.bind(sequence, (inheritance.target_action.clone(), source));
         }
     }
 }

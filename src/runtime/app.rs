@@ -29,7 +29,9 @@ pub struct TuiPages<C: TuiApplication> {
     pub(crate) text_input_mapper: Option<TextInputMapper<C>>,
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) input_router: InputRouter,
+    routing_reset: bool,
     keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
+    keybinding_sources: KeybindingSources<BindingTarget<C::Action>>,
     keybinding_report: Option<RuntimeKeybindingReport<C::Action>>,
     keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<C::Action>>>,
     action_registry: Option<crate::keybindings::ActionRegistry<BindingTarget<C::Action>>>,
@@ -62,7 +64,9 @@ where
             text_input_mapper: self.text_input_mapper,
             key_hooks: self.key_hooks.clone(),
             input_router: self.input_router.clone(),
+            routing_reset: self.routing_reset,
             keybinding_store: self.keybinding_store.clone(),
+            keybinding_sources: self.keybinding_sources.clone(),
             keybinding_report: self.keybinding_report.clone(),
             keybinding_inheritances: self.keybinding_inheritances.clone(),
             action_registry: self.action_registry.clone(),
@@ -100,7 +104,9 @@ where
         value.field("text_input_mapper", &self.text_input_mapper);
         value.field("key_hooks", &self.key_hooks);
         value.field("input_router", &self.input_router);
+        value.field("routing_reset", &self.routing_reset);
         value.field("keybinding_store", &self.keybinding_store);
+        value.field("keybinding_sources", &self.keybinding_sources);
         value.field("keybinding_report", &self.keybinding_report);
         value.field("keybinding_inheritances", &self.keybinding_inheritances);
         value.field("action_registry", &self.action_registry);
@@ -152,6 +158,7 @@ impl<C: TuiApplication> TuiPages<C> {
 
     /// Clear partially matched input without borrowing application state.
     pub(crate) fn clear_input_routing(&mut self) {
+        self.routing_reset = true;
         self.input.reset();
         self.input_router.reset();
         for hook in &mut self.key_hooks {
@@ -317,37 +324,15 @@ impl<C: TuiApplication> TuiPages<C> {
     {
         use crate::input::BindingSource;
 
-        let Some(store) = self.keybinding_store.as_ref() else {
+        if self.keybinding_store.is_none() {
             return BindingSource::Builtin;
-        };
-        let mut mode = mode;
-        let mut target = target;
-        // Each inheritance hop moves to its source binding; bounding the walk by
-        // the number of inheritances keeps a cyclic declaration from looping.
-        for _ in 0..=self.keybinding_inheritances.len() {
-            let contains = |catalog: &crate::input::BindingCatalog<BindingTarget<C::Action>>| {
-                catalog.bindings.iter().any(|binding| {
-                    binding.mode == mode && binding.sequence == sequence && &binding.action == target
-                })
-            };
-            if contains(&store.runtime_keymap) {
-                return BindingSource::Runtime;
-            }
-            if contains(&store.user_keymap) {
-                return BindingSource::Config;
-            }
-            if contains(&store.builtin_keymap) {
-                return BindingSource::Builtin;
-            }
-            let Some(inheritance) = self.keybinding_inheritances.iter().find(|inheritance| {
-                inheritance.target_mode.as_str() == mode && &inheritance.target_action == target
-            }) else {
-                break;
-            };
-            mode = inheritance.source_mode.as_str();
-            target = &inheritance.source_action;
         }
-        BindingSource::Unknown
+        self.keybinding_sources
+            .maps
+            .get(mode)
+            .and_then(|map| map.bindings.get(sequence))
+            .filter(|(merged_target, _)| merged_target == target)
+            .map_or(BindingSource::Unknown, |(_, source)| *source)
     }
 
     /// The action the runtime dispatches first for a built-in navigation
@@ -521,7 +506,7 @@ impl<C: TuiApplication> TuiPages<C> {
     ) where
         C::Action: Clone + PartialEq,
     {
-        self.input.registry = store.effective_registry();
+        (self.input.registry, self.keybinding_sources) = store.effective_registry_with_sources();
         self.keybinding_store = Some(store);
         self.keybinding_report = Some(RuntimeKeybindingReport::new(report));
         self.reset_input_routing();
@@ -544,7 +529,7 @@ impl<C: TuiApplication> TuiPages<C> {
             .action_registry
             .clone()
             .unwrap_or_else(crate::keybindings::ActionRegistry::navigation);
-        let (store, _, report) = BindingStore::with_user_config_and_inheritances(
+        let (store, report) = BindingStore::load_user_config(
             &builtin,
             &config,
             &actions,
@@ -615,12 +600,7 @@ impl<C: TuiApplication> TuiPages<C> {
         let sequence =
             crate::input::try_parse_binding(sequence).map_err(KeybindingConfigError::KeyBinding)?;
         let mut store = self.keybinding_store.clone().unwrap_or_else(|| {
-            let mut store = BindingStore::default();
-            store.builtin_keymap = crate::input::BindingCatalog::from_registry(
-                &self.input.registry,
-                crate::input::BindingSource::Builtin,
-            );
-            store
+            BindingStore::from_registries(&self.input.registry, &InputRegistry::empty())
         });
         store.runtime_keymap.bindings.retain(|binding| {
             !(binding.mode == mode && binding.action == BindingTarget::Action(action.clone()))
@@ -641,6 +621,12 @@ impl<C: TuiApplication> TuiPages<C> {
     where
         C::Action: Clone + PartialEq,
     {
+        #[cfg(feature = "canvas")]
+        {
+            let mut profile = self.canvas_keybinding_profile.borrow_mut();
+            let preset = profile.profile.preset();
+            profile.replace(preset.profile());
+        }
         if let Some(mut store) = self.keybinding_store.clone() {
             store.user_keymap.bindings.clear();
             store.runtime_keymap.bindings.clear();
@@ -648,17 +634,6 @@ impl<C: TuiApplication> TuiPages<C> {
             {
                 store.user_canvas.bindings.clear();
                 store.runtime_canvas.bindings.clear();
-                if let Some(first) = store.builtin_canvas.bindings.first() {
-                    let preset = match first.source {
-                        crate::input::BindingSource::CanvasBuiltin => {
-                            self.canvas_keybinding_profile.borrow().profile.preset()
-                        }
-                        _ => crate::canvas::BuiltinCanvasKeybindingPreset::Vim,
-                    };
-                    self.canvas_keybinding_profile
-                        .borrow_mut()
-                        .replace(preset.profile());
-                }
             }
             let report = store.report(&["global", "general", "nor", "ins", "sel"]);
             self.set_keybinding_store_and_registry(store, report);
@@ -698,16 +673,15 @@ impl<C: TuiApplication> TuiPages<C> {
         };
 
         let mut store = self.keybinding_store.clone().unwrap_or_else(|| {
-            let mut store = BindingStore::default();
-            store.builtin_keymap = crate::input::BindingCatalog::from_registry(
-                &self.input.registry,
-                crate::input::BindingSource::Builtin,
-            );
+            let store = BindingStore::from_registries(&self.input.registry, &InputRegistry::empty());
+            self.keybinding_sources = store.effective_registry_with_sources().1;
+            store
+        });
+        if store.builtin_canvas.bindings.is_empty() {
             store.builtin_canvas = crate::canvas::canvas_default_binding_catalog(
                 self.canvas_keybinding_profile.borrow().profile.preset(),
             );
-            store
-        });
+        }
         store.runtime_canvas.bindings.retain(|binding| {
             !(binding.mode == crate::canvas::mode_for_app_mode(mode).as_str()
                 && crate::canvas::canvas_action_name(&binding.action) == Some(action_name))
@@ -786,6 +760,7 @@ impl<C: TuiApplication> TuiPages<C> {
                     .unwrap_or(false));
 
         let order = layer_order(self.key_hooks.len(), focused_hook, page_accepts_text_input);
+        self.routing_reset = false;
         let mut router = std::mem::take(&mut self.input_router);
         let routed = {
             let mut route_context = (&mut *self, &mut *state);
@@ -807,6 +782,10 @@ impl<C: TuiApplication> TuiPages<C> {
                 |(runtime, state), owners| runtime.abandon_sequences(owners, &mut **state),
             )
         };
+        if std::mem::take(&mut self.routing_reset) {
+            router.reset();
+            self.flush_hook_sequence_resets(state);
+        }
         self.input_router = router;
 
         match routed? {
@@ -972,7 +951,7 @@ impl<C: TuiApplication> TuiPages<C> {
                                 (ActionRouting::Handled, quit_requested)
                             }
                         };
-                        if routing == ActionRouting::Continue {
+                        if routing == ActionRouting::Continue && !self.routing_reset {
                             Ok(LayerResult::Ignored(None, quit_requested))
                         } else {
                             Ok(LayerResult::Handled(TuiPagesOutput::new(
@@ -1150,12 +1129,7 @@ impl<C: TuiApplication> TuiPages<C> {
             }
             TuiEffect::CloseBuffer => {
                 self.reset_input_routing();
-                if let Some(closed) = self.buffer.close_active_buffer(self.fallback_view.clone())
-                    && let Some(replacement) = self.buffer.get_active_view().cloned()
-                {
-                    // Other panes must not keep showing the closed buffer.
-                    self.buffer.replace_workspace_view(&closed, replacement);
-                }
+                self.buffer.close_active_buffer(self.fallback_view.clone());
                 self.refresh_page(state);
                 false
             }
@@ -1163,24 +1137,28 @@ impl<C: TuiApplication> TuiPages<C> {
                 if let Some(source) = self.buffer.workspace.active_pane() {
                     let pane_state = (self.split_pane_state)(&source.view, &source.state);
                     let view = source.view.clone();
-                    self.buffer.split_active_pane_with(split, view, pane_state);
-                    self.refresh_page(state);
+                    self.change_active_pane(state, |app| {
+                        app.buffer.split_active_pane_with(split, view, pane_state);
+                    });
                 }
                 false
             }
             TuiEffect::ClosePane => {
-                self.buffer.close_active_pane();
-                self.refresh_page(state);
+                self.change_active_pane(state, |app| {
+                    app.buffer.close_active_pane();
+                });
                 false
             }
             TuiEffect::NextPane => {
-                self.buffer.focus_next_pane(self.focus.focus_wrap());
-                self.refresh_page(state);
+                self.change_active_pane(state, |app| {
+                    app.buffer.focus_next_pane(app.focus.focus_wrap());
+                });
                 false
             }
             TuiEffect::PreviousPane => {
-                self.buffer.focus_previous_pane(self.focus.focus_wrap());
-                self.refresh_page(state);
+                self.change_active_pane(state, |app| {
+                    app.buffer.focus_previous_pane(app.focus.focus_wrap());
+                });
                 false
             }
             TuiEffect::RefreshPage => {
@@ -1193,6 +1171,19 @@ impl<C: TuiApplication> TuiPages<C> {
             }
             TuiEffect::Quit => true,
         }
+    }
+
+    fn change_active_pane<S: ?Sized>(&mut self, state: &S, change: impl FnOnce(&mut Self))
+    where
+        C::Pages: PageProvider<C, S>,
+    {
+        let before = self.buffer.workspace.active_pane().map(|pane| pane.pane_id);
+        change(self);
+        let after = self.buffer.workspace.active_pane().map(|pane| pane.pane_id);
+        if before != after {
+            self.reset_input_routing();
+        }
+        self.refresh_page(state);
     }
 
     fn current_page_spec<S: ?Sized>(&self, state: &S) -> PageSpec<C>

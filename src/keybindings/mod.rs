@@ -47,7 +47,7 @@ pub use action_registry::ActionRegistry;
 #[cfg(feature = "default")]
 pub(crate) use action_macro::{ActionMacro, BindingTarget};
 #[cfg(feature = "default")]
-pub(crate) use config::export_to_toml;
+pub(crate) use config::{KeybindingSources, export_to_toml};
 
 pub use action::{
     NavigationAction, NavigationActionInfo, ParseNavigationActionError, navigation_action_infos,

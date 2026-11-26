@@ -14,6 +14,7 @@ pub struct TuiPagesBuilder<C: TuiApplication> {
     pub(crate) text_input_mapper: Option<TextInputMapper<C>>,
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
+    keybinding_sources: KeybindingSources<BindingTarget<C::Action>>,
     pub(crate) keybinding_report: Option<KeybindingReport<BindingTarget<C::Action>>>,
     pub(crate) keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<C::Action>>>,
     pub(crate) action_registry: Option<crate::keybindings::ActionRegistry<C::Action>>,
@@ -48,6 +49,7 @@ where
             text_input_mapper: self.text_input_mapper,
             key_hooks: self.key_hooks.clone(),
             keybinding_store: self.keybinding_store.clone(),
+            keybinding_sources: self.keybinding_sources.clone(),
             keybinding_report: self.keybinding_report.clone(),
             keybinding_inheritances: self.keybinding_inheritances.clone(),
             action_registry: self.action_registry.clone(),
@@ -86,6 +88,7 @@ where
         value.field("text_input_mapper", &self.text_input_mapper);
         value.field("key_hooks", &self.key_hooks);
         value.field("keybinding_store", &self.keybinding_store);
+        value.field("keybinding_sources", &self.keybinding_sources);
         value.field("keybinding_report", &self.keybinding_report);
         value.field("keybinding_inheritances", &self.keybinding_inheritances);
         value.field("action_registry", &self.action_registry);
@@ -144,6 +147,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             text_input_mapper: None,
             key_hooks: Vec::new(),
             keybinding_store: None,
+            keybinding_sources: InputRegistry::empty(),
             keybinding_report: None,
             keybinding_inheritances: Vec::new(),
             action_registry: None,
@@ -232,9 +236,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
         let mut map = KeyMap::new(mode.as_str());
         configure(&mut map);
         for (sequence, action) in map.bindings {
-            self.input_registry
-                .map_mut(mode.as_str())
-                .bind(sequence, BindingTarget::Action(action));
+            self.bind_action(&mode, sequence, action);
         }
         self
     }
@@ -252,10 +254,17 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
 
     pub fn bind(mut self, mode: impl Into<ModeId>, binding: &str, action: C::Action) -> Self {
         let mode = mode.into();
+        self.bind_action(&mode, parse_binding(binding), action);
+        self
+    }
+
+    fn bind_action(&mut self, mode: &ModeId, sequence: Vec<KeyChord>, action: C::Action) {
+        if let Some(sources) = self.keybinding_sources.maps.get_mut(mode.as_str()) {
+            sources.unbind(&sequence);
+        }
         self.input_registry
             .map_mut(mode.as_str())
-            .bind(parse_binding(binding), BindingTarget::Action(action));
-        self
+            .bind(sequence, BindingTarget::Action(action));
     }
 
     /// Replace the built-in keymap layer with a pre-built registry. This is the
@@ -265,6 +274,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
     /// [`keybindings_toml`](Self::keybindings_toml) so the config layers on top.
     pub fn input_registry(mut self, registry: InputRegistry<C::Action>) -> Self {
         self.input_registry = binding_target_registry(registry);
+        self.keybinding_sources.maps.clear();
         self
     }
 
@@ -322,7 +332,9 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             text_input_mapper: self.text_input_mapper,
             key_hooks: self.key_hooks,
             input_router: InputRouter::default(),
+            routing_reset: false,
             keybinding_store: self.keybinding_store,
+            keybinding_sources: self.keybinding_sources,
             keybinding_report: self.keybinding_report.map(RuntimeKeybindingReport::new),
             keybinding_inheritances: self.keybinding_inheritances,
             action_registry: Some({
@@ -365,13 +377,13 @@ where
     ) -> Result<Self, KeybindingConfigError> {
         let mut actions = runtime_action_registry(self.action_registry.clone());
         self.action_macros.extend_action_registry(&mut actions);
-        let (store, registry, report) = BindingStore::with_user_config_and_inheritances(
+        let (store, report) = BindingStore::load_user_config(
             &self.input_registry,
             &config,
             &actions,
             self.keybinding_inheritances.clone(),
         )?;
-        self.input_registry = registry;
+        (self.input_registry, self.keybinding_sources) = store.effective_registry_with_sources();
         #[cfg(feature = "canvas")]
         {
             let profile = config.canvas_profile()?;

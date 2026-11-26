@@ -143,6 +143,10 @@ impl<V, S> WorkspaceState<V, S> {
 
     fn step_active_pane(&mut self, forward: bool, wrap: FocusWrap) -> bool {
         let len = self.panes.len();
+        if self.active_pane >= len {
+            self.active_pane = len.saturating_sub(1);
+            return len != 0;
+        }
         if len <= 1 {
             return false;
         }
@@ -185,5 +189,32 @@ impl<V: Clone + PartialEq, S> WorkspaceState<V, S> {
                 pane.view = to.clone();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stepping_repairs_an_invalid_active_pane_index() {
+        let mut workspace = WorkspaceState::new("first");
+        workspace.active_pane = usize::MAX;
+        workspace.focus_next_pane(FocusWrap::Wrap);
+        assert_eq!(workspace.active_view(), Some(&"first"));
+
+        workspace.split_active_pane_with(PaneSplit::Vertical, "last", ());
+        workspace.active_pane = usize::MAX;
+        assert!(workspace.focus_previous_pane(FocusWrap::Clamp));
+        assert_eq!(workspace.active_view(), Some(&"last"));
+        workspace.focus_next_pane(FocusWrap::Clamp);
+        assert_eq!(workspace.active_view(), Some(&"last"));
+        workspace.focus_previous_pane(FocusWrap::Clamp);
+        assert_eq!(workspace.active_view(), Some(&"first"));
+
+        workspace.panes.clear();
+        workspace.active_pane = usize::MAX;
+        assert!(!workspace.focus_next_pane(FocusWrap::Wrap));
+        assert_eq!(workspace.active_pane, 0);
     }
 }
