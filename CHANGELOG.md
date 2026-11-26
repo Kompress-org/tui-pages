@@ -13,9 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[prompt]` keys in the Vim, Emacs, and VS Code preset files, matching Helix.
 - `picker-query` feature: the picker's `%command` query parser without the terminal
   picker, for frontends that are not terminals. `tui` turns it on.
+- `canvas_key_default_binding_catalog(preset)` to inspect all canvas key bindings for a
+  preset, including widget-specific actions.
+- `TuiPagesBuilder::canvas_defaults_with_preset` and `canvas_keybindings_with_preset` to
+  install a chosen canvas preset into the application keymap.
 
 ### Changed
 
+- **Breaking:** `FocusManager::activate` now returns `bool` (`true` when it entered a
+  non-empty section, `false` otherwise) instead of `()`.
+- **Breaking:** `analyze_canvas_overlaps<A>` now requires `A: PartialEq` (in addition to
+  `Clone`) to deduplicate reported overlaps.
 - **Breaking:** `bind_helix_prompt_defaults(map)` is now `bind_prompt_defaults(preset, map)`.
 - **Breaking:** the Vim and Emacs presets bind direction keys to `FocusUp`, `FocusDown`,
   `FocusLeft` and `FocusRight`, like Helix and VS Code. `FocusNext` and `FocusPrev` keep Tab.
@@ -63,6 +71,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Built-in navigation key hints carry navigation metadata unless an application
   override is registered. `key_for_navigation` and `keys_for_navigation` expose
   live navigation bindings; application key lookups include override bindings.
+
+### Fixed
+
+- Non-`Press` key events (such as key releases) no longer trigger actions or disturb
+  pending key sequences in `TuiPages::handle_key` and `InputPipeline`.
+- Canvas keybinding overlap analysis now matches prefixes and shared modes (`global`,
+  `common`, `general`), respects user/runtime overrides and removals, and normalizes
+  shifted characters and `BackTab` consistently with `KeyChord::from_event`.
+- Canvas `TextArea` widgets now use installed keybindings even without a command line,
+  keep vertical keys inside insert/select/pending states, route pastes to an active
+  command-line prompt, and handle line-level `CanvasAction` edits via the row model;
+  `TextInput` lets `Esc` leave modes and cancel pending commands before exiting the field.
 
 ## [v0.8.46] — 2026-08-16
 
