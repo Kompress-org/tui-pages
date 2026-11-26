@@ -40,3 +40,20 @@ hands plain keys in. The libraries still do everything automatically.
 
 - Is `ux-config` the right home for the one key type?
 - Cursor hook: one global set-once function, or passed per editor?
+
+## Existing reference worktree (`embedded-pages`)
+
+`/home/priec/Documents/programming/embedded-pages/tui-pages` (branch `embedded-pages`,
+based on `59eb654`, Oct 2026, uncommitted) is an earlier experiment kept **for
+reference only — do not merge as-is**:
+
+- Makes the full `tui-pages` runtime + `ux-config` compile under `no_std` + `alloc`
+  (`hashbrown`, `bitflags`, `std` feature, `src/command/resolver_std.rs` clock split,
+  `src/runtime/std.rs` terminal entry points).
+- Introduces a library-owned `KeyEvent`/`KeyCode`/`KeyModifiers` (`src/input/event.rs`)
+  and a Crossterm adapter (`src/input/crossterm.rs`, untracked) with conversion and
+  pending-sequence tests.
+- Out of date vs `main` (predates `v0.8.69` plain canvas `KeyStroke`, so its
+  `src/canvas/bindings.rs` bridge won't compile against current `../tui-canvas`), and
+  narrower than the rewrite plan above (keeps Crossterm adapters, `TerminalGuard`, and
+  cursor escape commands inside the library).
