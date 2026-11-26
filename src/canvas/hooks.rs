@@ -107,6 +107,7 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
             if !focused_component(ctx, *focus_index) {
                 return None;
             }
+            let textarea = state.canvas_textarea_ref(*focus_index)?;
             if !state
                 .canvas_textarea_entered_ref(*focus_index)
                 .is_some_and(|entered| *entered)
@@ -114,27 +115,24 @@ pub(crate) fn canvas_hook_context<C: TuiApplication, S: CanvasWidgetState + ?Siz
                 return Some(InputLayerContext::Command);
             }
             // An open `:`/`/` prompt takes its keys before the keymap does.
-            state.canvas_textarea_ref(*focus_index).map(|textarea| {
-                if textarea.commandline_active() {
-                    InputLayerContext::Text
-                } else {
-                    input_layer_context_for_mode(textarea.mode())
-                }
+            Some(if textarea.commandline_active() {
+                InputLayerContext::Text
+            } else {
+                input_layer_context_for_mode(textarea.mode())
             })
         }
         KeyHookKind::CanvasTextInput { focus_index, .. } => {
             if !focused_component(ctx, *focus_index) {
                 return None;
             }
+            let input = state.canvas_textinput_ref(*focus_index)?;
             if !state
                 .canvas_textinput_entered_ref(*focus_index)
                 .is_some_and(|entered| *entered)
             {
                 return Some(InputLayerContext::Command);
             }
-            state
-                .canvas_textinput_ref(*focus_index)
-                .map(|input| input_layer_context_for_mode(input.mode()))
+            Some(input_layer_context_for_mode(input.mode()))
         }
     }
 }

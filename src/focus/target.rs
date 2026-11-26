@@ -27,11 +27,15 @@ pub enum FocusTarget<O = ()> {
         section: SectionId,
         item: usize,
     },
+    /// Focus on an open [`OverlayFocus::Simple`](crate::focus::OverlayFocus::Simple)
+    /// overlay, such as a picker, palette, or command bar. Its widget owns its
+    /// own selection.
     Overlay(O),
-    /// Focus on item `N` inside the currently open modal overlay. The crate
-    /// names no modal kinds: a dialog button, a picker row, or any other
-    /// in-modal item is just a `ModalItem`. The `dialog` feature layers its
-    /// button conventions on top of this.
+    /// Focus on item `N` of the open indexed choice modal
+    /// ([`OverlayFocus::Modal`](crate::focus::OverlayFocus::Modal)), such as
+    /// button `N` of a `DialogData` dialog. Overlays that
+    /// own their selection, such as a picker's rows, use
+    /// [`Overlay`](Self::Overlay) instead.
     ModalItem(usize),
     Custom(O),
 }

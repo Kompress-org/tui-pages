@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preset, including widget-specific actions.
 - `TuiPagesBuilder::canvas_defaults_with_preset` and `canvas_keybindings_with_preset` to
   install a chosen canvas preset into the application keymap.
+- `live_bindings` and `live_bindings_in_mode` expose the effective keymap with
+  binding sources and application, navigation, or macro targets. Mode-scoped
+  key lookups, non-consuming binding reports, and canvas profile snapshots
+  support help and keymap views.
+- Typed, application-owned pane state lets panes showing the same view keep
+  independent cursors, scroll offsets, or selections. A split can initialize
+  the new pane from the source pane's view and state.
 
 ### Changed
 
@@ -71,6 +78,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Built-in navigation key hints carry navigation metadata unless an application
   override is registered. `key_for_navigation` and `keys_for_navigation` expose
   live navigation bindings; application key lookups include override bindings.
+- **Breaking:** `TuiApplication` implementations now specify `type PaneState`.
+  Use `()` for applications without per-pane state.
+- **Breaking:** exhaustive matches on `TuiEffect` must cover
+  `ResetInputRouting`, which drops partial input sequences and paused action
+  macros.
+- **Breaking:** `NavigationCoordinator::navigate` takes three generic
+  parameters, `<V, S, R>`. `S` is the pane state type.
 
 ### Fixed
 
@@ -83,6 +97,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep vertical keys inside insert/select/pending states, route pastes to an active
   command-line prompt, and handle line-level `CanvasAction` edits via the row model;
   `TextInput` lets `Esc` leave modes and cancel pending commands before exiting the field.
+- Inherited keybindings report the source that supplied the effective binding,
+  including when an inheritance keeps a default key or replaces an earlier
+  inheritance.
+- Changing the active pane clears pending input and paused macros, including
+  when both panes show the same view. A routing reset during a key handler
+  stops that key from reaching later input layers.
+- Closing a buffer replaces it in every pane showing it. Pane stepping and
+  buffer closing recover from out-of-range active indices.
+- Resetting keybindings restores the selected canvas preset's defaults after
+  runtime keymap and canvas rebinds.
+- Enter leaves a dialog open when it has no selectable button.
+- A text-input page keeps its insert cursor when its focused canvas hook has
+  no widget on the page.
 
 ## [v0.8.46] — 2026-08-16
 

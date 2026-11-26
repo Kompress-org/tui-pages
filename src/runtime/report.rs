@@ -16,7 +16,9 @@ use crate::keybindings::{BindingNotice, BindingTarget, KeybindingReport};
 /// overlaps, and entries that were skipped as invalid.
 ///
 /// Obtained from [`TuiPages::take_keybinding_report`](crate::TuiPages::take_keybinding_report)
-/// and from the methods that install bindings. The usual use is to log them:
+/// and from the methods that install bindings;
+/// [`TuiPages::keybinding_report`](crate::TuiPages::keybinding_report) reads
+/// the pending report without consuming it. The usual use is to log them:
 ///
 /// ```ignore
 /// if let Some(report) = app.take_keybinding_report() {

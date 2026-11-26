@@ -352,6 +352,7 @@ impl<C: TuiApplication> PageSpec<C> {
 ///     type Pages = PageFn<Self, usize>;
 ///     type Handler = Handler;
 ///     type Hooks = NoCanvasHooks;
+///     type PaneState = ();
 /// }
 ///
 /// impl TuiActionHandler<MyApp, usize> for Handler {
@@ -406,6 +407,17 @@ pub trait TuiApplication: Sized {
     type Pages;
     type Handler;
     type Hooks;
+    /// Application-owned state stored with each pane in
+    /// [`TuiPages::buffer`](crate::TuiPages::buffer) (see
+    /// [`PaneSession::state`](crate::PaneSession::state)): a scroll offset,
+    /// cursor, or selection that differs between two panes showing the same
+    /// view. Use `()` when panes need no state of their own.
+    ///
+    /// No bounds are required. [`TuiPages::builder`](crate::TuiPages::builder)
+    /// needs `Default` to build the first pane's state and the state of panes
+    /// opened by [`TuiEffect::SplitPane`]; otherwise use
+    /// [`TuiPages::builder_with_pane_state`](crate::TuiPages::builder_with_pane_state).
+    type PaneState;
 }
 
 /// A page function for one application. The builder coerces free functions
@@ -443,15 +455,25 @@ where
 pub enum TuiEffect<C: TuiApplication> {
     None,
     Focus(FocusIntent<C::Control, C::Modal>),
+    /// Make the view the active buffer and show it in the active pane. Resets
+    /// input routing and refreshes the page.
     Navigate(C::View),
     NextBuffer,
     PreviousBuffer,
     CloseBuffer,
+    /// Split the active pane. The new pane shows the same view, gets its state
+    /// from the builder's split-pane state function, and becomes active.
     SplitPane(PaneSplit),
     ClosePane,
     NextPane,
     PreviousPane,
     RefreshPage,
+    /// Drop partially typed key sequences, paused action macros, and canvas
+    /// key sequences (see [`TuiPages::reset_input_routing`](crate::TuiPages::reset_input_routing)).
+    /// Return it with [`RefreshPage`](Self::RefreshPage) after changing
+    /// [`RuntimeContext::buffer`] directly, to get what
+    /// [`Navigate`](Self::Navigate) does for the built-in navigation.
+    ResetInputRouting,
     Quit,
 }
 
@@ -469,6 +491,7 @@ where
             Self::NextPane => Self::NextPane,
             Self::PreviousPane => Self::PreviousPane,
             Self::RefreshPage => Self::RefreshPage,
+            Self::ResetInputRouting => Self::ResetInputRouting,
             Self::Quit => Self::Quit,
             Self::Focus(value) => Self::Focus(value.clone()),
             Self::Navigate(value) => Self::Navigate(value.clone()),
@@ -493,6 +516,7 @@ where
             Self::NextPane => f.write_str("NextPane"),
             Self::PreviousPane => f.write_str("PreviousPane"),
             Self::RefreshPage => f.write_str("RefreshPage"),
+            Self::ResetInputRouting => f.write_str("ResetInputRouting"),
             Self::Quit => f.write_str("Quit"),
             Self::Focus(value) => f.debug_tuple("Focus").field(value).finish(),
             Self::Navigate(value) => f.debug_tuple("Navigate").field(value).finish(),
@@ -515,6 +539,7 @@ where
             (Self::NextPane, Self::NextPane) => true,
             (Self::PreviousPane, Self::PreviousPane) => true,
             (Self::RefreshPage, Self::RefreshPage) => true,
+            (Self::ResetInputRouting, Self::ResetInputRouting) => true,
             (Self::Quit, Self::Quit) => true,
             (Self::Focus(left), Self::Focus(right)) => left == right,
             (Self::Navigate(left), Self::Navigate(right)) => left == right,
@@ -579,8 +604,11 @@ where
 
 
 pub struct RuntimeContext<'a, C: TuiApplication> {
-    /// The runtime-owned workspace, for application navigation policies.
-    pub buffer: &'a mut crate::BufferState<C::View>,
+    /// The runtime-owned buffers and panes, for application navigation
+    /// policies. Changes made here are not followed by a page refresh or an
+    /// input-routing reset; return [`TuiEffect::RefreshPage`] (and
+    /// [`TuiEffect::ResetInputRouting`] when the current page changed) for that.
+    pub buffer: &'a mut crate::BufferState<C::View, C::PaneState>,
     pub focus: &'a mut FocusManager<C::Control, C::Modal>,
     pub commands: &'a mut CommandResolver<C::Action>,
     pub action_ticket: ActionTicket,

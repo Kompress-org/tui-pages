@@ -29,10 +29,10 @@ pub trait NavigationRouter<V> {
 pub struct NavigationCoordinator;
 
 impl NavigationCoordinator {
-    pub fn navigate<V, R>(
+    pub fn navigate<V, S, R>(
         event: NavigationEvent<V>,
         router: &mut R,
-        buffer: &mut BufferState<V>,
+        buffer: &mut BufferState<V, S>,
         fallback: V,
         wrap: FocusWrap,
     ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
@@ -48,10 +48,10 @@ impl NavigationCoordinator {
         }
     }
 
-    fn navigate_to<V, R>(
+    fn navigate_to<V, S, R>(
         view: V,
         router: &mut R,
-        buffer: &mut BufferState<V>,
+        buffer: &mut BufferState<V, S>,
     ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
         V: Clone + PartialEq,
@@ -65,10 +65,10 @@ impl NavigationCoordinator {
         )
     }
 
-    fn switch_buffer<V, R>(
+    fn switch_buffer<V, S, R>(
         forward: bool,
         router: &mut R,
-        buffer: &mut BufferState<V>,
+        buffer: &mut BufferState<V, S>,
         wrap: FocusWrap,
     ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
@@ -93,9 +93,9 @@ impl NavigationCoordinator {
         )
     }
 
-    fn close_buffer<V, R>(
+    fn close_buffer<V, S, R>(
         router: &mut R,
-        buffer: &mut BufferState<V>,
+        buffer: &mut BufferState<V, S>,
         fallback: V,
     ) -> (NavigationResult<V>, Option<FocusIntent<R::Control>>)
     where
@@ -109,7 +109,6 @@ impl NavigationCoordinator {
             .get_active_view()
             .cloned()
             .unwrap_or_else(|| router.current_view());
-        buffer.replace_workspace_view(&closed_view, new_view.clone());
         router.sync_to_view(&new_view);
         (
             NavigationResult::Closed {

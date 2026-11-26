@@ -30,6 +30,7 @@ mod tests {
         type Pages = PageFn<Self, ()>;
         type Handler = Handler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct Handler;
@@ -105,6 +106,27 @@ mod tests {
         }
         focus.apply_focus_intent(PageSpec::<AppTypes>::new().into_focus_intent(None));
         assert_eq!(focus.current(), None);
+    }
+
+    /// Smoke test: a text-input page with no canvas widget owning focus (an
+    /// overlay such as a picker or prompt) asks for an active insert cursor.
+    #[cfg(feature = "canvas")]
+    #[test]
+    fn default_cursor_behavior_is_active_insert_for_text_input_pages() {
+        use crate::canvas::{AppMode, DefaultCursorBehavior};
+
+        fn text_page(_view: &View, _state: &(), _focus: Option<&FocusTarget>) -> PageSpec<AppTypes> {
+            PageSpec::new().accepts_text_input(true)
+        }
+
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, page_spec, Handler).build();
+        assert_eq!(app.default_cursor_behavior(&()), DefaultCursorBehavior::Hidden);
+
+        let mut app = TuiPages::<AppTypes>::builder(View::Main, text_page, Handler).build();
+        assert_eq!(
+            app.default_cursor_behavior(&()),
+            DefaultCursorBehavior::Active { mode: AppMode::Ins }
+        );
     }
 
     #[test]
@@ -277,6 +299,7 @@ mod tests {
         type Pages = PageFn<Self, (usize, usize)>;
         type Handler = ContinueHandler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct ContinueHandler;
@@ -333,6 +356,7 @@ mod tests {
         type Pages = PageFn<Self, Vec<&'static str>>;
         type Handler = LayeredHandler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct LayeredHandler;
@@ -687,6 +711,7 @@ mod tests {
         type Pages = PageFn<Self, MacroState>;
         type Handler = MacroHandler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct MacroHandler;
@@ -884,6 +909,42 @@ mod tests {
         assert_eq!(report.to_string(), notice.to_string());
     }
 
+    /// Smoke test for the read-only keymap view; deeper coverage lives with
+    /// the dedicated introspection tests.
+    #[test]
+    fn live_bindings_project_targets_with_their_source() {
+        let mut app = macro_app();
+
+        assert!(app.keybinding_report().is_some());
+        assert!(app.keybinding_report().is_some(), "peeking must not consume");
+
+        let global = app.live_bindings_in_mode(modes::GLOBAL);
+        let x = global
+            .iter()
+            .find(|binding| binding.display_sequence() == "x")
+            .expect("the configured macro binding is live");
+        assert_eq!(x.mode, "global");
+        assert_eq!(x.source, crate::input::BindingSource::Config);
+        let LiveBindingTarget::Macro(action_macro) = x.target else {
+            panic!("`x` is bound to a macro, got {:?}", x.target);
+        };
+        assert_eq!(action_macro.name(), "saveandexit");
+        assert_eq!(
+            action_macro.actions().copied().collect::<Vec<_>>(),
+            vec![MacroAction::Save, MacroAction::Exit]
+        );
+
+        app.rebind_keymap("global", "ctrl+e", MacroAction::Exit).unwrap();
+        let exit = app
+            .live_bindings()
+            .into_iter()
+            .find(|binding| binding.target == LiveBindingTarget::Action(&MacroAction::Exit))
+            .expect("the runtime rebind is live");
+        assert_eq!(exit.source, crate::input::BindingSource::Runtime);
+        assert_eq!(app.keys_for_in_mode("global", &MacroAction::Exit), vec!["Ctrl+e"]);
+        assert!(app.keys_for_in_mode("general", &MacroAction::Exit).is_empty());
+    }
+
     #[test]
     fn action_macro_exports_through_the_normal_keybinding_store() {
         let app = macro_app();
@@ -983,6 +1044,7 @@ mod runtime_context_tests {
         type Pages = PageFn<Self, State>;
         type Handler = Handler;
         type Hooks = NoCanvasHooks;
+        type PaneState = ();
     }
 
     fn page(_view: &View, _state: &State, _focus: Option<&FocusTarget>) -> PageSpec<App> {

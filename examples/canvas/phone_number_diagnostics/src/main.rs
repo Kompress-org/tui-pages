@@ -184,6 +184,7 @@ impl canvas::CanvasWidgetState for State {
 pub(crate) struct AppTypes;
 
 impl TuiApplication for AppTypes {
+    type PaneState = ();
     type View = ();
     type Action = std::convert::Infallible;
     type Control = ();

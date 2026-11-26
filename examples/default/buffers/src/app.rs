@@ -39,6 +39,7 @@ pub enum Action {
 pub(crate) struct AppTypes;
 
 impl TuiApplication for AppTypes {
+    type PaneState = ();
     type View = View;
     type Action = Action;
     type Control = ();

@@ -538,6 +538,7 @@ mod tests {
         type Pages = crate::PageFn<Self, ()>;
         type Handler = Handler;
         type Hooks = crate::NoCanvasHooks;
+        type PaneState = ();
     }
 
     struct Handler;

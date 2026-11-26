@@ -1,6 +1,8 @@
 // src/runtime/mod.rs
+mod keymap_view;
 mod report;
 
+pub use keymap_view::{LiveActionMacro, LiveBinding, LiveBindingTarget};
 pub use report::{RuntimeBindingNotice, RuntimeKeybindingReport};
 
 #[cfg(feature = "canvas")]
@@ -13,7 +15,7 @@ use crate::interaction::{ActionExecution, ActionRouting, ActionTicket, RoutingOu
 use crate::keybindings::{
     ActionMacroError, ActionMacroRegistry, ActionMacroResume, BindingStore, BindingTarget,
     KeybindingConfig, KeybindingConfigError, KeybindingInheritance, KeybindingReport,
-    NavigationAction,
+    KeybindingSources, NavigationAction,
 };
 use crate::navigation::{BufferState, PaneSplit};
 use crossterm::event::{Event, KeyEvent};

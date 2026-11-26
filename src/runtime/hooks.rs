@@ -138,6 +138,7 @@ pub struct NoCanvasHooks;
 ///     type Pages = PageFn<Self, ()>;
 ///     type Handler = ();
 ///     type Hooks = CanvasHooks;
+///     type PaneState = ();
 /// }
 /// fn page(_: &(), _: &(), _: Option<&FocusTarget<()>>) -> PageSpec<MyApp> {
 ///     PageSpec::new()

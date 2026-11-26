@@ -50,7 +50,7 @@ pub mod theme;
 #[cfg(feature = "tui")]
 pub use dialog::{
     DialogButtonRenderer, DialogData, DialogKey, DialogPurposeClass, DialogPurposeStyle,
-    DialogResult, DialogTheme, render_dialog, render_dialog_error,
+    DialogResult, DialogTheme, ModalDialog, render_dialog, render_dialog_error,
     render_dialog_error_with_button_renderer, render_dialog_success,
     render_dialog_success_with_button_renderer, render_dialog_with_button_renderer,
 };
@@ -166,10 +166,10 @@ pub use runtime::CanvasHooks;
 pub use runtime::CommandLineAreas;
 #[cfg(feature = "default")]
 pub use runtime::{
-    ActionContext, ActionOutcome, InputLayerContext, ModeId, NoCanvasHooks, PageFn, PageProvider,
-    PageSpec, RuntimeBindingNotice, RuntimeContext, RuntimeKeybindingReport, TuiActionHandler,
-    TuiApplication, TuiEffect, TuiHooks, TuiPages, TuiPagesBuilder, TuiPagesError, TuiPagesOutput,
-    TuiPagesResult, TuiPagesStatus, modes,
+    ActionContext, ActionOutcome, InputLayerContext, LiveActionMacro, LiveBinding, LiveBindingTarget,
+    ModeId, NoCanvasHooks, PageFn, PageProvider, PageSpec, RuntimeBindingNotice, RuntimeContext,
+    RuntimeKeybindingReport, SplitPaneState, TuiActionHandler, TuiApplication, TuiEffect, TuiHooks, TuiPages,
+    TuiPagesBuilder, TuiPagesError, TuiPagesOutput, TuiPagesResult, TuiPagesStatus, modes,
 };
 #[cfg(feature = "default")]
 pub use terminal::{TerminalGuard, enter as enter_terminal};
@@ -219,7 +219,7 @@ pub mod prelude {
     #[cfg(feature = "tui")]
     pub use crate::dialog::{
         self, DialogButtonRenderer, DialogData, DialogKey, DialogKeyBindings, DialogPurposeClass,
-        DialogPurposeStyle, DialogResult, DialogTheme, render_dialog_error,
+        DialogPurposeStyle, DialogResult, DialogTheme, ModalDialog, render_dialog_error,
         render_dialog_error_with_button_renderer, render_dialog_success,
         render_dialog_success_with_button_renderer, render_dialog_with_button_renderer,
     };

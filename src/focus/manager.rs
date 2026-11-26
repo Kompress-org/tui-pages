@@ -4,11 +4,18 @@ use crate::focus::{FocusIntent, FocusQuery, FocusTarget};
 
 /// The overlay currently holding focus.
 ///
-/// The runtime knows only two shapes: a [`Simple`](OverlayFocus::Simple)
-/// overlay identified by the app's own type `O`, and a generic
-/// [`Modal`](OverlayFocus::Modal) carrying an arbitrary payload `M` plus a
-/// cursor over `count` items. The crate names no dialogs or pickers — those are
-/// conventions a feature (e.g. `dialog`) layers on top of `Modal`.
+/// The runtime knows only two shapes:
+///
+/// - [`Simple`](OverlayFocus::Simple) — an overlay identified by the app's own
+///   type `O`. Use it for stateful overlays whose widget owns its selection,
+///   filtering, and scrolling, such as a `PickerData`
+///   picker, a command palette, or a command bar. The focus manager only
+///   records that the overlay is open.
+/// - [`Modal`](OverlayFocus::Modal) — an indexed choice modal: a payload `M`
+///   plus a focus cursor `index` over `count` fixed items, moved by
+///   [`FocusIntent::Next`] / [`Prev`](FocusIntent::Prev). Use it for modals
+///   such as a `DialogData` dialog, whose buttons the focus
+///   manager navigates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OverlayFocus<O = (), M = ()> {
     Simple(O),
@@ -218,9 +225,11 @@ impl<O, M> FocusManager<O, M> {
         }
     }
 
-    /// Open a generic modal overlay carrying `data` with `count` selectable
-    /// items. Pass `count == 0` for a non-interactive modal (e.g. a loading
-    /// dialog). Higher-level conventions (dialogs, pickers) build on this.
+    /// Open an indexed choice modal carrying `data` with `count` selectable
+    /// items, with the first item focused. Pass `count == 0` for a
+    /// non-interactive modal (e.g. a loading dialog). Dialogs build on this;
+    /// overlays that own their selection, such as pickers, open as
+    /// [`OverlayFocus::Simple`] instead.
     pub fn show_modal(&mut self, data: M, count: usize) {
         self.overlay = Some(OverlayFocus::Modal {
             data,
@@ -518,12 +527,13 @@ impl<O: Clone + PartialEq, M> FocusController<O, M> for FocusManager<O, M> {
             FocusIntent::UpdateModal { data, count } => {
                 if let Some(OverlayFocus::Modal {
                     data: current_data,
+                    index: current_index,
                     count: current_count,
-                    ..
                 }) = &mut self.overlay
                 {
                     *current_data = data;
                     *current_count = count;
+                    *current_index = (*current_index).min(count.saturating_sub(1));
                 }
             }
             FocusIntent::ClearOverlay => self.clear_overlay(),

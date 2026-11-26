@@ -2,6 +2,8 @@
 /// The page provider and handler are supplied when the builder is created.
 pub struct TuiPagesBuilder<C: TuiApplication> {
     pub(crate) initial_view: C::View,
+    pub(crate) initial_pane_state: C::PaneState,
+    pub(crate) split_pane_state: SplitPaneState<C>,
     pub(crate) fallback_view: Option<C::View>,
     pub(crate) input_registry: InputRegistry<BindingTarget<C::Action>>,
     pub(crate) command_registry: CommandRegistry<C::Action>,
@@ -12,6 +14,7 @@ pub struct TuiPagesBuilder<C: TuiApplication> {
     pub(crate) text_input_mapper: Option<TextInputMapper<C>>,
     pub(crate) key_hooks: Vec<KeyHook>,
     pub(crate) keybinding_store: Option<BindingStore<BindingTarget<C::Action>>>,
+    keybinding_sources: KeybindingSources<BindingTarget<C::Action>>,
     pub(crate) keybinding_report: Option<KeybindingReport<BindingTarget<C::Action>>>,
     pub(crate) keybinding_inheritances: Vec<KeybindingInheritance<BindingTarget<C::Action>>>,
     pub(crate) action_registry: Option<crate::keybindings::ActionRegistry<C::Action>>,
@@ -29,10 +32,13 @@ impl<C: TuiApplication> Clone for TuiPagesBuilder<C>
 where
     C::Pages: Clone,
     C::Handler: Clone,
+    C::PaneState: Clone,
 {
     fn clone(&self) -> Self {
         Self {
             initial_view: self.initial_view.clone(),
+            initial_pane_state: self.initial_pane_state.clone(),
+            split_pane_state: self.split_pane_state,
             fallback_view: self.fallback_view.clone(),
             input_registry: self.input_registry.clone(),
             command_registry: self.command_registry.clone(),
@@ -43,6 +49,7 @@ where
             text_input_mapper: self.text_input_mapper,
             key_hooks: self.key_hooks.clone(),
             keybinding_store: self.keybinding_store.clone(),
+            keybinding_sources: self.keybinding_sources.clone(),
             keybinding_report: self.keybinding_report.clone(),
             keybinding_inheritances: self.keybinding_inheritances.clone(),
             action_registry: self.action_registry.clone(),
@@ -64,10 +71,13 @@ where
     C::Action: fmt::Debug,
     C::Pages: fmt::Debug,
     C::Handler: fmt::Debug,
+    C::PaneState: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut value = f.debug_struct("TuiPagesBuilder");
         value.field("initial_view", &self.initial_view);
+        value.field("initial_pane_state", &self.initial_pane_state);
+        value.field("split_pane_state", &self.split_pane_state);
         value.field("fallback_view", &self.fallback_view);
         value.field("input_registry", &self.input_registry);
         value.field("command_registry", &self.command_registry);
@@ -78,6 +88,7 @@ where
         value.field("text_input_mapper", &self.text_input_mapper);
         value.field("key_hooks", &self.key_hooks);
         value.field("keybinding_store", &self.keybinding_store);
+        value.field("keybinding_sources", &self.keybinding_sources);
         value.field("keybinding_report", &self.keybinding_report);
         value.field("keybinding_inheritances", &self.keybinding_inheritances);
         value.field("action_registry", &self.action_registry);
@@ -93,10 +104,39 @@ where
     }
 }
 
-impl<C: TuiApplication> TuiPagesBuilder<C> {
+impl<C: TuiApplication> TuiPagesBuilder<C>
+where
+    C::PaneState: Default,
+{
+    /// Start a builder whose first pane, and every pane opened by
+    /// [`TuiEffect::SplitPane`], starts with `C::PaneState::default()`.
     pub fn new(initial_view: C::View, pages: C::Pages, handler: C::Handler) -> Self {
+        Self::new_with_pane_state(
+            initial_view,
+            C::PaneState::default(),
+            |_, _| C::PaneState::default(),
+            pages,
+            handler,
+        )
+    }
+}
+
+impl<C: TuiApplication> TuiPagesBuilder<C> {
+    /// Start a builder with the first pane's state and the function that gives
+    /// a pane opened by [`TuiEffect::SplitPane`] its state. The function gets
+    /// the view and state of the pane being split, so it can start fresh or
+    /// copy what it needs. `C::PaneState` needs no `Default`.
+    pub fn new_with_pane_state(
+        initial_view: C::View,
+        initial_pane_state: C::PaneState,
+        split_pane_state: SplitPaneState<C>,
+        pages: C::Pages,
+        handler: C::Handler,
+    ) -> Self {
         Self {
             initial_view,
+            initial_pane_state,
+            split_pane_state,
             fallback_view: None,
             input_registry: InputRegistry::empty(),
             command_registry: CommandRegistry::new(),
@@ -107,6 +147,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             text_input_mapper: None,
             key_hooks: Vec::new(),
             keybinding_store: None,
+            keybinding_sources: InputRegistry::empty(),
             keybinding_report: None,
             keybinding_inheritances: Vec::new(),
             action_registry: None,
@@ -121,6 +162,15 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             _modal: PhantomData,
             _hooks: PhantomData,
         }
+    }
+
+    /// Replace the function that gives a pane opened by
+    /// [`TuiEffect::SplitPane`] its state. It gets the view and state of the
+    /// pane being split; for example `|_, source| source.clone()` copies the
+    /// source pane's scroll position into the new pane.
+    pub fn split_pane_state(mut self, split_pane_state: SplitPaneState<C>) -> Self {
+        self.split_pane_state = split_pane_state;
+        self
     }
 
     /// Supply the table that maps `[keymap.*]` action *names* to the app's
@@ -186,9 +236,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
         let mut map = KeyMap::new(mode.as_str());
         configure(&mut map);
         for (sequence, action) in map.bindings {
-            self.input_registry
-                .map_mut(mode.as_str())
-                .bind(sequence, BindingTarget::Action(action));
+            self.bind_action(&mode, sequence, action);
         }
         self
     }
@@ -206,10 +254,17 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
 
     pub fn bind(mut self, mode: impl Into<ModeId>, binding: &str, action: C::Action) -> Self {
         let mode = mode.into();
+        self.bind_action(&mode, parse_binding(binding), action);
+        self
+    }
+
+    fn bind_action(&mut self, mode: &ModeId, sequence: Vec<KeyChord>, action: C::Action) {
+        if let Some(sources) = self.keybinding_sources.maps.get_mut(mode.as_str()) {
+            sources.unbind(&sequence);
+        }
         self.input_registry
             .map_mut(mode.as_str())
-            .bind(parse_binding(binding), BindingTarget::Action(action));
-        self
+            .bind(sequence, BindingTarget::Action(action));
     }
 
     /// Replace the built-in keymap layer with a pre-built registry. This is the
@@ -219,6 +274,7 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
     /// [`keybindings_toml`](Self::keybindings_toml) so the config layers on top.
     pub fn input_registry(mut self, registry: InputRegistry<C::Action>) -> Self {
         self.input_registry = binding_target_registry(registry);
+        self.keybinding_sources.maps.clear();
         self
     }
 
@@ -267,7 +323,8 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             commands: CommandResolver::new(self.command_registry, self.command_timeout_ms),
             navigation_overrides: self.navigation_overrides,
             focus,
-            buffer: BufferState::new(self.initial_view),
+            buffer: BufferState::new_with_pane_state(self.initial_view, self.initial_pane_state),
+            split_pane_state: self.split_pane_state,
             pages: self.pages,
             handler: self.handler,
             fallback_view,
@@ -275,8 +332,10 @@ impl<C: TuiApplication> TuiPagesBuilder<C> {
             text_input_mapper: self.text_input_mapper,
             key_hooks: self.key_hooks,
             input_router: InputRouter::default(),
+            routing_reset: false,
             keybinding_store: self.keybinding_store,
-            keybinding_report: self.keybinding_report,
+            keybinding_sources: self.keybinding_sources,
+            keybinding_report: self.keybinding_report.map(RuntimeKeybindingReport::new),
             keybinding_inheritances: self.keybinding_inheritances,
             action_registry: Some({
                 let mut registry = runtime_action_registry(self.action_registry);
@@ -318,13 +377,13 @@ where
     ) -> Result<Self, KeybindingConfigError> {
         let mut actions = runtime_action_registry(self.action_registry.clone());
         self.action_macros.extend_action_registry(&mut actions);
-        let (store, registry, report) = BindingStore::with_user_config_and_inheritances(
+        let (store, report) = BindingStore::load_user_config(
             &self.input_registry,
             &config,
             &actions,
             self.keybinding_inheritances.clone(),
         )?;
-        self.input_registry = registry;
+        (self.input_registry, self.keybinding_sources) = store.effective_registry_with_sources();
         #[cfg(feature = "canvas")]
         {
             let profile = config.canvas_profile()?;

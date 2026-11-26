@@ -10,6 +10,7 @@ use tui_pages::{
 struct AppTypes;
 
 impl TuiApplication for AppTypes {
+    type PaneState = ();
     type View = View;
     type Action = Action;
     type Control = usize;
@@ -22,6 +23,7 @@ impl TuiApplication for AppTypes {
 struct LayerAppTypes;
 
 impl TuiApplication for LayerAppTypes {
+    type PaneState = ();
     type View = View;
     type Action = LayerAction;
     type Control = usize;
@@ -34,6 +36,7 @@ impl TuiApplication for LayerAppTypes {
 struct UnlayeredAppTypes;
 
 impl TuiApplication for UnlayeredAppTypes {
+    type PaneState = ();
     type View = View;
     type Action = LayerAction;
     type Control = usize;
@@ -541,6 +544,7 @@ mod automatic_navigation {
     struct AppTypes;
 
     impl TuiApplication for AppTypes {
+        type PaneState = ();
         type View = View;
         type Action = AppAction;
         type Control = usize;
@@ -553,6 +557,7 @@ mod automatic_navigation {
     struct NavigationAppTypes;
 
     impl TuiApplication for NavigationAppTypes {
+        type PaneState = ();
         type View = View;
         type Action = std::convert::Infallible;
         type Control = usize;
@@ -863,6 +868,7 @@ mod declarative_controls {
     struct AppTypes;
 
     impl TuiApplication for AppTypes {
+        type PaneState = ();
         type View = View;
         type Action = Action;
         type Control = Control;
@@ -1106,6 +1112,83 @@ mod declarative_controls {
         assert_eq!(state.called, vec![Action::Save, Action::Cancel]);
     }
 
+    fn app_with_pausable_macro() -> App {
+        TuiPages::<AppTypes>::builder(View::Home, page, Handler)
+            .bind(modes::GLOBAL, "g g", Action::Cancel)
+            .action_registry(tui_pages::ActionRegistry::from_entries(vec![
+                tui_pages::BindableActionInfo::new(Action::Save, "save", "Save"),
+                tui_pages::BindableActionInfo::new(Action::Cancel, "cancel", "Cancel"),
+            ]))
+            .action_macros_toml("[macros]\nsaveandcancel = [\"save\", \"cancel\"]")
+            .unwrap()
+            .keybindings_toml("[keymap.global]\nsaveandcancel = [\"x\"]")
+            .unwrap()
+            .build()
+    }
+
+    #[test]
+    fn reset_input_routing_discards_prefix_and_paused_macro() {
+        let mut app = app_with_pausable_macro();
+        let mut state = State { suspend_save: true, ..State::default() };
+
+        app.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+        let ticket = state.pending.take().unwrap();
+        assert_eq!(state.called, [Action::Save]);
+        let output = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+        assert!(matches!(output.status, TuiPagesStatus::Waiting(_)));
+        assert!(app.input_active());
+
+        app.apply_effect(TuiEffect::ResetInputRouting, &state);
+
+        assert!(!app.input_active());
+        assert_eq!(
+            app.resume_action_macro(ticket, true, &mut state).unwrap(),
+            tui_pages::ActionMacroResume::NotFound
+        );
+        let output = app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+        assert!(matches!(output.status, TuiPagesStatus::Waiting(_)));
+        assert_eq!(state.called, [Action::Save]);
+    }
+
+    #[test]
+    fn pane_changes_discard_prefix_and_paused_macro_even_with_the_same_view() {
+        let mut app = app_with_pausable_macro();
+        let mut state = State { suspend_save: true, ..State::default() };
+
+        for (effect, no_op) in [
+            (
+                TuiEffect::SplitPane(tui_pages::PaneSplit::Vertical),
+                Some(TuiEffect::ClosePane),
+            ),
+            (TuiEffect::PreviousPane, Some(TuiEffect::NextPane)),
+            (TuiEffect::NextPane, Some(TuiEffect::PreviousPane)),
+            (TuiEffect::ClosePane, None),
+        ] {
+            app.handle_key(key(KeyCode::Char('x')), &mut state).unwrap();
+            let ticket = state.pending.take().unwrap();
+            app.handle_key(key(KeyCode::Char('g')), &mut state).unwrap();
+            assert!(app.input_active());
+            assert_eq!(app.current_view(), &View::Settings);
+            let before = app.buffer.workspace.active_pane().unwrap().pane_id;
+
+            if let Some(no_op) = no_op {
+                app.apply_effect(no_op, &state);
+                assert_eq!(app.buffer.workspace.active_pane().unwrap().pane_id, before);
+                assert!(app.input_active());
+            }
+            app.apply_effect(effect, &state);
+
+            assert_ne!(app.buffer.workspace.active_pane().unwrap().pane_id, before);
+            assert_eq!(app.current_view(), &View::Settings);
+            assert!(!app.input_active());
+            assert_eq!(
+                app.resume_action_macro(ticket, true, &mut state).unwrap(),
+                tui_pages::ActionMacroResume::NotFound
+            );
+        }
+        assert_eq!(state.called, vec![Action::Save; 4]);
+    }
+
     #[test]
     fn reordering_preserves_identity_and_changes_navigation_order() {
         let mut app = app();
@@ -1267,6 +1350,7 @@ mod application_types {
     struct BorrowedApp<'a>(PhantomData<&'a ()>);
 
     impl<'a> TuiApplication for BorrowedApp<'a> {
+        type PaneState = ();
         type View = ();
         type Action = Action;
         type Control = String;
@@ -1417,6 +1501,7 @@ mod application_types {
     struct StateWithoutTraits;
 
     impl TuiApplication for TraitApp {
+        type PaneState = ();
         type View = ();
         type Action = std::convert::Infallible;
         type Control = String;
@@ -1458,4 +1543,472 @@ mod application_types {
         assert!(cloned.is_focused("entry".to_owned()));
         assert!(format!("{cloned:?}").contains("TuiPages"));
     }
+}
+
+mod pane_state {
+    use super::*;
+    use tui_pages::{PaneId, PaneSplit};
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum PaneView {
+        Home,
+        Document,
+        Inspector,
+    }
+
+    struct App<S>(std::marker::PhantomData<S>);
+
+    impl<S> TuiApplication for App<S> {
+        type PaneState = S;
+        type View = PaneView;
+        type Action = Action;
+        type Control = usize;
+        type Modal = ();
+        type Pages = PageFn<Self, ()>;
+        type Handler = ();
+        type Hooks = NoCanvasHooks;
+    }
+
+    fn pages<S>(view: &PaneView, _: &(), _: Option<&FocusTarget<usize>>) -> PageSpec<App<S>> {
+        PageSpec::new().focus_targets(match view {
+            PaneView::Home => vec![FocusTarget::Button(0)],
+            PaneView::Document => vec![FocusTarget::Button(1)],
+            PaneView::Inspector => vec![FocusTarget::Button(2)],
+        })
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct Scroll(usize);
+
+    #[test]
+    fn split_factory_receives_active_view_and_non_default_pane_state() {
+        let mut app = TuiPages::<App<Scroll>>::builder_with_pane_state(
+            PaneView::Home,
+            Scroll(10),
+            |view, scroll| {
+                assert_eq!(view, &PaneView::Document);
+                Scroll(scroll.0 + 7)
+            },
+            pages,
+            (),
+        )
+        .build();
+
+        let initial = app.buffer.workspace.active_pane().unwrap();
+        assert_eq!(initial.pane_id, PaneId(0));
+        assert_eq!(initial.state, Scroll(10));
+        app.apply_effect(TuiEffect::Navigate(PaneView::Document), &());
+        app.apply_effect(TuiEffect::SplitPane(PaneSplit::Vertical), &());
+        assert_eq!(app.buffer.workspace.active_pane().unwrap().state, Scroll(17));
+        assert_eq!(app.buffer.workspace.pane(PaneId(0)).unwrap().state, Scroll(10));
+    }
+
+    #[test]
+    fn split_panes_can_clone_source_state_or_use_default() {
+        let builder = || TuiPages::<App<String>>::builder(PaneView::Home, pages, ());
+        let mut default_app = builder().build();
+        let mut cloning_app = builder().split_pane_state(|_, state| state.clone()).build();
+
+        for (app, new_state) in [(&mut default_app, ""), (&mut cloning_app, "selection")] {
+            app.buffer.workspace.active_pane_mut().unwrap().state = "selection".into();
+            app.apply_effect(TuiEffect::SplitPane(PaneSplit::Vertical), &());
+            assert_eq!(app.buffer.workspace.active_pane().unwrap().state, new_state);
+            assert_eq!(app.buffer.workspace.pane(PaneId(0)).unwrap().state, "selection");
+        }
+    }
+
+    #[test]
+    fn inspector_pane_drives_current_view_and_page_focus() {
+        let mut app = TuiPages::<App<()>>::builder(PaneView::Home, pages, ()).build();
+        app.buffer.split_active_pane_with(PaneSplit::Vertical, PaneView::Inspector, ());
+        app.refresh_page(&());
+
+        assert_eq!(app.buffer.get_active_view(), Some(&PaneView::Home));
+        assert_eq!(app.current_view(), &PaneView::Inspector);
+        assert_eq!(app.focus.targets(), &[FocusTarget::Button(2)]);
+        app.apply_effect(TuiEffect::PreviousPane, &());
+        assert_eq!(app.current_view(), &PaneView::Home);
+        assert_eq!(app.focus.targets(), &[FocusTarget::Button(0)]);
+    }
+
+    #[test]
+    fn close_buffer_replaces_its_view_in_every_pane() {
+        let mut app = TuiPages::<App<()>>::builder(PaneView::Home, pages, ()).build();
+        app.apply_effect(TuiEffect::SplitPane(PaneSplit::Vertical), &());
+        app.apply_effect(TuiEffect::Navigate(PaneView::Document), &());
+        app.apply_effect(TuiEffect::SplitPane(PaneSplit::Vertical), &());
+        assert_eq!(
+            app.buffer.panes().iter().map(|pane| &pane.view).collect::<Vec<_>>(),
+            [&PaneView::Home, &PaneView::Document, &PaneView::Document]
+        );
+
+        app.apply_effect(TuiEffect::CloseBuffer, &());
+
+        assert!(app.buffer.panes().iter().all(|pane| pane.view == PaneView::Home));
+        app.apply_effect(TuiEffect::PreviousPane, &());
+        assert_eq!(app.buffer.workspace.active_pane().unwrap().pane_id, PaneId(1));
+        assert_eq!(app.current_view(), &PaneView::Home);
+        assert_eq!(app.buffer.history, [PaneView::Home]);
+    }
+
+    #[test]
+    fn split_effect_refreshes_focus_targets_immediately() {
+        use std::cell::Cell;
+
+        let pages = |_: &PaneView, target: &Cell<usize>, _: Option<&FocusTarget<usize>>| {
+            PageSpec::new().focus_targets(vec![FocusTarget::Button(target.get())])
+        };
+
+        struct RefreshApp;
+        impl TuiApplication for RefreshApp {
+            type PaneState = ();
+            type View = PaneView;
+            type Action = Action;
+            type Control = usize;
+            type Modal = ();
+            type Pages = PageFn<Self, Cell<usize>>;
+            type Handler = ();
+            type Hooks = NoCanvasHooks;
+        }
+
+        let mut app = TuiPages::<RefreshApp>::builder(PaneView::Home, pages, ()).build();
+        let target = Cell::new(0);
+        app.refresh_page(&target);
+        assert_eq!(app.focus.targets(), &[FocusTarget::Button(0)]);
+
+        target.set(1);
+        app.apply_effect(TuiEffect::SplitPane(PaneSplit::Horizontal), &target);
+        assert_eq!(app.focus.targets(), &[FocusTarget::Button(1)]);
+    }
+
+    #[test]
+    fn handler_reads_and_updates_active_pane_state() {
+        struct HandlerApp;
+        impl TuiApplication for HandlerApp {
+            type PaneState = Scroll;
+            type View = PaneView;
+            type Action = Action;
+            type Control = usize;
+            type Modal = ();
+            type Pages = PageFn<Self, ()>;
+            type Handler = ScrollHandler;
+            type Hooks = NoCanvasHooks;
+        }
+
+        struct ScrollHandler;
+        impl TuiActionHandler<HandlerApp, ()> for ScrollHandler {
+            type Error = std::convert::Infallible;
+            type Layer = ();
+
+            fn handle_action(
+                &mut self,
+                _: Action,
+                _: ActionContext<HandlerApp>,
+                _: &mut (),
+                runtime: RuntimeContext<'_, HandlerApp>,
+            ) -> Result<ActionOutcome<HandlerApp>, Self::Error> {
+                let pane = runtime.buffer.workspace.active_pane_mut().unwrap();
+                pane.state.0 += 1;
+                Ok(ActionOutcome::none())
+            }
+        }
+
+        let mut app = TuiPages::<HandlerApp>::builder_with_pane_state(
+            PaneView::Home,
+            Scroll(10),
+            |_, state| state.clone(),
+            |_, _, _| PageSpec::new(),
+            ScrollHandler,
+        )
+        .bind(modes::GLOBAL, "j", Action::Next)
+        .build();
+        app.apply_effect(TuiEffect::SplitPane(PaneSplit::Vertical), &());
+        app.handle_key(key(KeyCode::Char('j')), &mut ()).unwrap();
+
+        assert_eq!(app.buffer.workspace.active_pane().unwrap().state, Scroll(11));
+        assert_eq!(app.buffer.workspace.pane(PaneId(0)).unwrap().state, Scroll(10));
+    }
+}
+
+mod live_keymap {
+    use super::*;
+    use tui_pages::{ActionRegistry, BindableActionInfo, BindingSource, InputRegistry, LiveBindingTarget};
+
+    fn pages(_: &View, _: &State, _: Option<&FocusTarget<usize>>) -> PageSpec<AppTypes> {
+        PageSpec::new()
+    }
+
+    fn registry() -> ActionRegistry<Action> {
+        ActionRegistry::from_entries(vec![
+            BindableActionInfo::new(Action::Next, "next", "Next"),
+            BindableActionInfo::new(Action::Settings, "settings", "Settings"),
+            BindableActionInfo::new(Action::Quit, "quit_app", "Quit"),
+        ])
+    }
+
+    #[test]
+    fn live_provenance_matches_exact_mode_sequence_and_target() {
+        let mut app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .action_registry(registry())
+            .bind("general", "a", Action::Next)
+            .bind("general", "b", Action::Settings)
+            .bind("general", "k", Action::Next)
+            .bind("global", "b", Action::Next)
+            .bind("inspector", "a", Action::Quit)
+            .inherit_keybinding("inspector", Action::Quit, "general", Action::Next)
+            .keybindings_toml("[keymap.general]\nnext = [\"a\"]\n")
+            .unwrap()
+            .bind("general", "b", Action::Next)
+            .bind("general", "k", Action::Next)
+            .bind("other", "a", Action::Next)
+            .build();
+
+        let source = |app: &TuiPages<AppTypes>, mode, sequence, action| {
+            app.live_bindings_in_mode(mode)
+                .into_iter()
+                .find(|binding| binding.display_sequence() == sequence
+                    && binding.target == LiveBindingTarget::Action(action))
+                .unwrap()
+                .source
+        };
+        assert_eq!(source(&app, "general", "a", &Action::Next), BindingSource::Config);
+        assert_eq!(source(&app, "inspector", "a", &Action::Quit), BindingSource::Config);
+        assert_eq!(source(&app, "global", "b", &Action::Next), BindingSource::Builtin);
+        assert_eq!(source(&app, "general", "b", &Action::Next), BindingSource::Unknown);
+        assert_eq!(source(&app, "general", "k", &Action::Next), BindingSource::Unknown);
+        assert_eq!(source(&app, "other", "a", &Action::Next), BindingSource::Unknown);
+
+        app.rebind_keymap("general", "a", Action::Next).unwrap();
+        assert_eq!(source(&app, "general", "a", &Action::Next), BindingSource::Runtime);
+        assert_eq!(source(&app, "inspector", "a", &Action::Quit), BindingSource::Runtime);
+    }
+
+    #[test]
+    fn live_provenance_uses_the_last_applicable_inheritance() {
+        let app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .action_registry(registry())
+            .bind("first", "x", Action::Next)
+            .inherit_keybinding("target", Action::Quit, "first", Action::Next)
+            .inherit_keybinding("target", Action::Quit, "second", Action::Settings)
+            .inherit_keybinding("target", Action::Quit, "empty", Action::Next)
+            .inherit_keybinding("chained", Action::Next, "target", Action::Quit)
+            .keybindings_toml("[keymap.second]\nsettings = [\"x\"]")
+            .unwrap()
+            .build();
+
+        for mode in ["target", "chained"] {
+            let bindings = app.live_bindings_in_mode(mode);
+            assert_eq!(bindings.len(), 1);
+            assert_eq!(bindings[0].display_sequence(), "x");
+            assert_eq!(bindings[0].source, BindingSource::Config);
+        }
+    }
+
+    #[test]
+    fn binding_the_same_target_after_config_reports_unknown_provenance() {
+        let app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .action_registry(registry())
+            .keybindings_toml("[keymap.global]\nnext = [\"x\", \"y\", \"z\"]")
+            .unwrap()
+            .bind("global", "x", Action::Next)
+            .keymap("global", |map| {
+                map.bind(tui_pages::parse_binding("y"), Action::Next);
+            })
+            .build();
+
+        let bindings = app.live_bindings_in_mode("global");
+        let sources: Vec<_> = bindings
+            .iter()
+            .map(|binding| (binding.display_sequence(), binding.source))
+            .collect();
+        assert_eq!(
+            sources,
+            [
+                ("x".into(), BindingSource::Unknown),
+                ("y".into(), BindingSource::Unknown),
+                ("z".into(), BindingSource::Config),
+            ]
+        );
+    }
+
+    #[test]
+    fn live_provenance_terminates_for_a_binding_with_cyclic_inheritance() {
+        let app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .inherit_keybinding("first", Action::Next, "second", Action::Settings)
+            .inherit_keybinding("second", Action::Settings, "first", Action::Next)
+            .keybindings_toml("")
+            .unwrap()
+            .bind("first", "x", Action::Next)
+            .build();
+
+        let bindings = app.live_bindings();
+        assert_eq!(bindings.len(), 1);
+        assert_eq!(bindings[0].source, BindingSource::Unknown);
+    }
+
+    #[test]
+    fn plain_input_registry_bindings_have_builtin_provenance() {
+        let mut input = InputRegistry::empty();
+        input.map_mut("global").bind(tui_pages::parse_binding("x"), Action::Next);
+        let app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .input_registry(input)
+            .build();
+
+        let bindings = app.live_bindings();
+        assert_eq!(bindings.len(), 1);
+        let binding = &bindings[0];
+        assert_eq!(binding.target, LiveBindingTarget::Action(&Action::Next));
+        assert_eq!(binding.source, BindingSource::Builtin);
+    }
+
+    #[test]
+    fn live_bindings_are_sorted_and_mode_queries_stay_local() {
+        let app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .vim_defaults().unwrap()
+            .on_navigation(NavigationAction::Quit, Action::Quit)
+            .action_registry(registry())
+            .action_macros_toml("[macros]\nstep = [\"next\", \"settings\"]\nworkflow = [\"step\", \"next\"]")
+            .unwrap()
+            .keybindings_toml(
+                "[keymap.global]\nworkflow = [\"z\"]\nnext = [\"a\"]\n\
+                 [keymap.general]\nnext = [\"w\", \"b\"]\n",
+            )
+            .unwrap()
+            .build();
+
+        let bindings = app.live_bindings();
+        let order: Vec<_> = bindings.iter().map(|b| (b.mode, b.display_sequence())).collect();
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+        let global = app.live_bindings_in_mode("global");
+        assert_eq!(
+            global.iter().map(|binding| binding.display_sequence()).collect::<Vec<_>>(),
+            ["Ctrl+c", "a", "z"]
+        );
+        assert_eq!(global[0].target, LiveBindingTarget::Navigation(NavigationAction::Quit));
+        assert_eq!(app.navigation_override(NavigationAction::Quit), Some(&Action::Quit));
+        assert_eq!(app.keys_for(&Action::Quit), ["Ctrl+c"]);
+        assert_eq!(app.keys_for_in_mode("global", &Action::Quit), app.keys_for(&Action::Quit));
+        assert_eq!(app.keys_for_navigation_in_mode("global", NavigationAction::Quit), ["Ctrl+c"]);
+        assert!(app.keys_for_navigation_in_mode("general", NavigationAction::Quit).is_empty());
+
+        assert_eq!(app.key_for_in_mode("general", &Action::Next).as_deref(), Some("b"));
+        assert_eq!(app.keys_for_in_mode("general", &Action::Next), ["b", "w"]);
+        assert_eq!(app.keys_for_in_mode("global", &Action::Next), ["a"]);
+        assert_eq!(app.key_for_in_mode("general", &Action::Quit), None);
+        assert_eq!(app.keys_for_macro_in_mode("global", "workflow"), ["z"]);
+        assert!(app.keys_for_macro_in_mode("general", "workflow").is_empty());
+
+        let LiveBindingTarget::Macro(workflow) = global[2].target else {
+            panic!("expected a macro binding for z");
+        };
+        assert_eq!(workflow.name(), "workflow");
+        assert_eq!(
+            workflow.actions().cloned().collect::<Vec<_>>(),
+            [Action::Next, Action::Settings, Action::Next]
+        );
+    }
+
+    #[test]
+    fn live_bindings_and_report_follow_reload_rebind_and_reset() {
+        let mut app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+            .action_registry(registry())
+            .bind("global", "a", Action::Next)
+            .bind("global", "b", Action::Next)
+            .build();
+
+        app.apply_keybindings_toml("[keymap.global]\nsettings = [\"a\"]").unwrap();
+        let original = app.keybinding_report().unwrap().to_string();
+        assert_eq!(app.keybinding_report().unwrap().to_string(), original);
+        assert!(!original.is_empty());
+        {
+            let bindings = app.live_bindings();
+            assert_eq!(bindings[0].display_sequence(), "a");
+            assert_eq!(bindings[0].target, LiveBindingTarget::Action(&Action::Settings));
+            assert_eq!(bindings[0].source, BindingSource::Config);
+        }
+
+        let report = app.rebind_keymap("global", "b", Action::Quit).unwrap().to_string();
+        assert_ne!(report, original);
+        assert_eq!(app.keybinding_report().unwrap().to_string(), report);
+        assert_eq!(app.take_keybinding_report().unwrap().to_string(), report);
+        assert!(app.keybinding_report().is_none());
+        {
+            let bindings = app.live_bindings();
+            assert_eq!(bindings[1].display_sequence(), "b");
+            assert_eq!(bindings[1].target, LiveBindingTarget::Action(&Action::Quit));
+            assert_eq!(bindings[1].source, BindingSource::Runtime);
+        }
+
+        app.reset_keybindings_to_defaults();
+        let bindings = app.live_bindings();
+        assert_eq!(bindings.len(), 2);
+        assert_eq!(bindings.iter().map(|b| b.display_sequence()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(bindings.iter().all(|binding| {
+            binding.target == LiveBindingTarget::Action(&Action::Next)
+                && binding.source == BindingSource::Builtin
+        }));
+    }
+}
+
+#[cfg(feature = "canvas")]
+#[test]
+fn canvas_profile_snapshots_follow_config_rebind_and_reset_across_clones() {
+    use tui_pages::canvas::{AppMode, BuiltinCanvasKeybindingPreset, CanvasKeyAction};
+
+    let pages = |_: &View, _: &State, _: Option<&FocusTarget<usize>>| PageSpec::new();
+    let mut app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+        .keybindings_toml("[canvas]\npreset = \"helix\"\n[canvas.bindings.nor]\nundo = [\"ctrl+z\"]")
+        .unwrap()
+        .build();
+    let cloned = app.clone();
+    let configured = app.canvas_keybinding_profile();
+    assert_eq!(configured.preset(), BuiltinCanvasKeybindingPreset::Helix);
+
+    let has_undo = |profile: &tui_pages::canvas::CanvasKeybindingProfile, binding| {
+        let sequence: Vec<_> = tui_pages::parse_key_sequence(binding)
+            .unwrap()
+            .into_iter()
+            .map(tui_pages::canvas::KeyStroke::from)
+            .collect();
+        profile.current().lookup_action(AppMode::Nor, &sequence).0 == Some(&CanvasKeyAction::Undo)
+    };
+    assert!(has_undo(&configured, "ctrl+z"));
+
+    app.rebind_canvas(AppMode::Nor, "undo", vec!["ctrl+f12".into()]).unwrap();
+    for profile in [app.canvas_keybinding_profile(), cloned.canvas_keybinding_profile()] {
+        assert!(has_undo(&profile, "ctrl+f12"));
+        assert!(!has_undo(&profile, "ctrl+z"));
+    }
+    assert!(has_undo(&configured, "ctrl+z"));
+
+    app.reset_keybindings_to_defaults();
+    for profile in [app.canvas_keybinding_profile(), cloned.canvas_keybinding_profile()] {
+        assert_eq!(profile.preset(), BuiltinCanvasKeybindingPreset::Helix);
+        assert!(has_undo(&profile, "u"));
+        assert!(!has_undo(&profile, "ctrl+f12"));
+        assert!(!has_undo(&profile, "ctrl+z"));
+    }
+}
+
+#[cfg(feature = "canvas")]
+#[test]
+fn reset_restores_canvas_defaults_after_keymap_then_canvas_rebinds() {
+    use tui_pages::canvas::AppMode;
+
+    let pages = |_: &View, _: &State, _: Option<&FocusTarget<usize>>| PageSpec::new();
+    let mut app = TuiPages::<AppTypes>::builder(View::Home, pages, Handler)
+        .bind("global", "x", Action::Next)
+        .build();
+    let defaults = app.canvas_keybinding_profile();
+
+    app.rebind_keymap("global", "y", Action::Next).unwrap();
+    app.rebind_canvas(AppMode::Nor, "undo", vec!["ctrl+f12".into()])
+        .unwrap();
+    assert_eq!(app.keys_for_in_mode("global", &Action::Next), ["y"]);
+    assert_ne!(app.canvas_keybinding_profile().entries(), defaults.entries());
+
+    app.reset_keybindings_to_defaults();
+    assert_eq!(app.keys_for_in_mode("global", &Action::Next), ["x"]);
+    assert_eq!(app.canvas_keybinding_profile().preset(), defaults.preset());
+    assert_eq!(app.canvas_keybinding_profile().entries(), defaults.entries());
 }
