@@ -71,9 +71,22 @@ pub fn parse_key_sequence(binding: &str) -> Result<Vec<KeyStroke>, ParseKeyError
 
 /// Parse one whitespace-free token, which may itself be a `+`-joined sequence.
 pub(crate) fn parse_key_sequence_token(token: &str) -> Result<Vec<KeyStroke>, ParseKeyError> {
-    if token == "+" || token.ends_with("++") {
-        // Literal `+` key (bare `+` or modified like `ctrl++`), handled by `parse_key_stroke`.
+    if token == "+" {
         return parse_key_stroke(token).map(|key| vec![key]);
+    }
+    if let Some(prefix) = token.strip_suffix("++") {
+        if prefix.is_empty() {
+            return Err(ParseKeyError::UnknownKey(token.to_string()));
+        }
+        // Only modifiers before `++` (e.g. `ctrl++`) form a single chord; otherwise treat
+        // the prefix as a `+`-joined sequence ending with a literal `+` (e.g. `space++`).
+        if prefix.split('+').all(is_modifier) {
+            return parse_key_stroke(token).map(|key| vec![key]);
+        }
+        let mut strokes = parse_key_sequence_token(prefix)
+            .map_err(|_| ParseKeyError::UnknownKey(token.to_string()))?;
+        strokes.push(parse_key_stroke("+")?);
+        return Ok(strokes);
     }
     let parts = token.split('+').collect::<Vec<_>>();
     if parts.len() <= 1 || is_modifier_sequence(&parts) {
@@ -132,6 +145,7 @@ pub fn parse_key_stroke(token: &str) -> Result<KeyStroke, ParseKeyError> {
         "esc" | "escape" => Key::Esc,
         "backspace" | "bs" => Key::Backspace,
         "space" => Key::Char(' '),
+        "plus" => Key::Char('+'),
         "up" => Key::Up,
         "down" => Key::Down,
         "left" => Key::Left,
@@ -246,6 +260,7 @@ mod tests {
     #[test]
     fn parses_literal_plus_key() {
         assert_eq!(parse_key_sequence("+").unwrap(), vec![stroke(Key::Char('+'))]);
+        assert_eq!(parse_key_sequence("plus").unwrap(), vec![stroke(Key::Char('+'))]);
         assert_eq!(
             parse_key_sequence("ctrl++").unwrap(),
             vec![KeyStroke {
@@ -254,8 +269,30 @@ mod tests {
             }]
         );
         assert_eq!(
+            parse_key_sequence("ctrl+shift++").unwrap(),
+            vec![KeyStroke {
+                ctrl: true,
+                shift: true,
+                ..stroke(Key::Char('+'))
+            }]
+        );
+        assert_eq!(parse_key_sequence("ctrl+plus"), parse_key_sequence("ctrl++"));
+        assert_eq!(
+            parse_key_sequence("space++").unwrap(),
+            vec![stroke(Key::Char(' ')), stroke(Key::Char('+'))]
+        );
+        assert_eq!(
+            parse_key_sequence("space+b++").unwrap(),
+            vec![stroke(Key::Char(' ')), stroke(Key::Char('b')), stroke(Key::Char('+'))]
+        );
+        assert_eq!(parse_key_sequence("space+plus"), parse_key_sequence("space++"));
+        assert_eq!(
             parse_key_sequence("++"),
             Err(ParseKeyError::UnknownKey("++".to_string()))
+        );
+        assert_eq!(
+            parse_key_sequence("ctrl+shft++"),
+            Err(ParseKeyError::UnknownKey("ctrl+shft++".to_string()))
         );
     }
 
