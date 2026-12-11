@@ -71,6 +71,10 @@ pub fn parse_key_sequence(binding: &str) -> Result<Vec<KeyStroke>, ParseKeyError
 
 /// Parse one whitespace-free token, which may itself be a `+`-joined sequence.
 pub(crate) fn parse_key_sequence_token(token: &str) -> Result<Vec<KeyStroke>, ParseKeyError> {
+    if token == "+" || token.ends_with("++") {
+        // Literal `+` key (bare `+` or modified like `ctrl++`), handled by `parse_key_stroke`.
+        return parse_key_stroke(token).map(|key| vec![key]);
+    }
     let parts = token.split('+').collect::<Vec<_>>();
     if parts.len() <= 1 || is_modifier_sequence(&parts) {
         return parse_key_stroke(token).map(|key| vec![key]);
@@ -236,6 +240,22 @@ mod tests {
         assert_eq!(
             parse_key_sequence("shift+tab").unwrap(),
             vec![stroke(Key::BackTab)]
+        );
+    }
+
+    #[test]
+    fn parses_literal_plus_key() {
+        assert_eq!(parse_key_sequence("+").unwrap(), vec![stroke(Key::Char('+'))]);
+        assert_eq!(
+            parse_key_sequence("ctrl++").unwrap(),
+            vec![KeyStroke {
+                ctrl: true,
+                ..stroke(Key::Char('+'))
+            }]
+        );
+        assert_eq!(
+            parse_key_sequence("++"),
+            Err(ParseKeyError::UnknownKey("++".to_string()))
         );
     }
 
